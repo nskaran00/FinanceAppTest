@@ -64,7 +64,7 @@ try:
     """)
     print("RENAME MODAL SMOKE:", json.dumps(rename_res, indent=2))
     assert rename_res.get("foundBtn") and rename_res.get("openOk") and rename_res.get("closedOk") and rename_res.get("stackedOk")
-    assert not res["bootErr"] and res["version"] == "v1.38"
+    assert not res["bootErr"] and res["version"] == "v1.39"
     # NEW-01 Regression Gate: Press Enter on #navItemSplits & verify zero SEVERE console errors
     nav_el = driver.find_element(By.ID, "navItemSplits")
     driver.execute_script("arguments[0].focus();", nav_el)

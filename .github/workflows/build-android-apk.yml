@@ -29,7 +29,7 @@ jobs:
 
       - name: Run 3-Timezone Verification Gate
         run: |
-          node -e 'const fs=require("fs"); ["Code.gs","pwa-config.js","sheets-api.js","sw.js"].forEach(f=>{ new Function(fs.readFileSync(f,"utf8")); });'
+          node -e 'const fs=require("fs"); ["Code.gs","pwa-config.js","sheets-api.js","sw.js","scripts/build_web.js"].forEach(f=>{ new Function(fs.readFileSync(f,"utf8").replace(/^#!.*\n/,"")); });'
           TZ=UTC node tests/run_tests.js
           TZ=America/Los_Angeles node tests/run_tests.js
           TZ=Asia/Kolkata node tests/run_tests.js
@@ -40,13 +40,13 @@ jobs:
           npm run build:www
           npx cap add android
 
-      - name: Inject Native Android Home Screen Widget, Plugin & Deep Links
+      - name: Inject Native Android Home Screen Widget (Pure Java), Plugin & Deep Links
         run: |
           PKG_DIR="android/app/src/main/java/org/openmoneybook/app"
           RES_DIR="android/app/src/main/res"
           mkdir -p "$PKG_DIR" "$RES_DIR/layout" "$RES_DIR/xml" "$RES_DIR/drawable"
-          cp android-widget/OpenMoneybookWidgetProvider.kt "$PKG_DIR/"
-          cp android-widget/OpenMoneybookWidgetPlugin.kt "$PKG_DIR/"
+          cp android-widget/OpenMoneybookWidgetProvider.java "$PKG_DIR/"
+          cp android-widget/OpenMoneybookWidgetPlugin.java "$PKG_DIR/"
           cp android-widget/res/layout/openmoneybook_widget.xml "$RES_DIR/layout/"
           cp android-widget/res/xml/openmoneybook_widget_info.xml "$RES_DIR/xml/"
           cp android-widget/res/drawable/*.xml "$RES_DIR/drawable/"
@@ -57,7 +57,7 @@ jobs:
             cp icons/icon-192.png "$RES_DIR/$d/ic_launcher_round.png"
             cp icons/icon-512.png "$RES_DIR/$d/ic_launcher_foreground.png"
           done
-          # Enable Kotlin & register widget + deep-link intent filter in AndroidManifest.xml
+          # Register widget receiver, deep-link intent filter, and Capacitor plugin in MainActivity.java
           python3 - << 'PYEOF'
           import os
           mf_path = "android/app/src/main/AndroidManifest.xml"
@@ -88,14 +88,6 @@ jobs:
               mf = mf.replace("</application>", widget_receiver + "\n    </application>", 1)
           with open(mf_path, "w", encoding="utf-8") as f:
               f.write(mf)
-          # Ensure Kotlin plugin is applied in android/app/build.gradle
-          bg_path = "android/app/build.gradle"
-          with open(bg_path, "r", encoding="utf-8") as f:
-              bg = f.read()
-          if "kotlin-android" not in bg:
-              bg = "apply plugin: 'org.jetbrains.kotlin.android'\n" + bg
-          with open(bg_path, "w", encoding="utf-8") as f:
-              f.write(bg)
           # Register OpenMoneybookWidgetPlugin in MainActivity.java
           ma_path = "android/app/src/main/java/org/openmoneybook/app/MainActivity.java"
           if os.path.exists(ma_path):

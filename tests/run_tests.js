@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * OpenMoneybook v1.38 — Zero-Dependency Automated Regression Test Suite
+ * OpenMoneybook v1.39 — Zero-Dependency Automated Regression Test Suite
  * Run with: node tests/run_tests.js
  * Covers 285 automated financial, edge-case, security, archive, concurrency, recovery, and timezone checks.
  */
@@ -138,7 +138,7 @@ function createFrontendHarness() {
   return sandbox;
 }
 
-console.log('\nOpenMoneybook v1.38 Automated Test Suite\n');
+console.log('\nOpenMoneybook v1.39 Automated Test Suite\n');
 const fe = createFrontendHarness();
 
 // 1. Money precision (0.10 + 0.20 + 0.30 === 0.60) & 0/2/3-decimal currencies
@@ -221,7 +221,7 @@ test('7. Backend rejects missing required Amount, invalid Type, and bad Dates', 
   const { sandbox } = createBackendHarness();
   assert.throws(() => sandbox.validateSheetRow_('Transactions', { TransactionID: 'T1', Date: '2026-05-01', Type: 'EXPENSE' }, false), /Required numeric field 'Amount'/);
   assert.throws(() => sandbox.validateSheetRow_('Transactions', { TransactionID: 'T1', Date: '2026-05-01', Type: 'BOGUS', Amount: 10 }, false), /Invalid Type/);
-  assert.throws(() => sandbox.validateSheetRow_('Transactions', { TransactionID: 'T1', Date: '2026-02-31', Type: 'EXPENSE', Amount: 10 }, false), /Invalid Date/);
+  assert.throws(() => sandbox.validateSheetRow_('Transactions', { TransactionID: 'T1', Date: '2026-02-31', Type: 'EXPENSE', SourceAccount: 'Bank', Amount: 10 }, false), /Invalid Date/);
 });
 
 // 8. Two devices editing same record — stale write rejected
@@ -290,13 +290,13 @@ test('12. Annual archive retry deduplicates TransactionIDs cleanly', () => {
 // 13. Duplicate ID rejection on insertRecord & insertBatchRecords (#1)
 test('13. Backend rejects duplicate TransactionID on insert & batch insert', () => {
   const { sandbox } = createBackendHarness();
-  const row = { TransactionID: 'TXN-DUP-1', Date: '2026-05-01', Type: 'EXPENSE', Amount: 100 };
+  const row = { TransactionID: 'TXN-DUP-1', Date: '2026-05-01', Type: 'EXPENSE', SourceAccount: 'Bank', Amount: 100 };
   sandbox.insertRecord('Transactions', JSON.stringify(row));
   assert.strictEqual(JSON.parse(sandbox.insertRecord('Transactions', JSON.stringify(row))).idempotent, true);
   assert.throws(() => sandbox.insertRecord('Transactions', JSON.stringify(Object.assign({}, row, { Amount: 999 }))), /DUPLICATE_ID/);
   assert.throws(() => sandbox.insertBatchRecords('Transactions', JSON.stringify([
-    { TransactionID: 'TXN-B1', Date: '2026-05-01', Type: 'EXPENSE', Amount: 10 },
-    { TransactionID: 'TXN-B1', Date: '2026-05-01', Type: 'EXPENSE', Amount: 20 }
+    { TransactionID: 'TXN-B1', Date: '2026-05-01', Type: 'EXPENSE', SourceAccount: 'Bank', Amount: 10 },
+    { TransactionID: 'TXN-B1', Date: '2026-05-01', Type: 'EXPENSE', SourceAccount: 'Bank', Amount: 20 }
   ])), /DUPLICATE_ID/);
 });
 
@@ -325,8 +325,8 @@ test('15. Account names match trimmed & case-insensitively; unknown goes to Unas
 // 16. Odd values rejected: booleans, arrays, scientific notation, self-transfer, batch > 500, Config > 50 (#4 & #5)
 test('16. Backend rejects booleans, 1e5, self-transfers, >500 batch, >50 Config keys', () => {
   const { sandbox } = createBackendHarness();
-  assert.throws(() => sandbox.validateSheetRow_('Transactions', { TransactionID: 'T1', Date: '2026-05-01', Type: 'EXPENSE', Amount: true }, false), /plain number/);
-  assert.throws(() => sandbox.validateSheetRow_('Transactions', { TransactionID: 'T2', Date: '2026-05-01', Type: 'EXPENSE', Amount: '1e5' }, false), /standard decimal/);
+  assert.throws(() => sandbox.validateSheetRow_('Transactions', { TransactionID: 'T1', Date: '2026-05-01', Type: 'EXPENSE', SourceAccount: 'Bank', Amount: true }, false), /plain number/);
+  assert.throws(() => sandbox.validateSheetRow_('Transactions', { TransactionID: 'T2', Date: '2026-05-01', Type: 'EXPENSE', SourceAccount: 'Bank', Amount: '1e5' }, false), /standard decimal/);
   assert.throws(() => sandbox.validateSheetRow_('Transactions', { TransactionID: 'T3', Date: '2026-05-01', Type: 'TRANSFER', SourceAccount: 'Bank', DestinationAccount: 'bank', Amount: 100 }, false), /to itself/);
   const bigBatch = Array.from({ length: 501 }, (_, i) => ({ TransactionID: 'B' + i, Date: '2026-05-01', Type: 'EXPENSE', Amount: 1 }));
   assert.throws(() => sandbox.insertBatchRecords('Transactions', JSON.stringify(bigBatch)), /maximum of 500/);
@@ -557,7 +557,7 @@ test('34. Pending Review valid approval stamps UpdatedAt and removes pending row
       ["REV-3","2026-05-02","EXPENSE","Food","Bank","","Card","",75,"Tea","Pending",""]
     ]
   });
-  const res = JSON.parse(sandbox.approvePendingRecord('REV-3', JSON.stringify({ TransactionID: 'TXN-APP-3', Date: '2026-05-02', Type: 'EXPENSE', Amount: 75 })));
+  const res = JSON.parse(sandbox.approvePendingRecord('REV-3', JSON.stringify({ TransactionID: 'TXN-APP-3', Date: '2026-05-02', Type: 'EXPENSE', SourceAccount: 'Bank', Amount: 75 })));
   assert(res.ok && res.updatedAt);
   const upIdx = sheets.Transactions[0].indexOf('UpdatedAt');
   assert.strictEqual(sheets.Transactions[1][upIdx], res.updatedAt);
@@ -681,7 +681,7 @@ test('43. Partial update rejects blanking required Amount or Date', () => {
 test('44. Backend rejects Liabilities AsOfDate < StartDate and sub-cent 0.001 Amount', () => {
   const { sandbox } = createBackendHarness();
   assert.throws(() => sandbox.validateSheetRow_('Liabilities', { LiabilityID: 'L1', LiabilityName: 'Home', PrincipalAmount: 100000, InterestRate: 8, TenureMonths: 60, StartDate: '2026-05-01', AsOfDate: '2025-12-31' }, false), /AsOfDate/);
-  assert.throws(() => sandbox.validateSheetRow_('Transactions', { TransactionID: 'T-SUB', Date: '2026-05-01', Type: 'EXPENSE', Amount: 0.001 }, false), /maximum 2 decimal/);
+  assert.throws(() => sandbox.validateSheetRow_('Transactions', { TransactionID: 'T-SUB', Date: '2026-05-01', Type: 'EXPENSE', SourceAccount: 'Bank', Amount: 0.001 }, false), /maximum 2 decimal/);
 });
 
 // 45. #7 Loan with TenureMonths=0 reports remMonths=0 (not 600)
@@ -902,7 +902,7 @@ test('64. Backend Base Currency Lock stays enforced when only Archived_Transacti
 // 65. P0: Audited overrideBaseCurrency() requires exact confirmCode, updates Config, and logs to History
 test('65. overrideBaseCurrency validates confirmCode, updates CurrencyLocale, and logs audit entry in History', () => {
   const { sandbox, sheets } = createBackendHarness();
-  sandbox.insertRecord('Transactions', JSON.stringify({ TransactionID: 'T-OV1', Date: '2026-05-01', Type: 'EXPENSE', Amount: 100 }));
+  sandbox.insertRecord('Transactions', JSON.stringify({ TransactionID: 'T-OV1', Date: '2026-05-01', Type: 'EXPENSE', SourceAccount: 'Bank', Amount: 100 }));
   assert.throws(() => sandbox.overrideBaseCurrency('USD|en-US', 'INR'), /Confirmation code must match/);
   const res = JSON.parse(sandbox.overrideBaseCurrency('USD|en-US', 'USD'));
   assert.strictEqual(res.ok, true);
@@ -993,11 +993,11 @@ test('71. renameFieldValuesBatch rejects renaming AccountName into an existing n
 test('72. Cross-file version (APP_VERSION 1.31) and schema (2.19) consistency across all release files', () => {
   const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
   const sec = fs.readFileSync(path.join(ROOT, 'SECURITY.md'), 'utf8');
-  assert(codeGs.includes('APP_VERSION = "1.38"'));
+  assert(codeGs.includes('APP_VERSION = "1.39"'));
   assert(codeGs.includes('SCHEMA_VERSION = "2.21"'));
   assert(indexHtml.includes("let APP_RELEASE_VERSION = 'v__APP_VERSION__';"));
   assert(readme.includes('v2.21') && readme.includes('264 automated'));
-  assert(sec.includes('v1.38') && !sec.includes('assertOwnerAccess_') && !sec.includes('sanitizeSheetCell_'));
+  assert(sec.includes('v1.39') && !sec.includes('assertOwnerAccess_') && !sec.includes('sanitizeSheetCell_'));
 });
 
 
@@ -1172,7 +1172,7 @@ test('83. Strict IsLiquid rejects malformed strings & Credit Card Vault defaults
 // 84. P1: Two updates within the exact same second are caught by unique server version tokens
 test('84. Same-second concurrent updates caught by server-generated #token in UpdatedAt', () => {
   const { sandbox } = createBackendHarness();
-  const r1 = JSON.parse(sandbox.insertRecord('Transactions', JSON.stringify({ TransactionID: 'T-TOK', Date: '2026-05-01', Type: 'EXPENSE', Amount: 100 })));
+  const r1 = JSON.parse(sandbox.insertRecord('Transactions', JSON.stringify({ TransactionID: 'T-TOK', Date: '2026-05-01', Type: 'EXPENSE', SourceAccount: 'Bank', Amount: 100 })));
   assert(r1.updatedAt.includes('#'));
   const r2 = JSON.parse(sandbox.updateRecord('Transactions', 'TransactionID', 'T-TOK', JSON.stringify({ Amount: 120, _expectedUpdatedAt: r1.updatedAt })));
   assert.strictEqual(r2.ok, true);
@@ -1206,7 +1206,7 @@ test('85. Idempotent insertBatchRecords skips identical retries and rejects muta
 // 86. P1: Missing CurrencyLocale in Config still enforces lock when financial data exists
 test('86. Missing CurrencyLocale in Config aligns with INR|en-IN default and blocks switching to USD|en-US', () => {
   const { sandbox } = createBackendHarness({ Config: [["SettingKey","SettingValue"]] });
-  sandbox.insertRecord('Transactions', JSON.stringify({ TransactionID: 'T-DEF', Date: '2026-05-01', Type: 'EXPENSE', Amount: 10 }));
+  sandbox.insertRecord('Transactions', JSON.stringify({ TransactionID: 'T-DEF', Date: '2026-05-01', Type: 'EXPENSE', SourceAccount: 'Bank', Amount: 10 }));
   assert.throws(() => sandbox.patchConfiguration(JSON.stringify({ CurrencyLocale: 'USD|en-US' })), /CURRENCY_LOCKED/);
 });
 
@@ -1261,14 +1261,14 @@ test('90. ensureSheetSchema_ skips full-column setNumberFormat on existing sheet
     };
     return ss;
   };
-  sandbox.insertRecord('Transactions', JSON.stringify({ TransactionID: 'T-PERF', Date: '2026-05-01', Type: 'EXPENSE', Amount: 10 }));
+  sandbox.insertRecord('Transactions', JSON.stringify({ TransactionID: 'T-PERF', Date: '2026-05-01', Type: 'EXPENSE', SourceAccount: 'Bank', Amount: 10 }));
   assert.strictEqual(formatCalls, 0, 'Expected 0 setNumberFormat calls on existing sheet, got ' + formatCalls);
 });
 
 // 91. P1: Persistent BaseCurrencyLocked stays locked even if all Transactions are later deleted
 test('91. BaseCurrencyLocked stays true even after all active Transactions are deleted', () => {
   const { sandbox } = createBackendHarness();
-  const r = JSON.parse(sandbox.insertRecord('Transactions', JSON.stringify({ TransactionID: 'T-DEL1', Date: '2026-05-01', Type: 'EXPENSE', Amount: 10 })));
+  const r = JSON.parse(sandbox.insertRecord('Transactions', JSON.stringify({ TransactionID: 'T-DEL1', Date: '2026-05-01', Type: 'EXPENSE', SourceAccount: 'Bank', Amount: 10 })));
   sandbox.deleteRecord('Transactions', 'TransactionID', 'T-DEL1', r.updatedAt);
   assert.throws(() => sandbox.patchConfiguration(JSON.stringify({ CurrencyLocale: 'EUR|de-DE' })), /CURRENCY_LOCKED/);
 });
@@ -2556,7 +2556,7 @@ test('171. approveAllPendingRecords clears PendingReview only on success and pre
     ]
   });
   assert.throws(
-    () => sandbox.approveAllPendingRecords(JSON.stringify([{ TransactionID: 'T-BAD', Date: 'bad-date', Type: 'EXPENSE', Amount: 100 }])),
+    () => sandbox.approveAllPendingRecords(JSON.stringify([{ TransactionID: 'T-BAD', Date: 'bad-date', Type: 'EXPENSE', SourceAccount: 'Bank', Amount: 100 }])),
     /Invalid Date/
   );
   assert.strictEqual(sheets.PendingReview.length, 2); // PendingReview untouched on failure!
@@ -2936,7 +2936,7 @@ test('203. WCAG 2.2 AA Tab/Shift+Tab keyboard focus trap present for open modals
 
 // 204. Final Release Consistency: zero P0/P1/P2/P3 drift across Code.gs, Index.html, README.md, SECURITY.md
 test('204. Final release consistency: APP_VERSION 1.31 & Schema v2.19 aligned across all files', () => {
-  assert(codeGs.includes('APP_VERSION = "1.38"'));
+  assert(codeGs.includes('APP_VERSION = "1.39"'));
   assert(codeGs.includes('SCHEMA_VERSION = "2.21"'));
   assert(indexHtml.includes('__APP_VERSION__'));
 });
@@ -3470,16 +3470,16 @@ test('247. V129-02 & V129-03: deleteRecord refreshes live UpdatedAt at dispatch,
   const resolved = fe._resolveGasArgsAtDispatch('deleteRecord', ['Transactions', 'TransactionID', 'T-DEL-1', '2026-05-01T10:00:00.000Z#staleTok1']);
   assert.strictEqual(resolved.finalArgs[3], '2026-05-01T12:00:00.000Z#tok2');
   assert(indexHtml.includes("if (state === 'saving' || (state === 'synced' && _inflightGasWrites > 0))"));
-  assert(codeGs.includes('const APP_VERSION = "1.38"'));
+  assert(codeGs.includes('const APP_VERSION = "1.39"'));
 });
 
 // ==================== v1.31 LIVE SHEETS, SPLITS, FAB SPEED DIAL & EDITABILITY TESTS ====================
 
 test('248. Single editable APP_VERSION in Code.gs injects into doGet() and getApplicationState()', () => {
   const { sandbox: ctx } = createBackendHarness();
-  assert.strictEqual(ctx.getSafeAppVersion_(), '1.38');
+  assert.strictEqual(ctx.getSafeAppVersion_(), '1.39');
   const st = JSON.parse(ctx.getApplicationState());
-  assert.strictEqual(st._appVersion, '1.38');
+  assert.strictEqual(st._appVersion, '1.39');
   assert.strictEqual(st._schemaVersion, '2.21');
   assert(codeGs.includes('.replace(/__APP_VERSION__/g, () => safeVer)'));
 });
@@ -3682,7 +3682,7 @@ test('265. F-01: Backend rejects unknown accounts (UNKNOWN_ACCOUNT) & frontend g
 
   const ins = JSON.parse(gs.insertRecord('Transactions', JSON.stringify({
     TransactionID: 'TXN-OK-ACC', Date: '2026-02-01', Type: 'EXPENSE',
-    Amount: 50, SourceAccount: 'Cash', Category: 'Food'
+    SourceAccount: 'Bank', Amount: 50, SourceAccount: 'Cash', Category: 'Food'
   })));
   assert.throws(() => {
     gs.updateRecord('Transactions', 'TransactionID', 'TXN-OK-ACC', JSON.stringify({
@@ -3719,7 +3719,7 @@ test('267. F-03: deleteRecord, deleteBatchRecords & deleteToHistory block linked
     ]
   });
   const tx = JSON.parse(gs.insertRecord('Transactions', JSON.stringify({
-    TransactionID: 'TXN-L1', Date: '2026-02-01', Type: 'EXPENSE', Amount: 200,
+    TransactionID: 'TXN-L1', Date: '2026-02-01', Type: 'EXPENSE', SourceAccount: 'Bank', Amount: 200,
     SourceAccount: 'Cash', Category: 'Dinner', LinkedSplitID: 'SPL-L1'
   })));
   const sp = JSON.parse(gs.insertRecord('Splits', JSON.stringify({
@@ -3750,7 +3750,7 @@ test('268. F-04: Atomic deleteToHistory journals PendingDeleteOp, writes History
     ]
   });
   const tx = JSON.parse(gs.insertRecord('Transactions', JSON.stringify({
-    TransactionID: 'TXN-DEL1', Date: '2026-02-05', Type: 'EXPENSE', Amount: 75,
+    TransactionID: 'TXN-DEL1', Date: '2026-02-05', Type: 'EXPENSE', SourceAccount: 'Bank', Amount: 75,
     SourceAccount: 'Cash', Category: 'Coffee'
   })));
   const res = JSON.parse(gs.deleteToHistory('Transactions', 'TransactionID', 'TXN-DEL1', tx.updatedAt, 'Coffee 75'));
@@ -3763,7 +3763,7 @@ test('268. F-04: Atomic deleteToHistory journals PendingDeleteOp, writes History
 
   // Simulated mid-delete crash (PendingDeleteOp persisted, History & source deletion incomplete)
   gs.insertRecord('Transactions', JSON.stringify({
-    TransactionID: 'TXN-DEL2', Date: '2026-02-06', Type: 'EXPENSE', Amount: 40,
+    TransactionID: 'TXN-DEL2', Date: '2026-02-06', Type: 'EXPENSE', SourceAccount: 'Bank', Amount: 40,
     SourceAccount: 'Cash', Category: 'Snacks'
   }));
   const crashJournal = {
@@ -3863,12 +3863,12 @@ test('273. Currency-aware safe-integer monetary upper bound prevents Number.MAX_
   assert.throws(() => {
     gs.insertRecord('Transactions', JSON.stringify({
       TransactionID: 'TXN-OVER-KWD', Date: '2026-02-01', Type: 'EXPENSE',
-      Amount: 5e10, SourceAccount: 'Cash', Category: 'Big'
+      SourceAccount: 'Bank', Amount: 5e10, SourceAccount: 'Cash', Category: 'Big'
     }));
   }, /exceeds maximum allowed bound/);
   const okKwd = JSON.parse(gs.insertRecord('Transactions', JSON.stringify({
     TransactionID: 'TXN-OK-KWD', Date: '2026-02-01', Type: 'EXPENSE',
-    Amount: 1e10, SourceAccount: 'Cash', Category: 'Big'
+    SourceAccount: 'Bank', Amount: 1e10, SourceAccount: 'Cash', Category: 'Big'
   })));
   assert.strictEqual(okKwd.ok, true);
 });
@@ -3885,12 +3885,12 @@ test('275. computeLoanMetrics uses O(N) payment grouping cache and recalculates 
   const loan = { LiabilityID: 'L1', Name: 'Car Loan', PrincipalAmount: 10000, InterestRate: 0, TenureMonths: 10, StartDate: '2026-01-01', LinkedCategory: 'Car EMI' };
   client.db.Liabilities = [loan];
   client.db.Transactions = [
-    { TransactionID: 'T1', Date: '2026-02-01', Type: 'EXPENSE', Amount: 1000, Category: 'Car EMI', LinkedLiabilityID: 'L1' }
+    { TransactionID: 'T1', Date: '2026-02-01', Type: 'EXPENSE', SourceAccount: 'Bank', Amount: 1000, Category: 'Car EMI', LinkedLiabilityID: 'L1' }
   ];
   const m1 = client.computeLoanMetrics(loan);
   assert.strictEqual(m1.bal, 9000);
   assert.strictEqual(m1.paidCount, 1);
-  client.db.Transactions.push({ TransactionID: 'T2', Date: '2026-03-01', Type: 'EXPENSE', Amount: 1500, Category: 'Car EMI', LinkedLiabilityID: 'L1' });
+  client.db.Transactions.push({ TransactionID: 'T2', Date: '2026-03-01', Type: 'EXPENSE', SourceAccount: 'Bank', Amount: 1500, Category: 'Car EMI', LinkedLiabilityID: 'L1' });
   const m2 = client.computeLoanMetrics(loan);
   assert.strictEqual(m2.bal, 7500);
   assert.strictEqual(m2.paidCount, 2);
@@ -3908,15 +3908,15 @@ test('276. NEW-01: insertBatchRecords, approveAllPendingRecords & restoreHistory
   const badBatches = [
     [
       { TransactionID: 'B-FIRST-1', Date: '2026-02-01', Type: 'TRANSFER', Amount: 100, SourceAccount: 'GhostVault', DestinationAccount: 'Cash', Category: 'Transfer' },
-      { TransactionID: 'B-FIRST-2', Date: '2026-02-01', Type: 'EXPENSE', Amount: 10, SourceAccount: 'Cash', Category: 'Food' }
+      { TransactionID: 'B-FIRST-2', Date: '2026-02-01', Type: 'EXPENSE', SourceAccount: 'Bank', Amount: 10, SourceAccount: 'Cash', Category: 'Food' }
     ],
     [
-      { TransactionID: 'B-MID-1', Date: '2026-02-01', Type: 'EXPENSE', Amount: 10, SourceAccount: 'Cash', Category: 'Food' },
-      { TransactionID: 'B-MID-2', Date: '2026-02-01', Type: 'EXPENSE', Amount: 20, SourceAccount: 'MissingBank', Category: 'Food' },
-      { TransactionID: 'B-MID-3', Date: '2026-02-01', Type: 'EXPENSE', Amount: 30, SourceAccount: 'Cash', Category: 'Food' }
+      { TransactionID: 'B-MID-1', Date: '2026-02-01', Type: 'EXPENSE', SourceAccount: 'Bank', Amount: 10, SourceAccount: 'Cash', Category: 'Food' },
+      { TransactionID: 'B-MID-2', Date: '2026-02-01', Type: 'EXPENSE', SourceAccount: 'Bank', Amount: 20, SourceAccount: 'MissingBank', Category: 'Food' },
+      { TransactionID: 'B-MID-3', Date: '2026-02-01', Type: 'EXPENSE', SourceAccount: 'Bank', Amount: 30, SourceAccount: 'Cash', Category: 'Food' }
     ],
     [
-      { TransactionID: 'B-LAST-1', Date: '2026-02-01', Type: 'EXPENSE', Amount: 10, SourceAccount: 'Cash', Category: 'Food' },
+      { TransactionID: 'B-LAST-1', Date: '2026-02-01', Type: 'EXPENSE', SourceAccount: 'Bank', Amount: 10, SourceAccount: 'Cash', Category: 'Food' },
       { TransactionID: 'B-LAST-2', Date: '2026-02-01', Type: 'INCOME', Amount: 50, DestinationAccount: 'UnknownAcc', Category: 'Salary' }
     ]
   ];
@@ -3928,11 +3928,11 @@ test('276. NEW-01: insertBatchRecords, approveAllPendingRecords & restoreHistory
 
   // Pending Review approval with invalid account must fail with 0 rows written
   gs.insertRecord('PendingReview', JSON.stringify({
-    EntryID: 'PR-1', Date: '2026-02-02', Type: 'EXPENSE', Amount: 25, SourceAccount: 'GhostCard', Category: 'Food'
+    EntryID: 'PR-1', Date: '2026-02-02', Type: 'EXPENSE', SourceAccount: 'Bank', Amount: 25, SourceAccount: 'GhostCard', Category: 'Food'
   }));
   assert.throws(() => {
     gs.approveAllPendingRecords(JSON.stringify([
-      { TransactionID: 'TXN-PR-1', Date: '2026-02-02', Type: 'EXPENSE', Amount: 25, SourceAccount: 'GhostCard', Category: 'Food' }
+      { TransactionID: 'TXN-PR-1', Date: '2026-02-02', Type: 'EXPENSE', SourceAccount: 'Bank', Amount: 25, SourceAccount: 'GhostCard', Category: 'Food' }
     ]), JSON.stringify(['PR-1']));
   }, /UNKNOWN_ACCOUNT/);
   st = JSON.parse(gs.getApplicationState());
@@ -3943,7 +3943,7 @@ test('276. NEW-01: insertBatchRecords, approveAllPendingRecords & restoreHistory
   gs.appendHistoryEntry(JSON.stringify({
     HistoryID: 'HIST-GHOST', DeletedAt: '2026-02-03T00:00:00.000Z', SourceSheet: 'Transactions',
     RecordID: 'TXN-GHOST', Summary: 'Ghost', RawJSON: JSON.stringify({
-      TransactionID: 'TXN-GHOST', Date: '2026-02-03', Type: 'EXPENSE', Amount: 50, SourceAccount: 'DeletedVault', Category: 'Food'
+      TransactionID: 'TXN-GHOST', Date: '2026-02-03', Type: 'EXPENSE', SourceAccount: 'Bank', Amount: 50, SourceAccount: 'DeletedVault', Category: 'Food'
     })
   }));
   assert.throws(() => gs.restoreHistoryRecord('HIST-GHOST'), /UNKNOWN_ACCOUNT/);
@@ -3957,7 +3957,7 @@ test('277. NEW-02: unlinkAndDeleteToHistory enforces counterpart UpdatedAt & cle
     ]
   });
   const tx = JSON.parse(gs.insertRecord('Transactions', JSON.stringify({
-    TransactionID: 'TXN-U2', Date: '2026-02-01', Type: 'EXPENSE', Amount: 300,
+    TransactionID: 'TXN-U2', Date: '2026-02-01', Type: 'EXPENSE', SourceAccount: 'Bank', Amount: 300,
     SourceAccount: 'Cash', Category: 'Trip', LinkedSplitID: 'SPL-U2'
   })));
   const sp = JSON.parse(gs.insertRecord('Splits', JSON.stringify({
@@ -3989,7 +3989,7 @@ test('278. NEW-02: deleteLinkedPairToHistory deletes both Split & Txn atomically
     ]
   });
   const tx = JSON.parse(gs.insertRecord('Transactions', JSON.stringify({
-    TransactionID: 'TXN-P1', Date: '2026-02-01', Type: 'EXPENSE', Amount: 200,
+    TransactionID: 'TXN-P1', Date: '2026-02-01', Type: 'EXPENSE', SourceAccount: 'Bank', Amount: 200,
     SourceAccount: 'Cash', Category: 'Dinner', LinkedSplitID: 'SPL-P1'
   })));
   const sp = JSON.parse(gs.insertRecord('Splits', JSON.stringify({
@@ -4007,7 +4007,7 @@ test('278. NEW-02: deleteLinkedPairToHistory deletes both Split & Txn atomically
 
   // Crash recovery of PendingUnlinkOp interrupted before counterpart clear
   const tx2 = JSON.parse(gs.insertRecord('Transactions', JSON.stringify({
-    TransactionID: 'TXN-P2', Date: '2026-02-02', Type: 'EXPENSE', Amount: 100,
+    TransactionID: 'TXN-P2', Date: '2026-02-02', Type: 'EXPENSE', SourceAccount: 'Bank', Amount: 100,
     SourceAccount: 'Cash', Category: 'Lunch', LinkedSplitID: 'SPL-P2'
   })));
   const sp2 = JSON.parse(gs.insertRecord('Splits', JSON.stringify({
@@ -4045,7 +4045,7 @@ test('279. NEW-03: PendingDeleteOp recovery flags CONFLICTED and preserves live 
     ]
   });
   const tx = JSON.parse(gs.insertRecord('Transactions', JSON.stringify({
-    TransactionID: 'TXN-CONF1', Date: '2026-02-05', Type: 'EXPENSE', Amount: 80,
+    TransactionID: 'TXN-CONF1', Date: '2026-02-05', Type: 'EXPENSE', SourceAccount: 'Bank', Amount: 80,
     SourceAccount: 'Cash', Category: 'Books'
   })));
   // Simulate owner manually editing the row in Sheets (new UpdatedAt) after interrupted delete
@@ -4080,7 +4080,7 @@ test('280. NEW-03: PendingDeleteOp recovery deletes row when UpdatedAt matches &
     ]
   });
   const tx = JSON.parse(gs.insertRecord('Transactions', JSON.stringify({
-    TransactionID: 'TXN-MATCH1', Date: '2026-02-05', Type: 'EXPENSE', Amount: 60,
+    TransactionID: 'TXN-MATCH1', Date: '2026-02-05', Type: 'EXPENSE', SourceAccount: 'Bank', Amount: 60,
     SourceAccount: 'Cash', Category: 'Tea'
   })));
   if (!sheets.Config) sheets.Config = [['SettingKey', 'SettingValue']];
@@ -4140,8 +4140,8 @@ test('282. NEW-06: computeLoanMetrics never returns stale balances across in-pla
   const loan2 = { LiabilityID: 'L2', Name: 'Bike Loan', PrincipalAmount: 5000, InterestRate: 0, TenureMonths: 5, StartDate: '2026-01-01', LinkedCategory: 'Bike EMI' };
   client.db.Liabilities = [loan1, loan2];
   client.db.Transactions = [
-    { TransactionID: 'T1', Date: '2026-02-01', Type: 'EXPENSE', Amount: 1000, Category: 'Auto EMI', LinkedLiabilityID: '' },
-    { TransactionID: 'T2', Date: '2026-03-01', Type: 'EXPENSE', Amount: 500, Category: 'Auto EMI', LinkedLiabilityID: 'L1' }
+    { TransactionID: 'T1', Date: '2026-02-01', Type: 'EXPENSE', SourceAccount: 'Bank', Amount: 1000, Category: 'Auto EMI', LinkedLiabilityID: '' },
+    { TransactionID: 'T2', Date: '2026-03-01', Type: 'EXPENSE', SourceAccount: 'Bank', Amount: 500, Category: 'Auto EMI', LinkedLiabilityID: 'L1' }
   ];
   assert.strictEqual(client.computeLoanMetrics(loan1).bal, 8500);
   // In-place Amount edit
@@ -4189,7 +4189,7 @@ test('284. NEW-01: createSplitWithOptionalTransaction & recordSplitSettlement re
         ParticipantsJSON: JSON.stringify({ You: 50, Alex: 50 }), SettlementsJSON: '[]', LinkedTxnID: 'TXN-BAD1'
       }),
       JSON.stringify({
-        TransactionID: 'TXN-BAD1', Date: '2026-02-01', Type: 'EXPENSE', Amount: 100,
+        TransactionID: 'TXN-BAD1', Date: '2026-02-01', Type: 'EXPENSE', SourceAccount: 'Bank', Amount: 100,
         SourceAccount: 'GhostBank', Category: 'Food', LinkedSplitID: 'SPL-BAD1'
       })
     );
@@ -4203,22 +4203,22 @@ test('285. NEW-05: browser_smoke.py covers Desktop, Tablet, Mobile & SmallMobile
   assert(smSrc.includes('("Mobile", 390, 844)'));
   assert(smSrc.includes('("SmallMobile", 320, 568)'));
   const ciSrc = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'ci.yml'), 'utf8');
-  assert(ciSrc.includes('Backend JS Syntax Check') && ciSrc.includes("readFileSync('Code.gs'"));
+  assert(ciSrc.includes('Syntax Checks') && ciSrc.includes('Code.gs') && ciSrc.includes('browser_smoke.py'));
 });
 
-// ==================== v1.38 OPENMONEYBOOK & AUDIT REMEDIATION TESTS (286 to 297) ====================
+// ==================== v1.39 OPENMONEYBOOK & AUDIT REMEDIATION TESTS (286 to 297) ====================
 
 test('286. Single-source APP_NAME & APP_VERSION in Code.gs inject cleanly into doGet(), getApplicationState() & Index.html with zero old brand strings', () => {
   const { sandbox: ctx } = createBackendHarness();
   assert.strictEqual(ctx.getSafeAppName_(), 'OpenMoneybook');
-  assert.strictEqual(ctx.getSafeAppVersion_(), '1.38');
+  assert.strictEqual(ctx.getSafeAppVersion_(), '1.39');
   const st = JSON.parse(ctx.getApplicationState());
   assert.strictEqual(st._appName, 'OpenMoneybook');
-  assert.strictEqual(st._appVersion, '1.38');
+  assert.strictEqual(st._appVersion, '1.39');
   assert(codeGs.includes('function onOpen()') && codeGs.includes('createMenu(getSafeAppName_())'));
   assert(codeGs.includes(".replace(/__APP_NAME__/g, () => safeName)"));
   assert(indexHtml.includes("const DEFAULT_APP_NAME = 'OpenMoneybook';"));
-  assert(indexHtml.includes("const DEFAULT_APP_VERSION = '1.38';"));
+  assert(indexHtml.includes("const DEFAULT_APP_VERSION = '1.39';"));
   assert(!/Finance\s*OS|WealthFlow/i.test(indexHtml), 'Index.html must not contain legacy FinanceOS/WealthFlow brand strings');
 });
 
@@ -4344,15 +4344,15 @@ test('296. WCAG 2.1.4: Single-Key Shortcuts toggle exists in Settings and guards
   assert(indexHtml.includes('function toggleSingleKeyShortcuts('));
 });
 
-test('297. SEC-06 & DOC-01: Static innerHTML lint check passes and README/pin_sri.sh reflect OpenMoneybook v1.38', () => {
+test('297. SEC-06 & DOC-01: Static innerHTML lint check passes and README/pin_sri.sh reflect OpenMoneybook v1.39', () => {
   // Static check (SEC-06): ensure no raw unescaped high-risk user text fields are interpolated into HTML tag/template lines
   const dangerousRawPattern = /\$\{\s*(?:t\.Notes|l\.LiabilityName|a\.AccountName|s\.GroupName|i\.Name)\s*\}/;
   const rawHits = indexHtml.split('\n').filter(line => /<[a-zA-Z]|innerHTML|setHtml/.test(line) && dangerousRawPattern.test(line));
   assert.strictEqual(rawHits.length, 0, 'Found raw unescaped user-field interpolation in HTML sink: ' + rawHits.join(' | '));
   const rd = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
-  assert(rd.includes('# OpenMoneybook') && rd.includes('v1.38') && rd.includes('`LinkedSplitID`, `LinkedLiabilityID`, `UpdatedAt`'));
+  assert(rd.includes('# OpenMoneybook') && rd.includes('v1.39') && rd.includes('`LinkedSplitID`, `LinkedLiabilityID`, `UpdatedAt`'));
   const sri = fs.readFileSync(path.join(ROOT, 'pin_sri.sh'), 'utf8');
-  assert(sri.includes('OpenMoneybook v1.38') && !sri.includes('v1.27'));
+  assert(sri.includes('OpenMoneybook v1.39') && !sri.includes('v1.27'));
 });
 
 
@@ -4460,7 +4460,7 @@ test('307. V136-13: Smart Search stripIncompleteTrailingBoolOp holds query on pa
 
 
 // =========================================================================
-// v1.38 PWA + Google Sheets API Bridge + Zero-Touch Auto-Deploy Tests
+// v1.39 PWA + Google Sheets API Bridge + Zero-Touch Auto-Deploy Tests
 // =========================================================================
 test('308. manifest.json is valid W3C PWA manifest with 192px & 512px icons and standalone display', () => {
   const mf = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'manifest.json'), 'utf8'));
@@ -4502,7 +4502,7 @@ test('311. GitHub Actions deploy-pages.yml enforces 3-timezone tests and deploys
   assert.ok(wf.includes('TZ=America/Los_Angeles node tests/run_tests.js'), 'Missing Los_Angeles test gate');
   assert.ok(wf.includes('TZ=Asia/Kolkata node tests/run_tests.js'), 'Missing Kolkata test gate');
   assert.ok(wf.includes('actions/deploy-pages@v4'), 'Missing GitHub Pages deploy step');
-  assert.ok(wf.includes('__BUILD_SHA__'), 'Missing sw.js SHA stamping step');
+  assert.ok(wf.includes('scripts/build_web.js'), 'Missing shared build_web.js step');
 });
 
 test('312. Index.html integrates PWA manifest, install button, update banner, and Settings sync card cleanly', () => {
@@ -4517,7 +4517,7 @@ test('312. Index.html integrates PWA manifest, install button, update banner, an
 
 
 // =========================================================================
-// v1.38 Native Back Stack, Modern Pickers/Dropdowns, Light Theme, Offline Outbox & APK Tests
+// v1.39 Native Back Stack, Modern Pickers/Dropdowns, Light Theme, Offline Outbox & APK Tests
 // =========================================================================
 test('313. sw.js uses resilient per-asset Promise.allSettled pre-caching & offline navigate fallback', () => {
   const swSrc = fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
@@ -4581,7 +4581,7 @@ test('318. Capacitor Android APK config & native Home Screen Widget files exist 
   assert.ok(pkg.dependencies['@capacitor/android'], 'Missing @capacitor/android dependency');
   assert.strictEqual(cap.appId, 'org.openmoneybook.app');
   assert.strictEqual(cap.appName, 'OpenMoneybook');
-  const prov = fs.readFileSync(path.join(__dirname, '..', 'android-widget', 'OpenMoneybookWidgetProvider.kt'), 'utf8');
+  const prov = fs.readFileSync(path.join(__dirname, '..', 'android-widget', 'OpenMoneybookWidgetProvider.java'), 'utf8');
   assert.ok(prov.includes('openmoneybook://quick/expense'), 'Widget missing + Expense deep link');
   assert.ok(prov.includes('openmoneybook://quick/income'), 'Widget missing + Income deep link');
   assert.ok(prov.includes('openmoneybook://quick/split'), 'Widget missing + Split deep link');
@@ -4590,10 +4590,362 @@ test('318. Capacitor Android APK config & native Home Screen Widget files exist 
 test('319. GitHub Actions build-android-apk.yml runs 3-timezone tests, injects widget & builds APK', () => {
   const wf = fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows', 'build-android-apk.yml'), 'utf8');
   assert.ok(wf.includes('TZ=Asia/Kolkata node tests/run_tests.js'), 'APK workflow must run 3-timezone test gate');
-  assert.ok(wf.includes('OpenMoneybookWidgetProvider.kt'), 'APK workflow must inject native widget provider');
+  assert.ok(wf.includes('OpenMoneybookWidgetProvider.java'), 'APK workflow must inject native widget provider');
   assert.ok(wf.includes('OpenMoneybook-Android.apk'), 'APK workflow must output OpenMoneybook-Android.apk');
   assert.ok(wf.includes('action-gh-release'), 'APK workflow must attach APK to GitHub Releases on version tag');
 });
 
-console.log(`\nResult: ${passed} passed, ${failed} failed.\n`);
-if (failed > 0) process.exit(1);
+
+// ==================== v1.39 HARDENING, PARITY & MOCKED-FETCH PWA TESTS (320 to 335) ====================
+const asyncQueue = [];
+function testAsync(name, fn) {
+  asyncQueue.push({ name, fn });
+}
+
+test('320. OM-002: Code.gs rejects EXPENSE without SourceAccount and INCOME without DestinationAccount', () => {
+  const { sandbox } = createBackendHarness();
+  assert.throws(
+    () => sandbox.insertRecord('Transactions', JSON.stringify({ TransactionID: 'T-NOSRC', Date: '2026-05-01', Type: 'EXPENSE', Amount: 100 })),
+    /EXPENSE requires SourceAccount/
+  );
+  assert.throws(
+    () => sandbox.insertRecord('Transactions', JSON.stringify({ TransactionID: 'T-NODST', Date: '2026-05-01', Type: 'INCOME', Amount: 500 })),
+    /INCOME requires DestinationAccount/
+  );
+  const ok = JSON.parse(sandbox.insertRecord('Transactions', JSON.stringify({ TransactionID: 'T-OK1', Date: '2026-05-01', Type: 'EXPENSE', SourceAccount: 'Bank', Amount: 100 })));
+  assert.ok(ok.ok === true || ok.status === 'ok');
+});
+
+test('321. OM-009: Pre-StartDate loan payments are excluded in both Code.gs and Index.html', () => {
+  const { sandbox } = createBackendHarness();
+  const loan = { LiabilityID: 'L1', PrincipalAmount: 10000, InterestRate: 0, TenureMonths: 10, StartDate: '2026-06-01', LinkedCategory: 'LoanEMI' };
+  const txns = [
+    { Type: 'EXPENSE', LinkedLiabilityID: 'L1', Category: 'LoanEMI', Amount: 3000, DateStr: '2026-05-01' }, // pre-StartDate (must be ignored!)
+    { Type: 'EXPENSE', LinkedLiabilityID: 'L1', Category: 'LoanEMI', Amount: 1000, DateStr: '2026-06-15' }  // post-StartDate (counted)
+  ];
+  const bal = sandbox.computeLoanBalanceOnServer_(loan, txns, [loan], '2026-06-30', 'UTC', 2);
+  assert.strictEqual(bal, 9000, 'Pre-StartDate payment must not reduce loan principal');
+
+  const ui = createFrontendHarness();
+  ui.db.Liabilities = [loan];
+  ui.db.Transactions = [
+    { TransactionID: 'T-PRE', Date: '2026-05-01', Type: 'EXPENSE', Category: 'LoanEMI', LinkedLiabilityID: 'L1', Amount: 3000 },
+    { TransactionID: 'T-POST', Date: '2026-06-15', Type: 'EXPENSE', Category: 'LoanEMI', LinkedLiabilityID: 'L1', Amount: 1000 }
+  ];
+  const m = ui.computeLoanMetrics(loan, new Date('2026-06-30T00:00:00'));
+  assert.strictEqual(m.bal, 9000, 'Frontend computeLoanMetrics must exclude pre-StartDate payments');
+});
+
+test('322. OM-019: Manual current spot price (Last Close) is preserved for Gold/Silver/FD in prepareInvestmentRow_', () => {
+  const { sandbox } = createBackendHarness();
+  const res = sandbox.prepareInvestmentRow_({
+    InvestmentID: 'INV-GOLD-1', Name: 'Sovereign Gold', Category: 'Gold', Currency: 'INR',
+    Quantity: 10, 'Avg Price': 6000, 'Last Close': 7500
+  }, 'INR');
+  assert.strictEqual(res.row['Last Close'], 7500, 'Manual spot price must be preserved');
+  assert.strictEqual(res.row['Invested Value'], 60000);
+});
+
+function createMockPwaEnv(initialSheets) {
+  const store = {};
+  const sheets = {};
+  const sheetIds = {};
+  let nextSheetId = 100;
+  Object.keys(initialSheets || {}).forEach((k) => {
+    sheets[k] = initialSheets[k].map((r) => r.slice());
+    sheetIds[k] = nextSheetId++;
+  });
+  const fetchLog = [];
+  const mockFetch = async (url, opts) => {
+    const method = (opts && opts.method) || 'GET';
+    const body = opts && opts.body ? JSON.parse(opts.body) : null;
+    fetchLog.push({ url, method, body });
+
+    if (typeof mockFetch._override === 'function') {
+      const ov = await mockFetch._override(url, opts, body);
+      if (ov) return ov;
+    }
+
+    // Spreadsheet metadata
+    if (url.includes('?fields=') && method === 'GET') {
+      return {
+        ok: true, status: 200,
+        text: async () => JSON.stringify({
+          spreadsheetId: 'MOCK_SHEET_1234567890',
+          properties: { title: 'OpenMoneybook Ledger', timeZone: 'UTC' },
+          sheets: Object.keys(sheets).map((t) => ({ properties: { sheetId: sheetIds[t], title: t } }))
+        })
+      };
+    }
+    // batchUpdate (addSheet / deleteDimension)
+    if (url.includes(':batchUpdate') && method === 'POST') {
+      const replies = [];
+      ((body && body.requests) || []).forEach((req) => {
+        if (req.addSheet) {
+          const title = req.addSheet.properties.title;
+          const sid = nextSheetId++;
+          sheetIds[title] = sid;
+          if (!sheets[title]) sheets[title] = [];
+          replies.push({ addSheet: { properties: { sheetId: sid, title } } });
+        } else if (req.deleteDimension) {
+          const rg = req.deleteDimension.range;
+          const title = Object.keys(sheetIds).find((k) => sheetIds[k] === rg.sheetId);
+          if (title && sheets[title]) {
+            sheets[title].splice(rg.startIndex, rg.endIndex - rg.startIndex);
+          }
+          replies.push({});
+        }
+      });
+      return { ok: true, status: 200, text: async () => JSON.stringify({ replies }) };
+    }
+    // values/:clear
+    if (url.includes(':clear') && method === 'POST') {
+      const m = decodeURIComponent(url).match(/\/values\/'([^']+)'!A(\d+)/);
+      if (m && sheets[m[1]]) {
+        const startRow = parseInt(m[2], 10) - 1;
+        sheets[m[1]] = sheets[m[1]].slice(0, startRow);
+      }
+      return { ok: true, status: 200, text: async () => JSON.stringify({}) };
+    }
+    // values/:append
+    if (url.includes(':append') && method === 'POST') {
+      const m = decodeURIComponent(url).match(/\/values\/'([^']+)'!/);
+      if (m) {
+        if (!sheets[m[1]]) sheets[m[1]] = [];
+        ((body && body.values) || []).forEach((r) => sheets[m[1]].push(r.slice()));
+      }
+      return { ok: true, status: 200, text: async () => JSON.stringify({}) };
+    }
+    // values PUT (single-row or sheet write)
+    if (url.includes('/values/') && method === 'PUT') {
+      const m = decodeURIComponent(url).match(/\/values\/'([^']+)'!A(\d+)/);
+      if (m) {
+        const name = m[1];
+        const startIdx = parseInt(m[2], 10) - 1;
+        if (!sheets[name]) sheets[name] = [];
+        ((body && body.values) || []).forEach((r, off) => {
+          sheets[name][startIdx + off] = r.slice();
+        });
+      }
+      return { ok: true, status: 200, text: async () => JSON.stringify({}) };
+    }
+    // values GET
+    if (url.includes('/values/') && method === 'GET') {
+      const m = decodeURIComponent(url).match(/\/values\/'([^']+)'!/);
+      const vals = (m && sheets[m[1]]) ? sheets[m[1]].map((r) => r.slice()) : [];
+      return { ok: true, status: 200, text: async () => JSON.stringify({ values: vals }) };
+    }
+    return { ok: true, status: 200, text: async () => JSON.stringify({}) };
+  };
+
+  const ctx = {
+    console, Date, Math, JSON, Number, String, Boolean, Array, Object, Set, Map, RegExp, Error, Promise,
+    setTimeout, clearTimeout, encodeURIComponent, decodeURIComponent, isFinite, isNaN, parseInt, parseFloat,
+    Intl, fetch: mockFetch,
+    navigator: { onLine: true },
+    localStorage: {
+      getItem: (k) => (Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null),
+      setItem: (k, v) => { store[k] = String(v); },
+      removeItem: (k) => { delete store[k]; }
+    },
+    OPENMONEYBOOK_PWA_CONFIG: {
+      GOOGLE_CLIENT_ID: 'mock-client.apps.googleusercontent.com',
+      DEFAULT_SPREADSHEET_NAME: 'OpenMoneybook Ledger',
+      SCOPES: 'https://www.googleapis.com/auth/spreadsheets',
+      APP_VERSION: '1.39'
+    }
+  };
+  ctx.window = ctx;
+  ctx.globalThis = ctx;
+  vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'sheets-api.js'), 'utf8'), ctx);
+  const hooks = ctx.OpenMoneybookPWA.__testHooks;
+  hooks.state.accessToken = 'mock-token';
+  hooks.state.tokenExpiresAt = Date.now() + 3600000;
+  hooks.state.spreadsheetId = 'MOCK_SHEET_1234567890';
+  Object.assign(hooks.state.sheetIdMap, sheetIds);
+  return { ctx, hooks, sheets, fetchLog, mockFetch };
+}
+
+testAsync('323. OM-001/DATA-01: PWA updateRecord uses single-row PUT & deleteRecord uses deleteDimension (zero :clear calls)', async () => {
+  const { hooks, sheets, fetchLog } = createMockPwaEnv({
+    Config: [['SettingKey', 'SettingValue'], ['CurrencyLocale', 'INR|en-IN']],
+    Accounts: [['AccountID', 'AccountName', 'AccountType', 'InitialBalance', 'IsLiquid', 'UpdatedAt'], ['A1', 'Bank', 'Savings', 1000, true, '2026-01-01T00:00:00Z']],
+    Transactions: [
+      ['TransactionID', 'Date', 'Type', 'Category', 'SourceAccount', 'DestinationAccount', 'PaymentMode', 'Tags', 'Amount', 'Notes', 'LinkedSplitID', 'LinkedLiabilityID', 'UpdatedAt'],
+      ['T1', '2026-05-01', 'EXPENSE', 'Food', 'Bank', '', 'Card', '', 100, 'Lunch', '', '', '2026-05-01T00:00:00Z'],
+      ['T2', '2026-05-02', 'EXPENSE', 'Fuel', 'Bank', '', 'Card', '', 200, 'Gas', '', '', '2026-05-02T00:00:00Z']
+    ]
+  });
+  await hooks.rpc.updateRecord('Transactions', 'TransactionID', 'T1', JSON.stringify({ Amount: 150, _expectedUpdatedAt: '2026-05-01T00:00:00Z' }));
+  assert.strictEqual(sheets.Transactions[1][8], 150);
+  assert.strictEqual(fetchLog.some((x) => x.url.includes(':clear')), false, 'updateRecord must NEVER call :clear');
+  assert.ok(fetchLog.some((x) => x.method === 'PUT' && decodeURIComponent(x.url).includes('!A2:')), 'updateRecord must target row 2 only');
+
+  await hooks.rpc.deleteRecord('Transactions', 'TransactionID', 'T1');
+  assert.strictEqual(sheets.Transactions.length, 2, 'Only header + T2 should remain');
+  assert.strictEqual(sheets.Transactions[1][0], 'T2');
+  assert.strictEqual(fetchLog.some((x) => x.url.includes(':clear')), false, 'deleteRecord must NEVER call :clear');
+  assert.ok(fetchLog.some((x) => x.url.includes(':batchUpdate') && x.body.requests[0].deleteDimension), 'deleteRecord must use deleteDimension');
+});
+
+testAsync('324. OM-006/PARITY-01: PWA insertRecord(Investments) writes live GOOGLEFINANCE formula with USER_ENTERED', async () => {
+  const { hooks, sheets, fetchLog } = createMockPwaEnv({
+    Config: [['SettingKey', 'SettingValue'], ['CurrencyLocale', 'INR|en-IN']],
+    Investments: [['InvestmentID', 'Name', 'Exchange', 'Stock Symbol', 'Category', 'Currency', 'PurchaseFxRate', 'Quantity', 'Avg Price', 'Invested Value', 'Last Close', 'Current Invested Value', 'Profit/Loss', '52W Low', '52W High', 'Daily Change', 'UpdatedAt']]
+  });
+  await hooks.rpc.insertRecord('Investments', JSON.stringify({
+    InvestmentID: 'INV-1', Name: 'Infosys', Exchange: 'NSE', 'Stock Symbol': 'INFY', Category: 'Equity', Currency: 'INR', Quantity: 10, 'Avg Price': 1500
+  }));
+  const appendCall = fetchLog.find((x) => x.url.includes(':append'));
+  assert.ok(appendCall && appendCall.url.includes('valueInputOption=USER_ENTERED'), 'Investments append must use USER_ENTERED');
+  assert.ok(String(sheets.Investments[1][10]).startsWith('=IFERROR(GOOGLEFINANCE("NSE:INFY", "price")'), 'Last Close must preserve live GOOGLEFINANCE formula');
+});
+
+testAsync('325. OM-011/DATA-02: PWA reads include dateTimeRenderOption=FORMATTED_STRING & serial date fallback works', async () => {
+  const { hooks, fetchLog } = createMockPwaEnv({
+    Config: [['SettingKey', 'SettingValue'], ['CurrencyLocale', 'INR|en-IN']],
+    Transactions: [['TransactionID', 'Date', 'Type', 'Category', 'SourceAccount', 'DestinationAccount', 'PaymentMode', 'Tags', 'Amount', 'Notes', 'LinkedSplitID', 'LinkedLiabilityID', 'UpdatedAt']]
+  });
+  await hooks.rpc.getArchivedTransactionsForYear(2025);
+  assert.ok(fetchLog.some((x) => x.url.includes('dateTimeRenderOption=FORMATTED_STRING')), 'Reads must request FORMATTED_STRING dates');
+  assert.strictEqual(hooks.excelSerialToIsoDate(46021), '2025-12-30', 'Excel serial date fallback must convert cleanly');
+});
+
+testAsync('326. OM-007/PARITY-02: PWA overrideBaseCurrency enforces targetCode & patchConfiguration blocks protected keys', async () => {
+  const { hooks, sheets } = createMockPwaEnv({
+    Config: [['SettingKey', 'SettingValue'], ['CurrencyLocale', 'INR|en-IN']],
+    Investments: [
+      ['InvestmentID', 'Name', 'Exchange', 'Stock Symbol', 'Category', 'Currency', 'PurchaseFxRate', 'Quantity', 'Avg Price', 'Invested Value', 'Last Close', 'Current Invested Value', 'Profit/Loss', '52W Low', '52W High', 'Daily Change', 'UpdatedAt'],
+      ['INV-1', 'Infosys', 'NSE', 'INFY', 'Equity', 'INR', '', 10, 1500, 15000, 1600, 16000, 1000, 1400, 1700, 10, '']
+    ],
+    History: [['HistoryID', 'DeletedAt', 'SourceSheet', 'RecordID', 'Summary', 'RawJSON']]
+  });
+  let threwProtected = false;
+  try { await hooks.rpc.patchConfiguration(JSON.stringify({ LastArchiveCutoffYear: '2020' })); } catch (e) { threwProtected = /CONFIG_PROTECTED_KEY/.test(e.message); }
+  assert.ok(threwProtected, 'patchConfiguration must block internal protected keys');
+
+  let threwWrongCode = false;
+  try { await hooks.rpc.overrideBaseCurrency('USD|en-US', 'CHANGE_CURRENCY'); } catch (e) { threwWrongCode = /Confirmation code must match 'USD'/.test(e.message); }
+  assert.ok(threwWrongCode, 'overrideBaseCurrency must require targetCode (USD), not CHANGE_CURRENCY');
+
+  await hooks.rpc.overrideBaseCurrency('USD|en-US', 'USD');
+  const locRow = sheets.Config.find((r) => r[0] === 'CurrencyLocale');
+  assert.strictEqual(locRow[1], 'USD|en-US');
+  assert.ok(sheets.History.length >= 2, 'Currency override must log an audit entry in History');
+});
+
+testAsync('327. OM-010: PWA archive writes to canonical Archived_Transactions_YYYY and deduplicates TransactionID', async () => {
+  const { hooks, sheets } = createMockPwaEnv({
+    Config: [['SettingKey', 'SettingValue'], ['CurrencyLocale', 'INR|en-IN']],
+    Transactions: [
+      ['TransactionID', 'Date', 'Type', 'Category', 'SourceAccount', 'DestinationAccount', 'PaymentMode', 'Tags', 'Amount', 'Notes', 'LinkedSplitID', 'LinkedLiabilityID', 'UpdatedAt'],
+      ['T-OLD', '2024-06-01', 'EXPENSE', 'Food', 'Bank', '', 'Card', '', 100, 'Old', '', '', ''],
+      ['T-NEW', '2026-01-15', 'EXPENSE', 'Food', 'Bank', '', 'Card', '', 200, 'New', '', '', '']
+    ]
+  });
+  await hooks.rpc.archiveTransactionsBeforeYear(2025, null, null);
+  assert.ok(Array.isArray(sheets.Archived_Transactions_2024), 'Must create canonical Archived_Transactions_2024 tab');
+  assert.strictEqual(sheets.Archived_Transactions_2024.length, 2);
+  assert.strictEqual(sheets.Transactions.length, 2);
+  assert.strictEqual(sheets.Transactions[1][0], 'T-NEW');
+});
+
+testAsync('328. OM-017: PWA findOrCreateSpreadsheet fails CLOSED on 404/403 when spreadsheetId is already linked', async () => {
+  const { hooks, mockFetch } = createMockPwaEnv({});
+  mockFetch._override = async (url) => {
+    if (url.includes('MOCK_SHEET_1234567890')) {
+      return { ok: false, status: 404, text: async () => JSON.stringify({ error: { message: 'Not Found' } }) };
+    }
+    return null;
+  };
+  let failedClosed = false;
+  try { await hooks.rpc.getApplicationState(); } catch (e) { failedClosed = /LINKED_SHEET_NOT_FOUND/.test(e.message); }
+  assert.ok(failedClosed, 'Must fail closed with LINKED_SHEET_NOT_FOUND instead of silently creating a new sheet');
+});
+
+testAsync('329. OM-005/OFFLINE-01: Outbox isolates poison pills into dead-letter queue & flushes healthy entries idempotently', async () => {
+  const { ctx, hooks, sheets } = createMockPwaEnv({
+    Config: [['SettingKey', 'SettingValue'], ['CurrencyLocale', 'INR|en-IN']],
+    Accounts: [['AccountID', 'AccountName', 'AccountType', 'InitialBalance', 'IsLiquid', 'UpdatedAt'], ['A1', 'Bank', 'Savings', 1000, true, '']],
+    Transactions: [['TransactionID', 'Date', 'Type', 'Category', 'SourceAccount', 'DestinationAccount', 'PaymentMode', 'Tags', 'Amount', 'Notes', 'LinkedSplitID', 'LinkedLiabilityID', 'UpdatedAt']]
+  });
+  // Queue a poison pill (missing SourceAccount) followed by a valid entry
+  hooks.queueOfflineOp('insertRecord', ['Transactions', JSON.stringify({ TransactionID: 'T-BAD', Date: '2026-05-01', Type: 'EXPENSE', Amount: 50 })]);
+  hooks.queueOfflineOp('insertRecord', ['Transactions', JSON.stringify({ TransactionID: 'T-GOOD', Date: '2026-05-01', Type: 'EXPENSE', SourceAccount: 'Bank', Amount: 99 })]);
+  const res = await ctx.OpenMoneybookPWA.flushOfflineQueue();
+  assert.strictEqual(res.flushed, 1, 'Healthy entry behind poison pill must still flush');
+  assert.strictEqual(res.remaining, 0, 'Outbox must be empty after isolating poison pill');
+  assert.strictEqual(ctx.OpenMoneybookPWA.getFailedQueue().length, 1, 'Poison pill must be isolated in dead-letter queue');
+  assert.strictEqual(sheets.Transactions[1][0], 'T-GOOD');
+});
+
+test('330. OM-012 & MATH-02: safeNum handles 3-decimal comma currencies (KWD) & computeSplitNetBalances uses integer minor units', () => {
+  const ui = createFrontendHarness(); ui.configMap.CurrencyLocale = 'KWD|en-KW';
+  assert.strictEqual(ui.safeNum('12,345'), 12.345, 'KWD 3-decimal comma value should parse as 12.345');
+  assert.strictEqual(ui.safeNum('1,000'), 1000, 'Grouping comma 1,000 should remain 1000');
+  const htmlSrc = fs.readFileSync(path.join(__dirname, '..', 'Index.html'), 'utf8');
+  assert.ok(htmlSrc.includes('const remM = toMinor(ob.rem);'), 'computeSplitNetBalances must accumulate in minor units');
+});
+
+test('331. UX-00: Zero-flash Privacy Lock (omb-boot-locked) and wrong PIN clears input field automatically', () => {
+  const htmlSrc = fs.readFileSync(path.join(__dirname, '..', 'Index.html'), 'utf8');
+  assert.ok(htmlSrc.includes("localStorage.getItem('omb_privacy_lock_hint') === '1'"), 'Inline <head> boot lock script missing');
+  assert.ok(htmlSrc.includes('html.omb-boot-locked #appLockScreen { display: flex !important; }'), 'Zero-flash boot lock CSS missing');
+  assert.ok(htmlSrc.includes("el('lockInputPin').value = '';"), 'Wrong PIN must auto-clear #lockInputPin');
+});
+
+test('332. OM-024, I18N-01, PERF-01: Zero hardcoded (₹) static labels, locale-aware ledger date & 200-row pagination', () => {
+  const htmlSrc = fs.readFileSync(path.join(__dirname, '..', 'Index.html'), 'utf8');
+  assert.ok(!htmlSrc.includes('Extra/Mo (₹):'), 'Hardcoded (₹) still in Extra/Mo label');
+  assert.ok(!htmlSrc.includes('Target Amount (₹)'), 'Hardcoded (₹) still in Target Amount label');
+  assert.ok(!htmlSrc.includes("toLocaleString('en-IN', {day:'numeric'"), 'Hardcoded en-IN still in renderTxnTable');
+  assert.ok(htmlSrc.includes('txnPagerBar') && htmlSrc.includes('const PAGE_SIZE = 200;'), 'Ledger pagination missing');
+});
+
+test('333. APK-01, APK-02, SEC-02: Pure-Java Android widget with privacy redaction, cold-start getLaunchUrl & lock-gated deep links', () => {
+  const htmlSrc = fs.readFileSync(path.join(__dirname, '..', 'Index.html'), 'utf8');
+  const prov = fs.readFileSync(path.join(__dirname, '..', 'android-widget', 'OpenMoneybookWidgetProvider.java'), 'utf8');
+  const plug = fs.readFileSync(path.join(__dirname, '..', 'android-widget', 'OpenMoneybookWidgetPlugin.java'), 'utf8');
+  assert.ok(htmlSrc.includes("tSel.value = 'EXPENSE'") && htmlSrc.includes("tSel.value = 'INCOME'"), 'Deep-link must use uppercase EXPENSE/INCOME');
+  assert.ok(htmlSrc.includes('getLaunchUrl'), 'Capacitor cold-start App.getLaunchUrl() missing');
+  assert.ok(htmlSrc.includes('__ombProcessPendingDeepLink'), 'Deep-link must respect Privacy Lock gate');
+  assert.ok(prov.includes('privacyLocked') && plug.includes('privacyLocked'), 'Android widget must redact balances when locked/masked');
+});
+
+test('334. OFFLINE-02: sw.js precaches pdf.worker.min.js + FontAwesome woff2, allows Google Fonts & returns 503 for missing assets', () => {
+  const sw = fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
+  assert.ok(sw.includes('pdf.worker.min.js'), 'sw.js must precache pdf.worker.min.js');
+  assert.ok(sw.includes('fa-solid-900.woff2'), 'sw.js must precache FontAwesome woff2');
+  assert.ok(!sw.includes("endsWith('gstatic.com')"), 'sw.js must allow fonts.gstatic.com caching');
+  assert.ok(sw.includes('status: 503'), 'sw.js must return 503 instead of index.html for missing non-navigation assets');
+});
+
+test('335. scripts/build_web.js resolves title placeholders, injects strict CSP & stamps sw.js', () => {
+  const { execFileSync } = require('child_process');
+  const outDir = path.join('/tmp', 'omb_test_web_bundle');
+  execFileSync('node', [path.join(__dirname, '..', 'scripts', 'build_web.js'), outDir, 'testsha1'], { cwd: path.join(__dirname, '..') });
+  const builtHtml = fs.readFileSync(path.join(outDir, 'index.html'), 'utf8');
+  const builtSw = fs.readFileSync(path.join(outDir, 'sw.js'), 'utf8');
+  assert.ok(builtHtml.includes('<title>OpenMoneybook v1.39'), 'Built index.html must resolve __APP_NAME__ and __APP_VERSION__');
+  assert.ok(builtHtml.includes('http-equiv="Content-Security-Policy"'), 'Built index.html must inject CSP meta tag');
+  assert.ok(builtSw.includes("BUILD_STAMP = 'testsha1'"), 'Built sw.js must stamp build SHA');
+  fs.rmSync(outDir, { recursive: true, force: true });
+});
+
+(async () => {
+  for (const item of asyncQueue) {
+    try {
+      await item.fn();
+      passed++;
+      console.log(`  PASS  ${item.name}`);
+    } catch (err) {
+      failed++;
+      console.error(`  FAIL  ${item.name}`);
+      console.error(`        ${err && err.message ? err.message : err}`);
+    }
+  }
+  console.log(`\nResult: ${passed} passed, ${failed} failed.\n`);
+  if (failed > 0) process.exit(1);
+})();
+

@@ -1,9 +1,20 @@
 /*
- * OpenMoneybook — Browser-Side Google Sheets API v4 Bridge (PWA Mode)
+ * OpenMoneybook — Browser-Side Google Sheets API v4 Bridge (PWA Mode, v1.39)
  * =========================================================================
- * Implements a spec-compatible `window.google.script.run` bridge directly
- * against the user's own Google Sheet via Google Identity Services (OAuth 2.0)
- * + Google Sheets API v4 + Google Drive API v3.
+ * Implements a hardened, atomic, validated `window.google.script.run` bridge
+ * directly against the user's own Google Sheet via Google Identity Services
+ * (OAuth 2.0) + Google Sheets API v4 + Google Drive API v3.
+ *
+ * v1.39 Guarantees:
+ * - Zero clear-before-write data loss (single-row PUT, deleteDimension, write-first + trim-tail).
+ * - Full validation parity with Code.gs (validateSheetRow_, EXPENSE/INCOME account checks,
+ *   archive cutoff, duplicate ID protection, optimistic concurrency via UpdatedAt).
+ * - Live =GOOGLEFINANCE() formula preservation via prepareInvestmentRow_ + USER_ENTERED.
+ * - Formatted date reads (&dateTimeRenderOption=FORMATTED_STRING) + serial date fallback.
+ * - Canonical archive tab naming (Archived_Transactions_YYYY) with legacy read fallback.
+ * - Fail-closed spreadsheet resolution (never silently creates a duplicate blank sheet on error).
+ * - IndexedDB-backed FIFO Offline Outbox with idempotent replay, poison-pill dead-letter
+ *   isolation, and 401 session-expired recovery hooks.
  *
  * When running inside native Google Apps Script (`script.google.com`), this
  * file detects native `google.script.run` and exits immediately with zero
@@ -25,7 +36,9 @@
     CLIENT_ID: 'omb_pwa_client_id',
     SHEET_ID: 'omb_pwa_sheet_id',
     EMAIL: 'omb_pwa_user_email',
-    SHEET_TITLE: 'omb_pwa_sheet_title'
+    SHEET_TITLE: 'omb_pwa_sheet_title',
+    OUTBOX_FALLBACK: 'omb_offline_outbox_v2',
+    DEAD_LETTER_FALLBACK: 'omb_offline_deadletter_v1'
   };
 
   const DEFAULT_HEADERS = {
@@ -78,16 +91,339 @@
     Config: 'SettingKey'
   };
 
+  const INTERNAL_CONFIG_KEYS = {
+    LastArchiveCutoffYear: true,
+    PendingArchiveOp: true,
+    PendingCurrencyOverrideOp: true,
+    PendingSplitOp: true,
+    PendingAccountRenameOp: true,
+    PrivacyCoverFailCount: true,
+    PrivacyCoverLockUntil: true,
+    SchemaVersion: true
+  };
+
+  const ALLOWED_TXN_TYPES = {
+    EXPENSE: true, INCOME: true, TRANSFER: true,
+    HELP_GIVEN: true, PAID_BACK: true, RECEIVED_BACK: true
+  };
+
+  const CURRENCY_DECIMALS = {
+    JPY: 0, KRW: 0, VND: 0, CLP: 0,
+    KWD: 3, BHD: 3, OMR: 3, JOD: 3, TND: 3
+  };
+
+  const ALLOWED_CURRENCY_CODES = new Set([
+    'INR', 'USD', 'EUR', 'GBP', 'AED', 'AUD', 'CAD', 'CHF', 'CNY', 'HKD',
+    'IDR', 'JPY', 'KRW', 'KWD', 'MYR', 'NZD', 'OMR', 'PHP', 'PLN', 'QAR',
+    'SAR', 'SEK', 'SGD', 'THB', 'TRY', 'TWD', 'VND', 'ZAR', 'BRL', 'MXN', 'BHD'
+  ]);
+
   const FORMULA_INJECTION_RE = /^[\s]*[=+\-@\t\r]/;
   const PLAIN_NUMBER_RE = /^\s*-?\d+(?:\.\d+)?\s*$/;
+  const ID_REGEX = /^[A-Za-z0-9_.:-]{1,128}$/;
+  const TICKER_REGEX = /^[A-Za-z0-9._:-]{1,32}$/;
+  const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
+  const MAX_TEXT_LEN = 4000;
+  const MAX_JSON_LEN = 45000;
+  const MAX_AMOUNT_BOUND = 1e13;
+  const JSON_FIELDS = { ParticipantsJSON: true, SettlementsJSON: true, RawJSON: true };
+  const PROTOTYPE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
-  function sanitizeCell(val) {
+  function getCurrencyDecimals(ccyCode) {
+    const code = String(ccyCode || 'INR').trim().toUpperCase();
+    return Object.prototype.hasOwnProperty.call(CURRENCY_DECIMALS, code) ? CURRENCY_DECIMALS[code] : 2;
+  }
+
+  function isValidCurrencyLocale(val) {
+    const s = String(val || '').trim();
+    if (!s) return false;
+    const parts = s.split('|');
+    if (parts.length < 2) return false;
+    const code = String(parts[0] || '').trim().toUpperCase();
+    const loc = String(parts[1] || '').trim();
+    return ALLOWED_CURRENCY_CODES.has(code) && /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(loc);
+  }
+
+  function sanitizeCell(val, allowServerFormula) {
     if (val === null || val === undefined) return '';
     if (typeof val === 'number' || typeof val === 'boolean') return val;
     const s = String(val);
+    if (allowServerFormula && s.startsWith('=')) return s;
     if (PLAIN_NUMBER_RE.test(s)) return s.trim();
     if (FORMULA_INJECTION_RE.test(s)) return "'" + s;
     return s;
+  }
+
+  function normalizeKey(s) {
+    let out = String(s || '');
+    if (typeof out.normalize === 'function') out = out.normalize('NFKC');
+    return out.replace(/[\u200B-\u200D\uFEFF]/g, '').replace(/\u00A0/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+  }
+
+  function excelSerialToIsoDate(val) {
+    if (typeof val !== 'number' || !isFinite(val) || val < 20000 || val > 80000) return val;
+    const utcMs = Math.round((val - 25569) * 86400 * 1000);
+    const d = new Date(utcMs);
+    if (isNaN(d.getTime())) return val;
+    const yyyy = d.getUTCFullYear();
+    const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
+    const dd = String(d.getUTCDate()).padStart(2, '0');
+    return yyyy + '-' + mm + '-' + dd;
+  }
+
+  function normalizeDateCell(val) {
+    if (typeof val === 'number' && val >= 20000 && val <= 80000) {
+      return excelSerialToIsoDate(val);
+    }
+    return val;
+  }
+
+  function isValidIsoDate(val) {
+    if (val === null || val === undefined) return false;
+    const s = String(val).trim();
+    if (!ISO_DATE_RE.test(s)) return false;
+    const parts = s.slice(0, 10).split('-').map(Number);
+    const d = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));
+    return d.getUTCFullYear() === parts[0] && (d.getUTCMonth() + 1) === parts[1] && d.getUTCDate() === parts[2];
+  }
+
+  function coerceStrictNumber(sheetName, field, rawVal, minV, maxV, required) {
+    if (rawVal === undefined || rawVal === null || rawVal === '') {
+      if (required) throw new Error('Validation error (' + sheetName + "): Missing required numeric field '" + field + "'.");
+      return undefined;
+    }
+    const n = Number(rawVal);
+    if (!isFinite(n)) {
+      throw new Error('Validation error (' + sheetName + "): Field '" + field + "' must be a finite number.");
+    }
+    if (n < minV || n > maxV) {
+      throw new Error('Validation error (' + sheetName + "): Field '" + field + "' out of bounds (" + minV + '..' + maxV + ').');
+    }
+    return n;
+  }
+
+  function validateSheetRow(sheetName, rowObj, isPartialUpdate) {
+    if (!rowObj || typeof rowObj !== 'object' || Array.isArray(rowObj)) {
+      throw new Error('Validation error (' + sheetName + '): Record payload must be a JSON object.');
+    }
+    Object.keys(rowObj).forEach((k) => {
+      if (k.charAt(0) === '_') return;
+      const v = rowObj[k];
+      if (typeof v === 'string') {
+        const cap = JSON_FIELDS[k] ? MAX_JSON_LEN : MAX_TEXT_LEN;
+        if (v.length > cap) {
+          throw new Error('Validation error (' + sheetName + "): Field '" + k + "' exceeds max length of " + cap + ' characters.');
+        }
+      }
+    });
+
+    const primaryIdCol = (DEFAULT_HEADERS[sheetName] && DEFAULT_HEADERS[sheetName][0]) || '';
+    if (primaryIdCol && sheetName !== 'Config') {
+      if (!isPartialUpdate && !String(rowObj[primaryIdCol] || '').trim()) {
+        throw new Error('Validation error (' + sheetName + "): Missing required ID field '" + primaryIdCol + "'.");
+      }
+      if (rowObj[primaryIdCol] !== undefined && String(rowObj[primaryIdCol]).trim() !== '') {
+        if (!ID_REGEX.test(String(rowObj[primaryIdCol]).trim())) {
+          throw new Error('Validation error (' + sheetName + "): Invalid ID format in '" + primaryIdCol + "'.");
+        }
+      }
+    }
+
+    const req = !isPartialUpdate;
+    const hasField = (f) => Object.prototype.hasOwnProperty.call(rowObj, f);
+
+    ['AccountName', 'SourceAccount', 'DestinationAccount', 'Category', 'PaidBy', 'GroupName'].forEach((af) => {
+      if (typeof rowObj[af] === 'string') {
+        let s = rowObj[af];
+        if (typeof s.normalize === 'function') s = s.normalize('NFKC');
+        s = s.replace(/[\u200B-\u200D\uFEFF]/g, '').replace(/\u00A0/g, ' ').replace(/\s+/g, ' ').trim();
+        if (PROTOTYPE_KEYS.has(s.toLowerCase())) {
+          throw new Error('Validation error (' + sheetName + "): Reserved key not allowed in '" + af + "'.");
+        }
+        rowObj[af] = s;
+      }
+    });
+
+    if (sheetName === 'Transactions' || sheetName === 'PendingReview') {
+      if (req || hasField('Type')) {
+        const ty = String(rowObj.Type || '').trim().toUpperCase();
+        if (!ALLOWED_TXN_TYPES[ty]) {
+          throw new Error('Validation error (' + sheetName + "): Invalid Type '" + ty + "'.");
+        }
+        rowObj.Type = ty;
+      }
+      if (req || hasField('Amount')) {
+        const nAmt = coerceStrictNumber(sheetName, 'Amount', rowObj.Amount, 0, MAX_AMOUNT_BOUND, true);
+        if (nAmt !== undefined) rowObj.Amount = nAmt;
+      }
+      if (req || hasField('Date')) {
+        if (!isValidIsoDate(rowObj.Date)) {
+          throw new Error('Validation error (' + sheetName + "): Invalid Date '" + String(rowObj.Date || '') + "'. Expected YYYY-MM-DD.");
+        }
+        if (typeof rowObj.Date === 'string' && /T00:00:00(?:\.000)?Z$/i.test(rowObj.Date.trim())) {
+          rowObj.Date = rowObj.Date.trim().slice(0, 10);
+        }
+      }
+      const normType = String(rowObj.Type || '').toUpperCase();
+      if (normType === 'TRANSFER') {
+        const sAcc = String(rowObj.SourceAccount || '').trim().toLowerCase();
+        const dAcc = String(rowObj.DestinationAccount || '').trim().toLowerCase();
+        if (sheetName === 'Transactions' && (req || hasField('Type') || hasField('SourceAccount') || hasField('DestinationAccount'))) {
+          if (!sAcc || !dAcc) {
+            throw new Error('Validation error (Transactions): TRANSFER requires both SourceAccount and DestinationAccount.');
+          }
+        }
+        if (sAcc && dAcc && sAcc === dAcc) {
+          throw new Error('Validation error (' + sheetName + '): Cannot transfer from an account to itself.');
+        }
+      } else if (sheetName === 'Transactions' && normType === 'EXPENSE' && (req || hasField('Type') || hasField('SourceAccount'))) {
+        if (!String(rowObj.SourceAccount || '').trim()) {
+          throw new Error('Validation error (Transactions): EXPENSE requires SourceAccount.');
+        }
+      } else if (sheetName === 'Transactions' && normType === 'INCOME' && (req || hasField('Type') || hasField('DestinationAccount'))) {
+        if (!String(rowObj.DestinationAccount || '').trim()) {
+          throw new Error('Validation error (Transactions): INCOME requires DestinationAccount.');
+        }
+      }
+    } else if (sheetName === 'Accounts') {
+      if (req || hasField('AccountName')) {
+        if (!String(rowObj.AccountName || '').trim()) {
+          throw new Error('Validation error (Accounts): AccountName is required.');
+        }
+      }
+      if (req || hasField('InitialBalance')) {
+        const nBal = coerceStrictNumber('Accounts', 'InitialBalance', rowObj.InitialBalance, -MAX_AMOUNT_BOUND, MAX_AMOUNT_BOUND, true);
+        if (nBal !== undefined) rowObj.InitialBalance = nBal;
+      }
+      if (hasField('IsLiquid') && rowObj.IsLiquid !== undefined && rowObj.IsLiquid !== '') {
+        if (rowObj.IsLiquid === true || rowObj.IsLiquid === 'true') rowObj.IsLiquid = true;
+        else if (rowObj.IsLiquid === false || rowObj.IsLiquid === 'false') rowObj.IsLiquid = false;
+        else throw new Error('Validation error (Accounts): IsLiquid must be strictly boolean true or false.');
+      }
+    } else if (sheetName === 'Liabilities') {
+      if (req && !String(rowObj.LiabilityName || '').trim()) {
+        throw new Error('Validation error (Liabilities): LiabilityName is required.');
+      }
+      ['PrincipalAmount', 'InterestRate', 'TenureMonths', 'OpeningBalance', 'ContractualEMI'].forEach((f) => {
+        const minV = f === 'TenureMonths' ? 1 : 0;
+        const maxV = f === 'InterestRate' ? 200 : (f === 'TenureMonths' ? 1200 : MAX_AMOUNT_BOUND);
+        const isOptionalNum = (f === 'OpeningBalance' || f === 'ContractualEMI');
+        const nVal = coerceStrictNumber('Liabilities', f, rowObj[f], minV, maxV, req && !isOptionalNum);
+        if (nVal !== undefined) rowObj[f] = nVal;
+      });
+      if (rowObj.StartDate && !isValidIsoDate(rowObj.StartDate)) {
+        throw new Error('Validation error (Liabilities): Invalid StartDate.');
+      }
+      if (rowObj.AsOfDate && !isValidIsoDate(rowObj.AsOfDate)) {
+        throw new Error('Validation error (Liabilities): Invalid AsOfDate.');
+      }
+    } else if (sheetName === 'Investments') {
+      if (req && !String(rowObj.Name || '').trim()) {
+        throw new Error('Validation error (Investments): Name is required.');
+      }
+      if (req || hasField('Quantity')) {
+        const q = coerceStrictNumber('Investments', 'Quantity', rowObj.Quantity, 0, MAX_AMOUNT_BOUND, true);
+        if (q !== undefined) rowObj.Quantity = q;
+      }
+      if (req || hasField('Avg Price')) {
+        const p = coerceStrictNumber('Investments', 'Avg Price', rowObj['Avg Price'], 0, MAX_AMOUNT_BOUND, true);
+        if (p !== undefined) rowObj['Avg Price'] = p;
+      }
+    } else if (sheetName === 'Splits') {
+      if (req || hasField('TotalAmount')) {
+        const t = coerceStrictNumber('Splits', 'TotalAmount', rowObj.TotalAmount, 0, MAX_AMOUNT_BOUND, true);
+        if (t !== undefined) rowObj.TotalAmount = t;
+      }
+      if (req || hasField('YourShare')) {
+        const y = coerceStrictNumber('Splits', 'YourShare', rowObj.YourShare, 0, MAX_AMOUNT_BOUND, false);
+        if (y !== undefined) rowObj.YourShare = y;
+      }
+      if (req || hasField('Date')) {
+        if (!isValidIsoDate(rowObj.Date)) throw new Error('Validation error (Splits): Invalid Date.');
+      }
+    } else if (sheetName === 'Goals') {
+      if (req && !String(rowObj.Name || '').trim()) throw new Error('Validation error (Goals): Name is required.');
+      if (req || hasField('TargetAmount')) {
+        const ta = coerceStrictNumber('Goals', 'TargetAmount', rowObj.TargetAmount, 0, MAX_AMOUNT_BOUND, true);
+        if (ta !== undefined) rowObj.TargetAmount = ta;
+      }
+      if (hasField('CurrentAmount') && rowObj.CurrentAmount !== '' && rowObj.CurrentAmount !== undefined) {
+        const ca = coerceStrictNumber('Goals', 'CurrentAmount', rowObj.CurrentAmount, 0, MAX_AMOUNT_BOUND, false);
+        if (ca !== undefined) rowObj.CurrentAmount = ca;
+      }
+    }
+  }
+
+  function prepareInvestmentRow(data, baseCurrency) {
+    const out = Object.assign({}, data);
+    const serverFormulaCols = {};
+    const cls = String(out.Category || '').trim();
+    const exch = String(out.Exchange || '').trim().toUpperCase();
+    const sym = String(out['Stock Symbol'] || '').trim().toUpperCase();
+    const assetCcy = String(out.Currency || baseCurrency || 'INR').trim().toUpperCase();
+    const baseCcy = String(baseCurrency || 'INR').trim().toUpperCase();
+    const avgP = Number(out['Avg Price']) || 0;
+    const qty = Number(out.Quantity) || 0;
+
+    const needsFx = Boolean(assetCcy && baseCcy && assetCcy !== baseCcy);
+    if (needsFx && (!TICKER_REGEX.test(assetCcy) || !TICKER_REGEX.test(baseCcy))) {
+      throw new Error('Invalid currency code.');
+    }
+    const purchaseFxRate = Number(out.PurchaseFxRate);
+    const hasExplicitFx = needsFx && isFinite(purchaseFxRate) && purchaseFxRate > 0;
+    const rawCost = Number((qty * avgP).toFixed(4));
+    const fxExpr = needsFx ? (' * GOOGLEFINANCE("CURRENCY:' + assetCcy + baseCcy + '")') : '';
+
+    out.Currency = assetCcy;
+    out.Quantity = qty;
+    out['Avg Price'] = avgP;
+
+    const invDec = getCurrencyDecimals(baseCcy);
+    if (needsFx) {
+      if (!hasExplicitFx) {
+        throw new Error('Validation error (Investments): PurchaseFxRate is required for foreign-currency holdings (' + assetCcy + ' in a ' + baseCcy + ' sheet) so historical cost basis never drifts with live FX.');
+      }
+      out['Invested Value'] = invDec === 0 ? Math.round(rawCost * purchaseFxRate) : Number((rawCost * purchaseFxRate).toFixed(invDec));
+    } else {
+      out['Invested Value'] = invDec === 0 ? Math.round(qty * avgP) : Number((qty * avgP).toFixed(invDec));
+    }
+
+    if (cls !== 'FD' && sym) {
+      if ((exch && !TICKER_REGEX.test(exch)) || !TICKER_REGEX.test(sym)) {
+        throw new Error("Invalid ticker or exchange format. Use letters, numbers, '.', ':', '_', or '-' only.");
+      }
+      const ticker = exch ? (exch + ':' + sym) : sym;
+      const errTag = needsFx ? '"#FX_NA"' : '"#N/A"';
+
+      out['Last Close'] = '=IFERROR(GOOGLEFINANCE("' + ticker + '", "price")' + fxExpr + ', ' + errTag + ')';
+      out['52W Low'] = '=IFERROR(GOOGLEFINANCE("' + ticker + '", "low52")' + fxExpr + ', ' + errTag + ')';
+      out['52W High'] = '=IFERROR(GOOGLEFINANCE("' + ticker + '", "high52")' + fxExpr + ', ' + errTag + ')';
+      out['Daily Change'] = '=IFERROR(GOOGLEFINANCE("' + ticker + '", "change")' + fxExpr + ', 0)';
+
+      serverFormulaCols['Last Close'] = true;
+      serverFormulaCols['52W Low'] = true;
+      serverFormulaCols['52W High'] = true;
+      serverFormulaCols['Daily Change'] = true;
+    } else {
+      const rawSpot = Number(data['Last Close']);
+      const spotPrice = (data['Last Close'] !== undefined && data['Last Close'] !== '' && data['Last Close'] !== null && isFinite(rawSpot) && rawSpot > 0) ? rawSpot : avgP;
+      if (needsFx) {
+        out['Last Close'] = '=IFERROR(' + spotPrice + fxExpr + ', "#FX_NA")';
+        out['52W Low'] = out['Last Close'];
+        out['52W High'] = out['Last Close'];
+        serverFormulaCols['Last Close'] = true;
+        serverFormulaCols['52W Low'] = true;
+        serverFormulaCols['52W High'] = true;
+      } else {
+        out['Last Close'] = spotPrice;
+        out['52W Low'] = spotPrice;
+        out['52W High'] = spotPrice;
+      }
+      out['Daily Change'] = 0;
+    }
+    out['Current Invested Value'] = out['Invested Value'];
+    out['Profit/Loss'] = 0;
+    return { row: out, serverFormulaCols };
   }
 
   function colIndexToLetter(idx) {
@@ -127,7 +463,7 @@
       GOOGLE_CLIENT_ID: '',
       DEFAULT_SPREADSHEET_NAME: 'OpenMoneybook Ledger',
       SCOPES: 'https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.file openid email profile',
-      APP_VERSION: '1.38'
+      APP_VERSION: '1.39'
     };
   }
 
@@ -165,6 +501,10 @@
       if (global.google && global.google.accounts && global.google.accounts.oauth2) {
         state.gisLoaded = true;
         resolve();
+        return;
+      }
+      if (typeof document === 'undefined') {
+        reject(new Error('Google Sign-In requires a browser environment.'));
         return;
       }
       const existing = document.querySelector('script[src="https://accounts.google.com/gsi/client"]');
@@ -218,7 +558,15 @@
     });
   }
 
-  async function apiFetch(url, opts) {
+  function makeApiError(message, statusCode, code) {
+    const e = new Error(message);
+    if (statusCode !== undefined) e.httpStatus = statusCode;
+    if (code) e.code = code;
+    return e;
+  }
+
+  async function apiFetch(url, opts, retryCount) {
+    const attempt = retryCount || 0;
     const token = await requestAccessToken(false);
     const headers = Object.assign({}, (opts && opts.headers) || {}, {
       Authorization: 'Bearer ' + token
@@ -230,14 +578,21 @@
     if (res.status === 401) {
       state.accessToken = '';
       state.tokenExpiresAt = 0;
-      throw new Error('Google session expired. Please tap "Reconnect Google Sheets" in Settings.');
+      try {
+        if (typeof global.onPwaAuthExpired === 'function') global.onPwaAuthExpired();
+      } catch (e) {}
+      throw makeApiError('AUTH_EXPIRED: Google session expired. Please tap "Reconnect Google Sheets" in Settings.', 401, 'AUTH_EXPIRED');
+    }
+    if ((res.status === 429 || res.status >= 500) && attempt < 2) {
+      await new Promise((r) => setTimeout(r, 350 * Math.pow(2, attempt)));
+      return apiFetch(url, opts, attempt + 1);
     }
     const text = await res.text();
     let json = null;
     try { json = text ? JSON.parse(text) : {}; } catch (e) { json = { raw: text }; }
     if (!res.ok) {
       const msg = (json && json.error && json.error.message) ? json.error.message : ('HTTP ' + res.status);
-      throw new Error('Google API error: ' + msg);
+      throw makeApiError('Google API error: ' + msg, res.status, 'GOOGLE_API_ERROR');
     }
     return json;
   }
@@ -253,7 +608,33 @@
     return state.email;
   }
 
+  function updateSheetIdMap(meta) {
+    state.sheetIdMap = {};
+    if (meta && Array.isArray(meta.sheets)) {
+      meta.sheets.forEach((s) => {
+        if (s.properties && s.properties.title) {
+          state.sheetIdMap[s.properties.title] = s.properties.sheetId;
+        }
+      });
+    }
+  }
+
+  async function ensureSheetId(sheetName) {
+    if (typeof state.sheetIdMap[sheetName] === 'number') return state.sheetIdMap[sheetName];
+    const meta = await apiFetch(
+      'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(state.spreadsheetId) + '?fields=sheets(properties(sheetId,title))',
+      { method: 'GET' }
+    );
+    updateSheetIdMap(meta);
+    if (typeof state.sheetIdMap[sheetName] !== 'number') {
+      throw new Error('Sheet tab not found: ' + sheetName);
+    }
+    return state.sheetIdMap[sheetName];
+  }
+
   async function findOrCreateSpreadsheet() {
+    // OM-017: Fail CLOSED when a spreadsheetId is already linked.
+    // Never silently create a new blank spreadsheet on transient network/401/403/429/5xx errors.
     if (state.spreadsheetId) {
       try {
         const meta = await apiFetch(
@@ -265,7 +646,14 @@
         await ensureAllSheets(meta);
         return meta;
       } catch (e) {
-        // Saved spreadsheet inaccessible or deleted; fall through to search/create
+        if (e && e.httpStatus === 404) {
+          throw makeApiError(
+            'LINKED_SHEET_NOT_FOUND: Your linked Google Sheet (' + state.spreadsheetId + ') could not be found or was deleted. Open Settings -> Google Sheets Sync to link another sheet or unlink to create a fresh one.',
+            404,
+            'LINKED_SHEET_NOT_FOUND'
+          );
+        }
+        throw e;
       }
     }
 
@@ -287,16 +675,10 @@
       return meta;
     }
 
-    // Create brand-new 9-sheet spreadsheet in user's own Google Drive
-    const sheetDefs = Object.keys(DEFAULT_HEADERS).map((title) => ({
-      properties: { title }
-    }));
+    const sheetDefs = Object.keys(DEFAULT_HEADERS).map((title) => ({ properties: { title } }));
     const created = await apiFetch('https://sheets.googleapis.com/v4/spreadsheets', {
       method: 'POST',
-      body: JSON.stringify({
-        properties: { title: targetName },
-        sheets: sheetDefs
-      })
+      body: JSON.stringify({ properties: { title: targetName }, sheets: sheetDefs })
     });
     updateSheetIdMap(created);
     setSpreadsheetId(created.spreadsheetId, targetName);
@@ -306,23 +688,9 @@
     }));
     await apiFetch(
       'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(created.spreadsheetId) + '/values:batchUpdate',
-      {
-        method: 'POST',
-        body: JSON.stringify({ valueInputOption: 'RAW', data: valueData })
-      }
+      { method: 'POST', body: JSON.stringify({ valueInputOption: 'RAW', data: valueData }) }
     );
     return created;
-  }
-
-  function updateSheetIdMap(meta) {
-    state.sheetIdMap = {};
-    if (meta && Array.isArray(meta.sheets)) {
-      meta.sheets.forEach((s) => {
-        if (s.properties && s.properties.title) {
-          state.sheetIdMap[s.properties.title] = s.properties.sheetId;
-        }
-      });
-    }
   }
 
   async function ensureAllSheets(meta) {
@@ -352,73 +720,146 @@
     }
   }
 
+  const DATE_COLUMNS = new Set(['Date', 'StartDate', 'AsOfDate', 'TargetDate', 'DeletedAt']);
+
   async function readSheetRaw(sheetName) {
     const range = encodeURIComponent("'" + sheetName + "'!A1:ZZ");
     const res = await apiFetch(
-      'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(state.spreadsheetId) + '/values/' + range + '?valueRenderOption=UNFORMATTED_VALUE',
+      'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(state.spreadsheetId) +
+      '/values/' + range + '?valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=FORMATTED_STRING',
       { method: 'GET' }
     );
     const values = Array.isArray(res.values) ? res.values : [];
     const expected = DEFAULT_HEADERS[sheetName];
     if (values.length === 0 && expected) {
-      await writeSheetRaw(sheetName, [expected]);
+      await writeSheetSafe(sheetName, [expected], { prevRowCount: 0 });
       return { headers: expected.slice(), rows: [] };
     }
     let headers = (values[0] || []).map((h) => String(h || '').trim());
     let rows = values.slice(1).map((r) => {
       const padded = r.slice();
       while (padded.length < headers.length) padded.push('');
+      for (let c = 0; c < headers.length; c++) {
+        if (DATE_COLUMNS.has(headers[c])) padded[c] = normalizeDateCell(padded[c]);
+      }
       return padded;
     });
-    // Auto-add missing schema columns (e.g. ContractualEMI, UpdatedAt) cleanly
     if (expected) {
       const missingCols = expected.filter((h) => !headers.includes(h));
       if (missingCols.length > 0) {
-        const startIdx = headers.length;
+        const prevCount = rows.length + 1;
         const nowIso = new Date().toISOString();
         headers = headers.concat(missingCols);
         rows = rows.map((r) => {
           const next = r.slice();
-          missingCols.forEach((mc) => {
-            next.push(mc === 'UpdatedAt' ? nowIso : '');
-          });
+          missingCols.forEach((mc) => { next.push(mc === 'UpdatedAt' ? nowIso : ''); });
           return next;
         });
-        await writeSheetRaw(sheetName, [headers].concat(rows));
+        await writeSheetSafe(sheetName, [headers].concat(rows), { prevRowCount: prevCount });
       }
     }
     return { headers, rows };
   }
 
-  async function writeSheetRaw(sheetName, matrix) {
-    const clearRange = encodeURIComponent("'" + sheetName + "'!A1:ZZ");
-    await apiFetch(
-      'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(state.spreadsheetId) + '/values/' + clearRange + ':clear',
-      { method: 'POST', body: JSON.stringify({}) }
-    );
-    if (!matrix || matrix.length === 0) return;
+  // OM-001 / DATA-01: Safe Write-First + Trim-Tail (NEVER clears the sheet before writing)
+  async function writeSheetSafe(sheetName, matrix, opts) {
+    const o = opts || {};
+    const prevRowCount = typeof o.prevRowCount === 'number' ? o.prevRowCount : 0;
+    const useUserEntered = Boolean(o.allowFormulas);
+    const formulaColsSet = o.formulaColIndices || null;
+
+    if (!matrix || matrix.length === 0) {
+      if (prevRowCount > 0) {
+        const clearRange = encodeURIComponent("'" + sheetName + "'!A1:ZZ" + prevRowCount);
+        await apiFetch(
+          'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(state.spreadsheetId) + '/values/' + clearRange + ':clear',
+          { method: 'POST', body: JSON.stringify({}) }
+        );
+      }
+      return;
+    }
+
     const maxCols = matrix.reduce((m, r) => Math.max(m, r.length), 1);
     const sanitized = matrix.map((r, ri) => {
       const out = [];
       for (let c = 0; c < maxCols; c++) {
         const v = c < r.length ? r[c] : '';
-        out.push(ri === 0 ? String(v === undefined || v === null ? '' : v) : sanitizeCell(v));
+        if (ri === 0) {
+          out.push(String(v === undefined || v === null ? '' : v));
+        } else {
+          const allowF = Boolean(useUserEntered && formulaColsSet && formulaColsSet.has(c));
+          out.push(sanitizeCell(v, allowF));
+        }
       }
       return out;
     });
+
     const putRange = encodeURIComponent("'" + sheetName + "'!A1:" + colIndexToLetter(maxCols - 1) + sanitized.length);
+    const inputOpt = useUserEntered ? 'USER_ENTERED' : 'RAW';
     await apiFetch(
-      'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(state.spreadsheetId) + '/values/' + putRange + '?valueInputOption=RAW',
+      'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(state.spreadsheetId) +
+      '/values/' + putRange + '?valueInputOption=' + inputOpt,
       { method: 'PUT', body: JSON.stringify({ range: "'" + sheetName + "'!A1", values: sanitized }) }
+    );
+
+    if (prevRowCount > sanitized.length) {
+      const tailRange = encodeURIComponent("'" + sheetName + "'!A" + (sanitized.length + 1) + ':ZZ' + prevRowCount);
+      await apiFetch(
+        'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(state.spreadsheetId) + '/values/' + tailRange + ':clear',
+        { method: 'POST', body: JSON.stringify({}) }
+      );
+    }
+  }
+
+  // Targeted single-row update (never touches other rows!)
+  async function updateSingleRowRaw(sheetName, rowNumber1Based, headers, rowValues, serverFormulaCols) {
+    const hasFormulas = Boolean(serverFormulaCols && Object.keys(serverFormulaCols).length > 0);
+    const sanitizedRow = headers.map((h, idx) => sanitizeCell(rowValues[idx], Boolean(hasFormulas && serverFormulaCols[h])));
+    const endCol = colIndexToLetter(Math.max(0, headers.length - 1));
+    const range = encodeURIComponent("'" + sheetName + "'!A" + rowNumber1Based + ':' + endCol + rowNumber1Based);
+    const inputOpt = hasFormulas ? 'USER_ENTERED' : 'RAW';
+    await apiFetch(
+      'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(state.spreadsheetId) +
+      '/values/' + range + '?valueInputOption=' + inputOpt,
+      { method: 'PUT', body: JSON.stringify({ range: "'" + sheetName + "'!A" + rowNumber1Based, values: [sanitizedRow] }) }
     );
   }
 
-  async function appendRowsRaw(sheetName, rowsMatrix) {
-    if (!rowsMatrix || rowsMatrix.length === 0) return;
-    const sanitized = rowsMatrix.map((r) => r.map((v) => sanitizeCell(v)));
-    const range = encodeURIComponent("'" + sheetName + "'!A1");
+  // Atomic single-row or multi-row delete via deleteDimension (never wipes the sheet!)
+  async function deleteRowsRaw(sheetName, zeroBasedDataRowIndices) {
+    if (!zeroBasedDataRowIndices || zeroBasedDataRowIndices.length === 0) return;
+    const sheetId = await ensureSheetId(sheetName);
+    // Data row index 0 is sheet row index 1 (row 0 is header). Sort descending so indices stay valid.
+    const sorted = Array.from(new Set(zeroBasedDataRowIndices)).sort((a, b) => b - a);
+    const requests = sorted.map((dataIdx) => ({
+      deleteDimension: {
+        range: {
+          sheetId: sheetId,
+          dimension: 'ROWS',
+          startIndex: dataIdx + 1,
+          endIndex: dataIdx + 2
+        }
+      }
+    }));
     await apiFetch(
-      'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(state.spreadsheetId) + '/values/' + range + ':append?valueInputOption=RAW&insertDataOption=INSERT_ROWS',
+      'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(state.spreadsheetId) + ':batchUpdate',
+      { method: 'POST', body: JSON.stringify({ requests }) }
+    );
+  }
+
+  async function appendRowsRaw(sheetName, rowsMatrix, opts) {
+    if (!rowsMatrix || rowsMatrix.length === 0) return;
+    const o = opts || {};
+    const useUserEntered = Boolean(o.allowFormulas);
+    const formulaColsSet = o.formulaColIndices || null;
+    const sanitized = rowsMatrix.map((r) =>
+      r.map((v, c) => sanitizeCell(v, Boolean(useUserEntered && formulaColsSet && formulaColsSet.has(c))))
+    );
+    const range = encodeURIComponent("'" + sheetName + "'!A1");
+    const inputOpt = useUserEntered ? 'USER_ENTERED' : 'RAW';
+    await apiFetch(
+      'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(state.spreadsheetId) +
+      '/values/' + range + ':append?valueInputOption=' + inputOpt + '&insertDataOption=INSERT_ROWS',
       { method: 'POST', body: JSON.stringify({ values: sanitized }) }
     );
   }
@@ -439,8 +880,84 @@
     return next;
   }
 
+  async function getConfigMap() {
+    const cfg = await readSheetRaw('Config');
+    const map = {};
+    cfg.rows.forEach((r) => { if (r[0]) map[String(r[0]).trim()] = r[1]; });
+    return { map, prevRowCount: cfg.rows.length + 1 };
+  }
+
+  async function writeConfigMap(map, prevRowCount) {
+    const outRows = Object.keys(map).map((k) => [k, map[k]]);
+    await writeSheetSafe('Config', [DEFAULT_HEADERS.Config].concat(outRows), { prevRowCount });
+  }
+
+  async function getBaseCurrencyCode(cfgMapOpt) {
+    const map = cfgMapOpt || (await getConfigMap()).map;
+    const loc = String(map.CurrencyLocale || 'INR|en-IN').trim();
+    return (loc.split('|')[0] || 'INR').trim().toUpperCase();
+  }
+
+  function assertDateNotBeforeArchiveCutoff(cfgMap, dateStr, allowPreArchive) {
+    if (allowPreArchive) return;
+    const cutoff = Number(cfgMap && cfgMap.LastArchiveCutoffYear);
+    if (!isFinite(cutoff) || cutoff <= 0) return;
+    const m = String(dateStr || '').trim().match(/^(\d{4})/);
+    if (m && Number(m[1]) < cutoff) {
+      throw new Error('ARCHIVE_CUTOFF_BLOCKED: Date ' + dateStr + ' is before archived cutoff year ' + cutoff + '.');
+    }
+  }
+
+  function assertTransactionAccountsExist(accountsRows, accountsHeaders, data) {
+    if (!accountsRows || accountsRows.length === 0) return;
+    const nameIdx = accountsHeaders.indexOf('AccountName');
+    if (nameIdx < 0) return;
+    const valid = new Set();
+    accountsRows.forEach((r) => {
+      const k = normalizeKey(r[nameIdx]);
+      if (k) valid.add(k);
+    });
+    if (valid.size === 0) return;
+    const isFriendPseudo = (nm) => /^friend:/i.test(nm) || /^split:/i.test(nm);
+    const ty = String(data.Type || '').trim().toUpperCase();
+    const src = String(data.SourceAccount || '').trim();
+    const dst = String(data.DestinationAccount || '').trim();
+    if (ty === 'TRANSFER') {
+      if (!src || !valid.has(normalizeKey(src))) throw new Error("UNKNOWN_ACCOUNT: SourceAccount '" + src + "' does not exist in Accounts.");
+      if (!dst || !valid.has(normalizeKey(dst))) throw new Error("UNKNOWN_ACCOUNT: DestinationAccount '" + dst + "' does not exist in Accounts.");
+    } else if (ty === 'EXPENSE' || ty === 'HELP_GIVEN' || ty === 'PAID_BACK') {
+      if (ty === 'EXPENSE' && !src) throw new Error('UNKNOWN_ACCOUNT: EXPENSE requires a valid SourceAccount in Accounts.');
+      if (src && !isFriendPseudo(src) && !valid.has(normalizeKey(src))) throw new Error("UNKNOWN_ACCOUNT: SourceAccount '" + src + "' does not exist in Accounts.");
+      if (dst && !isFriendPseudo(dst) && !valid.has(normalizeKey(dst))) throw new Error("UNKNOWN_ACCOUNT: DestinationAccount '" + dst + "' does not exist in Accounts.");
+    } else if (ty === 'INCOME' || ty === 'RECEIVED_BACK') {
+      if (ty === 'INCOME' && !dst) throw new Error('UNKNOWN_ACCOUNT: INCOME requires a valid DestinationAccount in Accounts.');
+      if (dst && !isFriendPseudo(dst) && !valid.has(normalizeKey(dst))) throw new Error("UNKNOWN_ACCOUNT: DestinationAccount '" + dst + "' does not exist in Accounts.");
+      if (src && !isFriendPseudo(src) && !valid.has(normalizeKey(src))) throw new Error("UNKNOWN_ACCOUNT: SourceAccount '" + src + "' does not exist in Accounts.");
+    }
+  }
+
+  async function hasFinancialDataInSheet(cfgMap) {
+    if (Number(cfgMap && cfgMap.LastArchiveCutoffYear) > 0) return true;
+    for (const sh of ['Transactions', 'Accounts', 'Liabilities', 'Investments', 'Splits', 'Goals']) {
+      const s = await readSheetRaw(sh);
+      if (s.rows.length > 0) return true;
+    }
+    return false;
+  }
+
+  function extractArchivedYearsFromMeta(meta) {
+    const years = new Set();
+    (meta.sheets || []).forEach((s) => {
+      const t = String((s.properties && s.properties.title) || '');
+      let m = t.match(/^Archived_Transactions_(\d{4})$/);
+      if (!m) m = t.match(/^Transactions_(\d{4})$/);
+      if (m) years.add(Number(m[1]));
+    });
+    return Array.from(years).sort((a, b) => b - a);
+  }
+
   // =========================================================================
-  // RPC Implementations (100% Parity with Code.gs)
+  // RPC Implementations (Hardened Parity with Code.gs)
   // =========================================================================
   const rpc = {
     async getApplicationState() {
@@ -448,21 +965,18 @@
       const sheetNames = Object.keys(DEFAULT_HEADERS);
       const rangesParam = sheetNames.map((n) => 'ranges=' + encodeURIComponent("'" + n + "'!A1:ZZ")).join('&');
       const batch = await apiFetch(
-        'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(state.spreadsheetId) + '/values:batchGet?' + rangesParam + '&valueRenderOption=UNFORMATTED_VALUE',
+        'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(state.spreadsheetId) +
+        '/values:batchGet?' + rangesParam + '&valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=FORMATTED_STRING',
         { method: 'GET' }
       );
-      const archivedYears = (meta.sheets || [])
-        .map((s) => s.properties && s.properties.title)
-        .filter((t) => /^Transactions_\d{4}$/.test(String(t || '')))
-        .map((t) => Number(t.replace('Transactions_', '')))
-        .sort((a, b) => b - a);
+      const archivedYears = extractArchivedYearsFromMeta(meta);
 
       const cfg = getConfig();
       const payload = {
         _compact: true,
         _appName: (typeof global.DEFAULT_APP_NAME === 'string' && global.DEFAULT_APP_NAME) || 'OpenMoneybook',
         _appSubtitle: (typeof global.DEFAULT_APP_SUBTITLE === 'string' && global.DEFAULT_APP_SUBTITLE) || 'Personal Finance & Freedom',
-        _appVersion: cfg.APP_VERSION || '1.38',
+        _appVersion: cfg.APP_VERSION || '1.39',
         _schemaVersion: '2.21',
         _sysInfo: {
           dbUrl: 'https://docs.google.com/spreadsheets/d/' + state.spreadsheetId + '/edit',
@@ -493,38 +1007,140 @@
           for (let r = 1; r < vals.length; r++) {
             const row = vals[r].slice();
             while (row.length < hdrs.length) row.push('');
+            for (let c = 0; c < hdrs.length; c++) {
+              if (DATE_COLUMNS.has(hdrs[c])) row[c] = normalizeDateCell(row[c]);
+            }
             normRows.push(row);
           }
           payload[name] = normRows;
         }
       });
 
+      // Surface any pending recovery journal in _sysInfo
+      const cfgRows = payload.Config || [];
+      for (let i = 1; i < cfgRows.length; i++) {
+        const k = String(cfgRows[i][0] || '').trim();
+        if (k === 'PendingArchiveOp' && cfgRows[i][1]) {
+          try {
+            const op = JSON.parse(cfgRows[i][1]);
+            if (op && op.status !== 'COMPLETED') {
+              payload._sysInfo.pendingArchiveOp = op;
+              payload._sysInfo.pendingOps.push({ key: k, op });
+            }
+          } catch (e) {}
+        }
+        if (k === 'PendingCurrencyOverrideOp' && cfgRows[i][1]) {
+          try {
+            const op = JSON.parse(cfgRows[i][1]);
+            if (op && op.status !== 'COMPLETED') payload._sysInfo.pendingOps.push({ key: k, op });
+          } catch (e) {}
+        }
+      }
+
       return JSON.stringify(payload);
     },
 
-    async insertRecord(sheetName, jsonPayload) {
+    async insertRecord(sheetName, jsonPayload, opts) {
       return enqueue(async () => {
         const obj = typeof jsonPayload === 'string' ? JSON.parse(jsonPayload) : Object.assign({}, jsonPayload);
-        const { headers } = await readSheetRaw(sheetName);
+        validateSheetRow(sheetName, obj, false);
+
+        const { headers, rows } = await readSheetRaw(sheetName);
+        const idCol = ID_COL_BY_SHEET[sheetName];
+        const idIdx = idCol ? headers.indexOf(idCol) : -1;
+        if (idIdx >= 0 && obj[idCol]) {
+          const existingIdx = rows.findIndex((r) => String(r[idIdx]) === String(obj[idCol]));
+          if (existingIdx >= 0) {
+            if (opts && opts.idempotent) {
+              const uIdx = headers.indexOf('UpdatedAt');
+              return JSON.stringify({ status: 'ok', idempotent: true, updatedAt: (uIdx >= 0 ? rows[existingIdx][uIdx] : new Date().toISOString()) });
+            }
+            throw new Error('DUPLICATE_ID: Record ' + obj[idCol] + ' already exists in ' + sheetName + '.');
+          }
+        }
+
+        if (sheetName === 'Transactions') {
+          const { map: cfgMap } = await getConfigMap();
+          assertDateNotBeforeArchiveCutoff(cfgMap, obj.Date, !!obj._allowPreArchive);
+          const acc = await readSheetRaw('Accounts');
+          assertTransactionAccountsExist(acc.rows, acc.headers, obj);
+        }
+
         const nowIso = new Date().toISOString();
-        if (headers.includes('UpdatedAt')) obj.UpdatedAt = nowIso;
-        await appendRowsRaw(sheetName, [objToRow(headers, obj)]);
+        let rowToWrite = obj;
+        let formulaColIndices = null;
+        if (sheetName === 'Investments') {
+          const baseCcy = await getBaseCurrencyCode();
+          const prepared = prepareInvestmentRow(obj, baseCcy);
+          rowToWrite = prepared.row;
+          formulaColIndices = new Set();
+          headers.forEach((h, idx) => { if (prepared.serverFormulaCols[h]) formulaColIndices.add(idx); });
+        }
+        if (headers.includes('UpdatedAt')) rowToWrite.UpdatedAt = nowIso;
+        await appendRowsRaw(sheetName, [objToRow(headers, rowToWrite)], {
+          allowFormulas: Boolean(formulaColIndices && formulaColIndices.size > 0),
+          formulaColIndices
+        });
         return JSON.stringify({ status: 'ok', updatedAt: nowIso });
       });
     },
 
-    async insertBatchRecords(sheetName, jsonArrayPayload) {
+    async insertBatchRecords(sheetName, jsonArrayPayload, opts) {
       return enqueue(async () => {
         const arr = typeof jsonArrayPayload === 'string' ? JSON.parse(jsonArrayPayload) : jsonArrayPayload;
         if (!Array.isArray(arr) || arr.length === 0) return JSON.stringify({ status: 'ok', count: 0 });
-        const { headers } = await readSheetRaw(sheetName);
+        const { headers, rows } = await readSheetRaw(sheetName);
+        const idCol = ID_COL_BY_SHEET[sheetName];
+        const idIdx = idCol ? headers.indexOf(idCol) : -1;
+        const existingIds = new Set(idIdx >= 0 ? rows.map((r) => String(r[idIdx])) : []);
+
+        let cfgMap = null;
+        let acc = null;
+        let baseCcy = 'INR';
+        if (sheetName === 'Transactions') {
+          cfgMap = (await getConfigMap()).map;
+          acc = await readSheetRaw('Accounts');
+        } else if (sheetName === 'Investments') {
+          baseCcy = await getBaseCurrencyCode();
+        }
+
         const nowIso = new Date().toISOString();
-        const matrix = arr.map((item) => {
+        const matrix = [];
+        const formulaColIndices = new Set();
+        const seenBatchIds = new Set();
+
+        for (const item of arr) {
           const copy = Object.assign({}, item);
-          if (headers.includes('UpdatedAt')) copy.UpdatedAt = nowIso;
-          return objToRow(headers, copy);
-        });
-        await appendRowsRaw(sheetName, matrix);
+          validateSheetRow(sheetName, copy, false);
+          if (idCol && copy[idCol]) {
+            const idStr = String(copy[idCol]);
+            if (existingIds.has(idStr)) {
+              if (opts && opts.idempotent) continue;
+              throw new Error('DUPLICATE_ID: Record ' + idStr + ' already exists in ' + sheetName + '.');
+            }
+            if (seenBatchIds.has(idStr)) continue;
+            seenBatchIds.add(idStr);
+          }
+          if (sheetName === 'Transactions') {
+            assertDateNotBeforeArchiveCutoff(cfgMap, copy.Date, !!copy._allowPreArchive);
+            assertTransactionAccountsExist(acc.rows, acc.headers, copy);
+          }
+          let finalObj = copy;
+          if (sheetName === 'Investments') {
+            const prep = prepareInvestmentRow(copy, baseCcy);
+            finalObj = prep.row;
+            headers.forEach((h, idx) => { if (prep.serverFormulaCols[h]) formulaColIndices.add(idx); });
+          }
+          if (headers.includes('UpdatedAt')) finalObj.UpdatedAt = nowIso;
+          matrix.push(objToRow(headers, finalObj));
+        }
+
+        if (matrix.length > 0) {
+          await appendRowsRaw(sheetName, matrix, {
+            allowFormulas: formulaColIndices.size > 0,
+            formulaColIndices
+          });
+        }
         return JSON.stringify({ status: 'ok', count: matrix.length, updatedAt: nowIso });
       });
     },
@@ -532,6 +1148,9 @@
     async updateRecord(sheetName, idColumnName, recordId, jsonPayload) {
       return enqueue(async () => {
         const obj = typeof jsonPayload === 'string' ? JSON.parse(jsonPayload) : Object.assign({}, jsonPayload);
+        const expected = obj._expectedUpdatedAt;
+        delete obj._expectedUpdatedAt;
+
         const { headers, rows } = await readSheetRaw(sheetName);
         const idIdx = headers.indexOf(idColumnName);
         const updIdx = headers.indexOf('UpdatedAt');
@@ -539,17 +1158,34 @@
         const target = String(recordId);
         const rowIdx = rows.findIndex((r) => String(r[idIdx]) === target);
         if (rowIdx < 0) throw new Error('Record not found: ' + target);
-        const expected = obj._expectedUpdatedAt;
         if (expected && updIdx >= 0 && String(rows[rowIdx][updIdx] || '') && String(rows[rowIdx][updIdx]) !== String(expected)) {
           throw new Error('STALE_WRITE: Record was modified on another device.');
         }
-        delete obj._expectedUpdatedAt;
-        const nowIso = new Date().toISOString();
+
         const existingObj = rowToObj(headers, rows[rowIdx]);
         const merged = Object.assign({}, existingObj, obj);
-        if (updIdx >= 0) merged.UpdatedAt = nowIso;
-        rows[rowIdx] = objToRow(headers, merged);
-        await writeSheetRaw(sheetName, [headers].concat(rows));
+        validateSheetRow(sheetName, merged, false);
+
+        if (sheetName === 'Transactions') {
+          const { map: cfgMap } = await getConfigMap();
+          assertDateNotBeforeArchiveCutoff(cfgMap, merged.Date, !!merged._allowPreArchive);
+          const acc = await readSheetRaw('Accounts');
+          assertTransactionAccountsExist(acc.rows, acc.headers, merged);
+        }
+
+        const nowIso = new Date().toISOString();
+        let finalObj = merged;
+        let serverFormulaCols = null;
+        if (sheetName === 'Investments') {
+          const baseCcy = await getBaseCurrencyCode();
+          const prep = prepareInvestmentRow(merged, baseCcy);
+          finalObj = prep.row;
+          serverFormulaCols = prep.serverFormulaCols;
+        }
+        if (updIdx >= 0) finalObj.UpdatedAt = nowIso;
+
+        // Targeted single-row PUT (zero full-sheet clear!)
+        await updateSingleRowRaw(sheetName, rowIdx + 2, headers, objToRow(headers, finalObj), serverFormulaCols);
         return JSON.stringify({ status: 'ok', updatedAt: nowIso });
       });
     },
@@ -565,8 +1201,7 @@
         if (expectedUpdatedAt && updIdx >= 0 && String(rows[rowIdx][updIdx] || '') && String(rows[rowIdx][updIdx]) !== String(expectedUpdatedAt)) {
           throw new Error('STALE_WRITE: Record was modified on another device.');
         }
-        rows.splice(rowIdx, 1);
-        await writeSheetRaw(sheetName, [headers].concat(rows));
+        await deleteRowsRaw(sheetName, [rowIdx]);
         return JSON.stringify({ status: 'ok', deleted: true });
       });
     },
@@ -593,8 +1228,7 @@
         };
         const histSheet = await readSheetRaw('History');
         await appendRowsRaw('History', [objToRow(histSheet.headers, histEntry)]);
-        rows.splice(rowIdx, 1);
-        await writeSheetRaw(sheetName, [headers].concat(rows));
+        await deleteRowsRaw(sheetName, [rowIdx]);
         return JSON.stringify({ status: 'ok', historyId: histEntry.HistoryID });
       });
     },
@@ -603,44 +1237,58 @@
       return enqueue(async () => {
         const { headers, rows } = await readSheetRaw(sheetName);
         const idIdx = headers.indexOf(idColumnName);
+        const updIdx = headers.indexOf('UpdatedAt');
         const target = String(recordId);
         const rowIdx = rows.findIndex((r) => String(r[idIdx]) === target);
         if (rowIdx < 0) return JSON.stringify({ status: 'ok', deleted: false });
+        if (expectedUpdatedAt && updIdx >= 0 && String(rows[rowIdx][updIdx] || '') && String(rows[rowIdx][updIdx]) !== String(expectedUpdatedAt)) {
+          throw new Error('STALE_WRITE: Record was modified on another device.');
+        }
         const recObj = rowToObj(headers, rows[rowIdx]);
+        const nowIso = new Date().toISOString();
+
         if (sheetName === 'Transactions' && recObj.LinkedSplitID) {
           const sp = await readSheetRaw('Splits');
           const spIdIdx = sp.headers.indexOf('SplitID');
           const lTxnIdx = sp.headers.indexOf('LinkedTxnID');
+          const spUpdIdx = sp.headers.indexOf('UpdatedAt');
           const spRowIdx = sp.rows.findIndex((r) => String(r[spIdIdx]) === String(recObj.LinkedSplitID));
           if (spRowIdx >= 0 && lTxnIdx >= 0) {
-            sp.rows[spRowIdx][lTxnIdx] = '';
-            const spUpdIdx = sp.headers.indexOf('UpdatedAt');
-            if (spUpdIdx >= 0) sp.rows[spRowIdx][spUpdIdx] = new Date().toISOString();
-            await writeSheetRaw('Splits', [sp.headers].concat(sp.rows));
+            if (counterpartExpectedUpdatedAt && spUpdIdx >= 0 && String(sp.rows[spRowIdx][spUpdIdx] || '') && String(sp.rows[spRowIdx][spUpdIdx]) !== String(counterpartExpectedUpdatedAt)) {
+              throw new Error('STALE_WRITE: Linked Split was modified on another device.');
+            }
+            const nextRow = sp.rows[spRowIdx].slice();
+            nextRow[lTxnIdx] = '';
+            if (spUpdIdx >= 0) nextRow[spUpdIdx] = nowIso;
+            await updateSingleRowRaw('Splits', spRowIdx + 2, sp.headers, nextRow, null);
           }
         } else if (sheetName === 'Splits' && recObj.LinkedTxnID) {
           const tx = await readSheetRaw('Transactions');
           const txIdIdx = tx.headers.indexOf('TransactionID');
           const lSpIdx = tx.headers.indexOf('LinkedSplitID');
+          const txUpdIdx = tx.headers.indexOf('UpdatedAt');
           const txRowIdx = tx.rows.findIndex((r) => String(r[txIdIdx]) === String(recObj.LinkedTxnID));
           if (txRowIdx >= 0 && lSpIdx >= 0) {
-            tx.rows[txRowIdx][lSpIdx] = '';
-            const txUpdIdx = tx.headers.indexOf('UpdatedAt');
-            if (txUpdIdx >= 0) tx.rows[txRowIdx][txUpdIdx] = new Date().toISOString();
-            await writeSheetRaw('Transactions', [tx.headers].concat(tx.rows));
+            if (counterpartExpectedUpdatedAt && txUpdIdx >= 0 && String(tx.rows[txRowIdx][txUpdIdx] || '') && String(tx.rows[txRowIdx][txUpdIdx]) !== String(counterpartExpectedUpdatedAt)) {
+              throw new Error('STALE_WRITE: Linked Transaction was modified on another device.');
+            }
+            const nextRow = tx.rows[txRowIdx].slice();
+            nextRow[lSpIdx] = '';
+            if (txUpdIdx >= 0) nextRow[txUpdIdx] = nowIso;
+            await updateSingleRowRaw('Transactions', txRowIdx + 2, tx.headers, nextRow, null);
           }
         }
+
         const histSheet = await readSheetRaw('History');
         await appendRowsRaw('History', [objToRow(histSheet.headers, {
           HistoryID: 'HIST-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
-          DeletedAt: new Date().toISOString(),
+          DeletedAt: nowIso,
           SourceSheet: sheetName,
           RecordID: target,
           Summary: String(summaryText || (sheetName + ': ' + target)),
           RawJSON: JSON.stringify(recObj)
         })]);
-        rows.splice(rowIdx, 1);
-        await writeSheetRaw(sheetName, [headers].concat(rows));
+        await deleteRowsRaw(sheetName, [rowIdx]);
         return JSON.stringify({ status: 'ok' });
       });
     },
@@ -656,9 +1304,12 @@
         const ids = new Set((typeof idsJson === 'string' ? JSON.parse(idsJson) : idsJson).map(String));
         const { headers, rows } = await readSheetRaw(sheetName);
         const idIdx = headers.indexOf(idColumnName);
-        const kept = rows.filter((r) => !ids.has(String(r[idIdx])));
-        await writeSheetRaw(sheetName, [headers].concat(kept));
-        return JSON.stringify({ status: 'ok', deletedCount: rows.length - kept.length });
+        const toDelete = [];
+        rows.forEach((r, idx) => {
+          if (ids.has(String(r[idIdx]))) toDelete.push(idx);
+        });
+        await deleteRowsRaw(sheetName, toDelete);
+        return JSON.stringify({ status: 'ok', deletedCount: toDelete.length });
       });
     },
 
@@ -674,6 +1325,7 @@
         const nowIso = new Date().toISOString();
         for (const sheetName of Object.keys(bySheet)) {
           const { headers, rows } = await readSheetRaw(sheetName);
+          const prevCount = rows.length + 1;
           const updIdx = headers.indexOf('UpdatedAt');
           let changed = false;
           bySheet[sheetName].forEach((op) => {
@@ -687,7 +1339,7 @@
               }
             });
           });
-          if (changed) await writeSheetRaw(sheetName, [headers].concat(rows));
+          if (changed) await writeSheetSafe(sheetName, [headers].concat(rows), { prevRowCount: prevCount });
         }
         return JSON.stringify({ status: 'ok' });
       });
@@ -695,22 +1347,33 @@
 
     async renameAccountAndReferences(accountId, payloadJson) {
       return enqueue(async () => {
-        const payload = typeof payloadJson === 'string' ? JSON.parse(payloadJson) : payloadJson;
+        const payload = typeof payloadJson === 'string' ? JSON.parse(payloadJson) : Object.assign({}, payloadJson);
+        const expected = payload._expectedUpdatedAt;
+        delete payload._expectedUpdatedAt;
+
         const acc = await readSheetRaw('Accounts');
         const idIdx = acc.headers.indexOf('AccountID');
         const nameIdx = acc.headers.indexOf('AccountName');
+        const updIdx = acc.headers.indexOf('UpdatedAt');
         const rowIdx = acc.rows.findIndex((r) => String(r[idIdx]) === String(accountId));
         if (rowIdx < 0) throw new Error('Account not found: ' + accountId);
+        if (expected && updIdx >= 0 && String(acc.rows[rowIdx][updIdx] || '') && String(acc.rows[rowIdx][updIdx]) !== String(expected)) {
+          throw new Error('STALE_WRITE: Account was modified on another device.');
+        }
+
         const oldName = String(acc.rows[rowIdx][nameIdx] || '');
-        const newName = String(payload.AccountName || oldName);
+        const merged = Object.assign({}, rowToObj(acc.headers, acc.rows[rowIdx]), payload);
+        validateSheetRow('Accounts', merged, false);
+        const newName = String(merged.AccountName || oldName);
         const nowIso = new Date().toISOString();
-        const merged = Object.assign({}, rowToObj(acc.headers, acc.rows[rowIdx]), payload, { UpdatedAt: nowIso });
-        delete merged._expectedUpdatedAt;
-        acc.rows[rowIdx] = objToRow(acc.headers, merged);
-        await writeSheetRaw('Accounts', [acc.headers].concat(acc.rows));
+        if (updIdx >= 0) merged.UpdatedAt = nowIso;
+
+        await updateSingleRowRaw('Accounts', rowIdx + 2, acc.headers, objToRow(acc.headers, merged), null);
+
         if (oldName && oldName !== newName) {
           for (const sh of ['Transactions', 'PendingReview']) {
             const t = await readSheetRaw(sh);
+            const prevCount = t.rows.length + 1;
             const sIdx = t.headers.indexOf('SourceAccount');
             const dIdx = t.headers.indexOf('DestinationAccount');
             const uIdx = t.headers.indexOf('UpdatedAt');
@@ -719,26 +1382,47 @@
               if (sIdx >= 0 && String(r[sIdx]) === oldName) { r[sIdx] = newName; changed = true; if (uIdx >= 0) r[uIdx] = nowIso; }
               if (dIdx >= 0 && String(r[dIdx]) === oldName) { r[dIdx] = newName; changed = true; if (uIdx >= 0) r[uIdx] = nowIso; }
             });
-            if (changed) await writeSheetRaw(sh, [t.headers].concat(t.rows));
+            if (changed) await writeSheetSafe(sh, [t.headers].concat(t.rows), { prevRowCount: prevCount });
           }
         }
         return JSON.stringify({ status: 'ok', updatedAt: nowIso });
       });
     },
 
-    async createSplitWithOptionalTransaction(splitJson, txnJson) {
+    async createSplitWithOptionalTransaction(splitJson, txnJson, opts) {
       return enqueue(async () => {
         const nowIso = new Date().toISOString();
+        const spObj = typeof splitJson === 'string' ? JSON.parse(splitJson) : Object.assign({}, splitJson);
+        validateSheetRow('Splits', spObj, false);
+
         if (txnJson) {
           const txnObj = typeof txnJson === 'string' ? JSON.parse(txnJson) : Object.assign({}, txnJson);
+          validateSheetRow('Transactions', txnObj, false);
+          const { map: cfgMap } = await getConfigMap();
+          assertDateNotBeforeArchiveCutoff(cfgMap, txnObj.Date, !!txnObj._allowPreArchive);
+          const acc = await readSheetRaw('Accounts');
+          assertTransactionAccountsExist(acc.rows, acc.headers, txnObj);
+
           const tx = await readSheetRaw('Transactions');
-          if (tx.headers.includes('UpdatedAt')) txnObj.UpdatedAt = nowIso;
-          await appendRowsRaw('Transactions', [objToRow(tx.headers, txnObj)]);
+          const txIdIdx = tx.headers.indexOf('TransactionID');
+          const alreadyTx = txIdIdx >= 0 && txnObj.TransactionID && tx.rows.some((r) => String(r[txIdIdx]) === String(txnObj.TransactionID));
+          if (!alreadyTx) {
+            if (tx.headers.includes('UpdatedAt')) txnObj.UpdatedAt = nowIso;
+            await appendRowsRaw('Transactions', [objToRow(tx.headers, txnObj)]);
+          } else if (!(opts && opts.idempotent)) {
+            throw new Error('DUPLICATE_ID: Transaction ' + txnObj.TransactionID + ' already exists.');
+          }
         }
-        const spObj = typeof splitJson === 'string' ? JSON.parse(splitJson) : Object.assign({}, splitJson);
+
         const sp = await readSheetRaw('Splits');
-        if (sp.headers.includes('UpdatedAt')) spObj.UpdatedAt = nowIso;
-        await appendRowsRaw('Splits', [objToRow(sp.headers, spObj)]);
+        const spIdIdx = sp.headers.indexOf('SplitID');
+        const alreadySp = spIdIdx >= 0 && spObj.SplitID && sp.rows.some((r) => String(r[spIdIdx]) === String(spObj.SplitID));
+        if (!alreadySp) {
+          if (sp.headers.includes('UpdatedAt')) spObj.UpdatedAt = nowIso;
+          await appendRowsRaw('Splits', [objToRow(sp.headers, spObj)]);
+        } else if (!(opts && opts.idempotent)) {
+          throw new Error('DUPLICATE_ID: Split ' + spObj.SplitID + ' already exists.');
+        }
         return JSON.stringify({ status: 'ok', updatedAt: nowIso });
       });
     },
@@ -756,15 +1440,24 @@
         }
         if (txnJson) {
           const txnObj = typeof txnJson === 'string' ? JSON.parse(txnJson) : Object.assign({}, txnJson);
+          validateSheetRow('Transactions', txnObj, false);
+          const { map: cfgMap } = await getConfigMap();
+          assertDateNotBeforeArchiveCutoff(cfgMap, txnObj.Date, !!txnObj._allowPreArchive);
+          const acc = await readSheetRaw('Accounts');
+          assertTransactionAccountsExist(acc.rows, acc.headers, txnObj);
+
           const tx = await readSheetRaw('Transactions');
-          if (tx.headers.includes('UpdatedAt')) txnObj.UpdatedAt = nowIso;
-          await appendRowsRaw('Transactions', [objToRow(tx.headers, txnObj)]);
+          const txIdIdx = tx.headers.indexOf('TransactionID');
+          const exists = txIdIdx >= 0 && txnObj.TransactionID && tx.rows.some((r) => String(r[txIdIdx]) === String(txnObj.TransactionID));
+          if (!exists) {
+            if (tx.headers.includes('UpdatedAt')) txnObj.UpdatedAt = nowIso;
+            await appendRowsRaw('Transactions', [objToRow(tx.headers, txnObj)]);
+          }
         }
         const patch = typeof settlementJson === 'string' ? JSON.parse(settlementJson) : settlementJson;
         const merged = Object.assign({}, rowToObj(sp.headers, sp.rows[rowIdx]), patch);
         if (updIdx >= 0) merged.UpdatedAt = nowIso;
-        sp.rows[rowIdx] = objToRow(sp.headers, merged);
-        await writeSheetRaw('Splits', [sp.headers].concat(sp.rows));
+        await updateSingleRowRaw('Splits', rowIdx + 2, sp.headers, objToRow(sp.headers, merged), null);
         return JSON.stringify({ status: 'ok', updatedAt: nowIso });
       });
     },
@@ -775,11 +1468,22 @@
         const allocs = typeof allocationsJson === 'string' ? JSON.parse(allocationsJson) : allocationsJson;
         if (txnJson) {
           const txnObj = typeof txnJson === 'string' ? JSON.parse(txnJson) : Object.assign({}, txnJson);
+          validateSheetRow('Transactions', txnObj, false);
+          const { map: cfgMap } = await getConfigMap();
+          assertDateNotBeforeArchiveCutoff(cfgMap, txnObj.Date, !!txnObj._allowPreArchive);
+          const acc = await readSheetRaw('Accounts');
+          assertTransactionAccountsExist(acc.rows, acc.headers, txnObj);
+
           const tx = await readSheetRaw('Transactions');
-          if (tx.headers.includes('UpdatedAt')) txnObj.UpdatedAt = nowIso;
-          await appendRowsRaw('Transactions', [objToRow(tx.headers, txnObj)]);
+          const txIdIdx = tx.headers.indexOf('TransactionID');
+          const exists = txIdIdx >= 0 && txnObj.TransactionID && tx.rows.some((r) => String(r[txIdIdx]) === String(txnObj.TransactionID));
+          if (!exists) {
+            if (tx.headers.includes('UpdatedAt')) txnObj.UpdatedAt = nowIso;
+            await appendRowsRaw('Transactions', [objToRow(tx.headers, txnObj)]);
+          }
         }
         const sp = await readSheetRaw('Splits');
+        const prevCount = sp.rows.length + 1;
         const idIdx = sp.headers.indexOf('SplitID');
         const updIdx = sp.headers.indexOf('UpdatedAt');
         (allocs || []).forEach((al) => {
@@ -793,7 +1497,7 @@
             sp.rows[idx] = objToRow(sp.headers, merged);
           }
         });
-        await writeSheetRaw('Splits', [sp.headers].concat(sp.rows));
+        await writeSheetSafe('Splits', [sp.headers].concat(sp.rows), { prevRowCount: prevCount });
         return JSON.stringify({ status: 'ok', updatedAt: nowIso });
       });
     },
@@ -803,6 +1507,7 @@
         const nowIso = new Date().toISOString();
         const splitIds = new Set((typeof splitIdsJson === 'string' ? JSON.parse(splitIdsJson) : splitIdsJson).map(String));
         const sp = await readSheetRaw('Splits');
+        const prevSpCount = sp.rows.length + 1;
         const idIdx = sp.headers.indexOf('SplitID');
         const setIdx = sp.headers.indexOf('SettlementsJSON');
         const stIdx = sp.headers.indexOf('Status');
@@ -829,141 +1534,252 @@
           r[stIdx] = settledSum <= 0.005 ? 'Pending' : (settledSum >= expectedDue - 0.01 ? 'Settled' : 'Partial');
           if (updIdx >= 0) r[updIdx] = nowIso;
         });
-        await writeSheetRaw('Splits', [sp.headers].concat(sp.rows));
+        await writeSheetSafe('Splits', [sp.headers].concat(sp.rows), { prevRowCount: prevSpCount });
 
         if (txnId) {
           const tx = await readSheetRaw('Transactions');
           const txIdIdx = tx.headers.indexOf('TransactionID');
-          const kept = tx.rows.filter((r) => String(r[txIdIdx]) !== String(txnId));
-          if (kept.length !== tx.rows.length) {
-            await writeSheetRaw('Transactions', [tx.headers].concat(kept));
-          }
+          const rowIdx = tx.rows.findIndex((r) => String(r[txIdIdx]) === String(txnId));
+          if (rowIdx >= 0) await deleteRowsRaw('Transactions', [rowIdx]);
         }
         return JSON.stringify({ status: 'ok', updatedAt: nowIso });
       });
     },
 
     async resumePendingOperations() {
-      return JSON.stringify({ status: 'ok', resumed: 0 });
+      return enqueue(async () => {
+        const { map: cfgMap, prevRowCount } = await getConfigMap();
+        let resumed = 0;
+        let dirty = false;
+
+        if (cfgMap.PendingArchiveOp) {
+          try {
+            const op = JSON.parse(cfgMap.PendingArchiveOp);
+            if (op && op.status !== 'COMPLETED' && op.cutoffYear) {
+              await rpc._executeArchiveUnlocked(op.cutoffYear, op.updatedBalancesJson || null, op.updatedLoansJson || null);
+              resumed += 1;
+            }
+          } catch (e) {
+            throw new Error('Failed to resume PendingArchiveOp: ' + (e && e.message ? e.message : e));
+          }
+        }
+
+        if (cfgMap.PendingCurrencyOverrideOp) {
+          try {
+            const op = JSON.parse(cfgMap.PendingCurrencyOverrideOp);
+            if (op && op.status !== 'COMPLETED' && op.nextLocale) {
+              await rpc._executeCurrencyOverrideUnlocked(op.nextLocale);
+              resumed += 1;
+            } else {
+              delete cfgMap.PendingCurrencyOverrideOp;
+              dirty = true;
+            }
+          } catch (e) {
+            throw new Error('Failed to resume PendingCurrencyOverrideOp: ' + (e && e.message ? e.message : e));
+          }
+        }
+
+        if (dirty) await writeConfigMap(cfgMap, prevRowCount);
+        return JSON.stringify({ status: 'ok', resumed });
+      });
+    },
+
+    async _executeArchiveUnlocked(cutoffYear, updatedBalancesJson, updatedLoansJson) {
+      const yrCut = Number(cutoffYear);
+      if (!isFinite(yrCut) || yrCut < 1970 || yrCut > 2200) {
+        throw new Error('Validation error: Invalid archive cutoffYear.');
+      }
+      const cfgState = await getConfigMap();
+      cfgState.map.PendingArchiveOp = JSON.stringify({
+        status: 'IN_PROGRESS',
+        cutoffYear: yrCut,
+        updatedBalancesJson: updatedBalancesJson || null,
+        updatedLoansJson: updatedLoansJson || null,
+        startedAt: new Date().toISOString()
+      });
+      await writeConfigMap(cfgState.map, cfgState.prevRowCount);
+
+      const tx = await readSheetRaw('Transactions');
+      const prevTxCount = tx.rows.length + 1;
+      const dateIdx = tx.headers.indexOf('Date');
+      const idIdx = tx.headers.indexOf('TransactionID');
+      const byYear = {};
+      const kept = [];
+      tx.rows.forEach((r) => {
+        const dStr = String(r[dateIdx] || '');
+        const m = dStr.match(/^(\d{4})/);
+        const y = m ? Number(m[1]) : yrCut;
+        if (y < yrCut) {
+          if (!byYear[y]) byYear[y] = [];
+          byYear[y].push(r);
+        } else {
+          kept.push(r);
+        }
+      });
+
+      const meta = await apiFetch(
+        'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(state.spreadsheetId) + '?fields=sheets(properties(sheetId,title))',
+        { method: 'GET' }
+      );
+      updateSheetIdMap(meta);
+      const existingTitles = new Set((meta.sheets || []).map((s) => s.properties && s.properties.title));
+
+      for (const yKey of Object.keys(byYear)) {
+        // OM-010: Canonical Code.gs archive tab name Archived_Transactions_YYYY
+        const shName = 'Archived_Transactions_' + yKey;
+        if (!existingTitles.has(shName)) {
+          const addRes = await apiFetch(
+            'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(state.spreadsheetId) + ':batchUpdate',
+            { method: 'POST', body: JSON.stringify({ requests: [{ addSheet: { properties: { title: shName } } }] }) }
+          );
+          if (addRes && addRes.replies && addRes.replies[0] && addRes.replies[0].addSheet) {
+            state.sheetIdMap[shName] = addRes.replies[0].addSheet.properties.sheetId;
+          }
+          await writeSheetSafe(shName, [tx.headers].concat(byYear[yKey]), { prevRowCount: 0 });
+        } else {
+          // Deduplicate by TransactionID so resumed archives never duplicate rows
+          const existingArch = await readSheetRaw(shName);
+          const archIdIdx = existingArch.headers.indexOf('TransactionID');
+          const archIds = new Set(archIdIdx >= 0 ? existingArch.rows.map((r) => String(r[archIdIdx])) : []);
+          const toAppend = byYear[yKey].filter((r) => idIdx < 0 || !archIds.has(String(r[idIdx])));
+          if (toAppend.length > 0) await appendRowsRaw(shName, toAppend);
+        }
+      }
+
+      if (updatedBalancesJson) {
+        const balMap = typeof updatedBalancesJson === 'string' ? JSON.parse(updatedBalancesJson) : updatedBalancesJson;
+        const acc = await readSheetRaw('Accounts');
+        const prevAccCount = acc.rows.length + 1;
+        const aIdIdx = acc.headers.indexOf('AccountID');
+        const balIdx = acc.headers.indexOf('InitialBalance');
+        const updIdx = acc.headers.indexOf('UpdatedAt');
+        const nowIso = new Date().toISOString();
+        acc.rows.forEach((r) => {
+          const id = String(r[aIdIdx]);
+          if (balMap[id] !== undefined) {
+            r[balIdx] = balMap[id];
+            if (updIdx >= 0) r[updIdx] = nowIso;
+          }
+        });
+        await writeSheetSafe('Accounts', [acc.headers].concat(acc.rows), { prevRowCount: prevAccCount });
+      }
+
+      if (updatedLoansJson) {
+        const loanMap = typeof updatedLoansJson === 'string' ? JSON.parse(updatedLoansJson) : updatedLoansJson;
+        const liab = await readSheetRaw('Liabilities');
+        const prevLiabCount = liab.rows.length + 1;
+        const lIdIdx = liab.headers.indexOf('LiabilityID');
+        const obIdx = liab.headers.indexOf('OpeningBalance');
+        const asIdx = liab.headers.indexOf('AsOfDate');
+        const updIdx = liab.headers.indexOf('UpdatedAt');
+        const nowIso = new Date().toISOString();
+        liab.rows.forEach((r) => {
+          const id = String(r[lIdIdx]);
+          if (loanMap[id]) {
+            if (obIdx >= 0) r[obIdx] = loanMap[id].OpeningBalance;
+            if (asIdx >= 0) r[asIdx] = loanMap[id].AsOfDate;
+            if (updIdx >= 0) r[updIdx] = nowIso;
+          }
+        });
+        await writeSheetSafe('Liabilities', [liab.headers].concat(liab.rows), { prevRowCount: prevLiabCount });
+      }
+
+      // Only trim active Transactions AFTER archives + roll-forward balances succeed
+      await writeSheetSafe('Transactions', [tx.headers].concat(kept), { prevRowCount: prevTxCount });
+
+      const finalCfg = await getConfigMap();
+      const prevCutoff = Number(finalCfg.map.LastArchiveCutoffYear || 0);
+      finalCfg.map.LastArchiveCutoffYear = String(Math.max(prevCutoff, yrCut));
+      delete finalCfg.map.PendingArchiveOp;
+      await writeConfigMap(finalCfg.map, finalCfg.prevRowCount);
     },
 
     async archiveTransactionsBeforeYear(cutoffYear, updatedBalancesJson, updatedLoansJson) {
       return enqueue(async () => {
-        const yrCut = Number(cutoffYear);
-        const tx = await readSheetRaw('Transactions');
-        const dateIdx = tx.headers.indexOf('Date');
-        const byYear = {};
-        const kept = [];
-        tx.rows.forEach((r) => {
-          const dStr = String(r[dateIdx] || '');
-          const m = dStr.match(/^(\d{4})/);
-          const y = m ? Number(m[1]) : yrCut;
-          if (y < yrCut) {
-            if (!byYear[y]) byYear[y] = [];
-            byYear[y].push(r);
-          } else {
-            kept.push(r);
-          }
-        });
-        const meta = await apiFetch(
-          'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(state.spreadsheetId) + '?fields=sheets(properties(sheetId,title))',
-          { method: 'GET' }
-        );
-        const existingTitles = new Set((meta.sheets || []).map((s) => s.properties && s.properties.title));
-        for (const yKey of Object.keys(byYear)) {
-          const shName = 'Transactions_' + yKey;
-          if (!existingTitles.has(shName)) {
-            await apiFetch(
-              'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(state.spreadsheetId) + ':batchUpdate',
-              { method: 'POST', body: JSON.stringify({ requests: [{ addSheet: { properties: { title: shName } } }] }) }
-            );
-            await writeSheetRaw(shName, [tx.headers].concat(byYear[yKey]));
-          } else {
-            await appendRowsRaw(shName, byYear[yKey]);
-          }
-        }
-        await writeSheetRaw('Transactions', [tx.headers].concat(kept));
-
-        if (updatedBalancesJson) {
-          const balMap = JSON.parse(updatedBalancesJson);
-          const acc = await readSheetRaw('Accounts');
-          const idIdx = acc.headers.indexOf('AccountID');
-          const balIdx = acc.headers.indexOf('InitialBalance');
-          const updIdx = acc.headers.indexOf('UpdatedAt');
-          const nowIso = new Date().toISOString();
-          acc.rows.forEach((r) => {
-            const id = String(r[idIdx]);
-            if (balMap[id] !== undefined) {
-              r[balIdx] = balMap[id];
-              if (updIdx >= 0) r[updIdx] = nowIso;
-            }
-          });
-          await writeSheetRaw('Accounts', [acc.headers].concat(acc.rows));
-        }
-        if (updatedLoansJson) {
-          const loanMap = JSON.parse(updatedLoansJson);
-          const liab = await readSheetRaw('Liabilities');
-          const idIdx = liab.headers.indexOf('LiabilityID');
-          const obIdx = liab.headers.indexOf('OpeningBalance');
-          const asIdx = liab.headers.indexOf('AsOfDate');
-          const updIdx = liab.headers.indexOf('UpdatedAt');
-          const nowIso = new Date().toISOString();
-          liab.rows.forEach((r) => {
-            const id = String(r[idIdx]);
-            if (loanMap[id]) {
-              if (obIdx >= 0) r[obIdx] = loanMap[id].OpeningBalance;
-              if (asIdx >= 0) r[asIdx] = loanMap[id].AsOfDate;
-              if (updIdx >= 0) r[updIdx] = nowIso;
-            }
-          });
-          await writeSheetRaw('Liabilities', [liab.headers].concat(liab.rows));
-        }
+        await rpc._executeArchiveUnlocked(cutoffYear, updatedBalancesJson, updatedLoansJson);
         return JSON.stringify({ status: 'ok' });
       });
     },
 
     async getArchivedTransactionsForYear(year) {
-      const shName = 'Transactions_' + Number(year);
-      try {
-        const range = encodeURIComponent("'" + shName + "'!A1:ZZ");
-        const res = await apiFetch(
-          'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(state.spreadsheetId) + '/values/' + range + '?valueRenderOption=UNFORMATTED_VALUE',
-          { method: 'GET' }
-        );
-        return JSON.stringify({ _compact: true, rows: Array.isArray(res.values) ? res.values : [] });
-      } catch (e) {
-        return JSON.stringify({ _compact: true, rows: [] });
+      const y = Number(year);
+      const candidates = ['Archived_Transactions_' + y, 'Transactions_' + y];
+      for (const shName of candidates) {
+        try {
+          const range = encodeURIComponent("'" + shName + "'!A1:ZZ");
+          const res = await apiFetch(
+            'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(state.spreadsheetId) +
+            '/values/' + range + '?valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=FORMATTED_STRING',
+            { method: 'GET' }
+          );
+          if (Array.isArray(res.values) && res.values.length > 0) {
+            const hdrs = res.values[0].map((h) => String(h || '').trim());
+            const norm = [hdrs];
+            for (let r = 1; r < res.values.length; r++) {
+              const row = res.values[r].slice();
+              while (row.length < hdrs.length) row.push('');
+              for (let c = 0; c < hdrs.length; c++) {
+                if (DATE_COLUMNS.has(hdrs[c])) row[c] = normalizeDateCell(row[c]);
+              }
+              norm.push(row);
+            }
+            return JSON.stringify({ _compact: true, rows: norm });
+          }
+        } catch (e) {}
       }
+      return JSON.stringify({ _compact: true, rows: [] });
     },
 
     async approvePendingRecord(recordId, txnPayload) {
-      const ins = JSON.parse(await rpc.insertRecord('Transactions', txnPayload));
+      const ins = JSON.parse(await rpc.insertRecord('Transactions', txnPayload, { idempotent: true }));
       await rpc.deleteRecord('PendingReview', 'EntryID', recordId);
       return JSON.stringify({ status: 'ok', updatedAt: ins.updatedAt || new Date().toISOString() });
     },
 
     async approveAllPendingRecords(recordsJson, entryIdsToDeleteJson) {
-      await rpc.insertBatchRecords('Transactions', recordsJson);
+      await rpc.insertBatchRecords('Transactions', recordsJson, { idempotent: true });
       await rpc.deleteBatchRecords('PendingReview', 'EntryID', entryIdsToDeleteJson);
       return JSON.stringify({ status: 'ok' });
     },
 
     async clearAllPendingRecords() {
       return enqueue(async () => {
-        await writeSheetRaw('PendingReview', [DEFAULT_HEADERS.PendingReview]);
+        const cur = await readSheetRaw('PendingReview');
+        await writeSheetSafe('PendingReview', [DEFAULT_HEADERS.PendingReview], { prevRowCount: cur.rows.length + 1 });
         return JSON.stringify({ status: 'ok' });
       });
     },
 
     async patchConfiguration(partialPayload) {
       return enqueue(async () => {
-        const patch = typeof partialPayload === 'string' ? JSON.parse(partialPayload) : partialPayload;
-        const cfg = await readSheetRaw('Config');
-        const map = {};
-        cfg.rows.forEach((r) => { if (r[0]) map[String(r[0])] = r[1]; });
-        Object.keys(patch || {}).forEach((k) => { map[k] = patch[k]; });
-        const outRows = Object.keys(map).map((k) => [k, map[k]]);
-        await writeSheetRaw('Config', [DEFAULT_HEADERS.Config].concat(outRows));
+        const patch = typeof partialPayload === 'string' ? JSON.parse(partialPayload) : (partialPayload || {});
+        const keys = Object.keys(patch);
+        if (keys.length > 50) {
+          throw new Error('Validation error (Config): Cannot update more than 50 configuration keys in a single request.');
+        }
+        for (const k of keys) {
+          if (INTERNAL_CONFIG_KEYS[k]) {
+            throw new Error("CONFIG_PROTECTED_KEY: '" + k + "' is a system-managed internal key and cannot be modified via patchConfiguration().");
+          }
+        }
+        const { map, prevRowCount } = await getConfigMap();
+        if (Object.prototype.hasOwnProperty.call(patch, 'CurrencyLocale')) {
+          const nextCcyLoc = String(patch.CurrencyLocale || '').trim();
+          if (nextCcyLoc && !isValidCurrencyLocale(nextCcyLoc)) {
+            throw new Error("Validation error (Config): Unsupported CurrencyLocale '" + nextCcyLoc + "'.");
+          }
+          const curCcyLoc = String(map.CurrencyLocale || 'INR|en-IN').trim();
+          const nextCode = nextCcyLoc.split('|')[0];
+          const curCode = curCcyLoc.split('|')[0];
+          if (nextCode && nextCode !== curCode && (await hasFinancialDataInSheet(map))) {
+            throw new Error('CURRENCY_LOCKED: Base Currency cannot be changed once financial data exists (including archived years). Use Base Currency Override instead.');
+          }
+        }
+        keys.forEach((k) => {
+          const v = patch[k];
+          map[k] = (typeof v === 'object' && v !== null) ? JSON.stringify(v) : v;
+        });
+        await writeConfigMap(map, prevRowCount);
         return JSON.stringify({ status: 'ok' });
       });
     },
@@ -974,9 +1790,7 @@
 
     async recordPrivacyCoverAttempt(isSuccess) {
       return enqueue(async () => {
-        const cfg = await readSheetRaw('Config');
-        const map = {};
-        cfg.rows.forEach((r) => { if (r[0]) map[String(r[0])] = r[1]; });
+        const { map, prevRowCount } = await getConfigMap();
         let failCount = Number(map.PrivacyCoverFailCount || 0);
         let lockUntil = Number(map.PrivacyCoverLockUntil || 0);
         if (isSuccess) {
@@ -991,17 +1805,91 @@
         }
         map.PrivacyCoverFailCount = String(failCount);
         map.PrivacyCoverLockUntil = String(lockUntil);
-        const outRows = Object.keys(map).map((k) => [k, map[k]]);
-        await writeSheetRaw('Config', [DEFAULT_HEADERS.Config].concat(outRows));
+        await writeConfigMap(map, prevRowCount);
         return JSON.stringify({ failCount, lockUntil });
       });
     },
 
-    async overrideBaseCurrency(newCurrencyLocale, confirmCode) {
-      if (String(confirmCode || '').trim() !== 'CHANGE_CURRENCY') {
-        throw new Error('Invalid confirmation code.');
+    async _executeCurrencyOverrideUnlocked(nextLocale) {
+      const targetCode = String(nextLocale).split('|')[0].trim().toUpperCase();
+      const { map: cfgMap, prevRowCount: cfgPrev } = await getConfigMap();
+      const prevCcy = (String(cfgMap.CurrencyLocale || 'INR|en-IN').split('|')[0] || 'INR').trim().toUpperCase();
+
+      cfgMap.PendingCurrencyOverrideOp = JSON.stringify({
+        status: 'IN_PROGRESS',
+        nextLocale,
+        prevCcy,
+        startedAt: new Date().toISOString()
+      });
+      await writeConfigMap(cfgMap, cfgPrev);
+
+      let updatedInvestments = 0;
+      if (prevCcy !== targetCode) {
+        const inv = await readSheetRaw('Investments');
+        if (inv.rows.length > 0) {
+          const prevInvCount = inv.rows.length + 1;
+          const nowIso = new Date().toISOString();
+          const nextRows = [inv.headers];
+          const formulaCols = new Set();
+
+          for (let r = 0; r < inv.rows.length; r++) {
+            const rowObj = rowToObj(inv.headers, inv.rows[r]);
+            const assetCcy = String(rowObj.Currency || prevCcy || targetCode).trim().toUpperCase();
+            const needsFx = Boolean(assetCcy && targetCode && assetCcy !== targetCode);
+            let prepared;
+            if (needsFx) {
+              const tmpObj = Object.assign({}, rowObj, { PurchaseFxRate: 1 });
+              prepared = prepareInvestmentRow(tmpObj, targetCode);
+              prepared.row.PurchaseFxRate = '';
+              prepared.row['Invested Value'] = '#FX_NA';
+              prepared.row['Current Invested Value'] = '#FX_NA';
+            } else {
+              prepared = prepareInvestmentRow(rowObj, targetCode);
+            }
+            prepared.row.UpdatedAt = nowIso;
+            inv.headers.forEach((h, idx) => { if (prepared.serverFormulaCols[h]) formulaCols.add(idx); });
+            nextRows.push(objToRow(inv.headers, prepared.row));
+            updatedInvestments += 1;
+          }
+
+          await writeSheetSafe('Investments', nextRows, {
+            prevRowCount: prevInvCount,
+            allowFormulas: formulaCols.size > 0,
+            formulaColIndices: formulaCols
+          });
+        }
       }
-      return rpc.patchConfiguration({ CurrencyLocale: String(newCurrencyLocale || 'en-IN|INR|₹') });
+
+      const finalCfg = await getConfigMap();
+      finalCfg.map.CurrencyLocale = nextLocale;
+      delete finalCfg.map.PendingCurrencyOverrideOp;
+      await writeConfigMap(finalCfg.map, finalCfg.prevRowCount);
+
+      const histSheet = await readSheetRaw('History');
+      await appendRowsRaw('History', [objToRow(histSheet.headers, {
+        HistoryID: 'HIST-CCY-' + Date.now(),
+        DeletedAt: new Date().toISOString(),
+        SourceSheet: 'Config',
+        RecordID: 'CurrencyLocale',
+        Summary: 'Base Currency Override: ' + prevCcy + ' -> ' + targetCode + ' (' + updatedInvestments + ' investment(s) refreshed)',
+        RawJSON: JSON.stringify({ prevCurrency: prevCcy, nextLocale, updatedInvestments })
+      })]);
+      return { status: 'ok', updatedInvestments, targetCode };
+    },
+
+    async overrideBaseCurrency(newCurrencyLocale, confirmCode) {
+      return enqueue(async () => {
+        const nextLocale = String(newCurrencyLocale || '').trim();
+        if (!isValidCurrencyLocale(nextLocale)) {
+          throw new Error("Validation error (Config): Unsupported CurrencyLocale '" + nextLocale + "'.");
+        }
+        const targetCode = nextLocale.split('|')[0].trim().toUpperCase();
+        if (String(confirmCode || '').trim().toUpperCase() !== targetCode) {
+          throw new Error("Validation error (Config): Confirmation code must match '" + targetCode + "'.");
+        }
+        const res = await rpc._executeCurrencyOverrideUnlocked(nextLocale);
+        return JSON.stringify(res);
+      });
     },
 
     async appendHistoryEntry(entryJson) {
@@ -1017,11 +1905,23 @@
         const entry = rowToObj(hist.headers, hist.rows[rowIdx]);
         const targetSheet = entry.SourceSheet;
         const rawObj = JSON.parse(entry.RawJSON || '{}');
+        validateSheetRow(targetSheet, rawObj, false);
         const target = await readSheetRaw(targetSheet);
-        if (target.headers.includes('UpdatedAt')) rawObj.UpdatedAt = new Date().toISOString();
-        await appendRowsRaw(targetSheet, [objToRow(target.headers, rawObj)]);
-        hist.rows.splice(rowIdx, 1);
-        await writeSheetRaw('History', [hist.headers].concat(hist.rows));
+        let finalObj = rawObj;
+        let formulaColIndices = null;
+        if (targetSheet === 'Investments') {
+          const baseCcy = await getBaseCurrencyCode();
+          const prep = prepareInvestmentRow(rawObj, baseCcy);
+          finalObj = prep.row;
+          formulaColIndices = new Set();
+          target.headers.forEach((h, idx) => { if (prep.serverFormulaCols[h]) formulaColIndices.add(idx); });
+        }
+        if (target.headers.includes('UpdatedAt')) finalObj.UpdatedAt = new Date().toISOString();
+        await appendRowsRaw(targetSheet, [objToRow(target.headers, finalObj)], {
+          allowFormulas: Boolean(formulaColIndices && formulaColIndices.size > 0),
+          formulaColIndices
+        });
+        await deleteRowsRaw('History', [rowIdx]);
         return JSON.stringify({ status: 'ok', sheet: targetSheet });
       });
     },
@@ -1032,39 +1932,128 @@
 
     async clearAllHistoryRecords() {
       return enqueue(async () => {
-        await writeSheetRaw('History', [DEFAULT_HEADERS.History]);
+        const cur = await readSheetRaw('History');
+        await writeSheetSafe('History', [DEFAULT_HEADERS.History], { prevRowCount: cur.rows.length + 1 });
         return JSON.stringify({ status: 'ok' });
       });
     }
   };
 
-
   // =========================================================================
-  // Persistent Offline Write Queue (Outbox) for Remote / Zero-Signal Areas
+  // IndexedDB-Backed Persistent FIFO Offline Outbox + Dead-Letter Isolation
   // =========================================================================
-  const OUTBOX_KEY = 'omb_offline_outbox_v1';
+  const IDB_NAME = 'OpenMoneybookOfflineDB';
+  const IDB_STORE = 'kv';
   const READ_ONLY_RPCS = new Set(['getApplicationState', 'getArchivedTransactionsForYear', 'resumePendingOperations']);
   let _flushingOutbox = false;
+  let _outboxMem = [];
+  let _deadLetterMem = [];
+  let _idbReady = false;
 
   if (typeof navigator !== 'undefined' && navigator.storage && typeof navigator.storage.persist === 'function') {
     try { navigator.storage.persist().catch(() => {}); } catch (e) {}
   }
 
-  function loadOutbox() {
+  function openOfflineDb() {
+    if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+    return new Promise((resolve) => {
+      try {
+        const req = indexedDB.open(IDB_NAME, 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(IDB_STORE)) db.createObjectStore(IDB_STORE);
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => resolve(null);
+      } catch (e) { resolve(null); }
+    });
+  }
+
+  async function idbGet(key) {
+    const db = await openOfflineDb();
+    if (!db) return undefined;
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(IDB_STORE, 'readonly');
+        const req = tx.objectStore(IDB_STORE).get(key);
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => resolve(undefined);
+      } catch (e) { resolve(undefined); }
+    });
+  }
+
+  async function idbSet(key, val) {
+    const db = await openOfflineDb();
+    if (!db) return false;
+    return new Promise((resolve, reject) => {
+      try {
+        const tx = db.transaction(IDB_STORE, 'readwrite');
+        tx.objectStore(IDB_STORE).put(val, key);
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => reject(tx.error || new Error('IndexedDB write failed'));
+      } catch (e) { reject(e); }
+    });
+  }
+
+  function readLsArray(key) {
     try {
       if (typeof localStorage === 'undefined') return [];
-      const raw = localStorage.getItem(OUTBOX_KEY);
+      const raw = localStorage.getItem(key);
       const parsed = raw ? JSON.parse(raw) : [];
       return Array.isArray(parsed) ? parsed : [];
     } catch (e) { return []; }
   }
 
-  function saveOutbox(list) {
-    try {
-      if (typeof localStorage !== 'undefined') {
-        localStorage.setItem(OUTBOX_KEY, JSON.stringify(list || []));
+  // Hydrate initial memory mirror synchronously from localStorage, then upgrade from IndexedDB
+  _outboxMem = readLsArray(STORAGE_KEYS.OUTBOX_FALLBACK);
+  _deadLetterMem = readLsArray(STORAGE_KEYS.DEAD_LETTER_FALLBACK);
+  // Migrate legacy v1 outbox key if present
+  if (_outboxMem.length === 0 && typeof localStorage !== 'undefined') {
+    const legacy = readLsArray('omb_offline_outbox_v1');
+    if (legacy.length > 0) {
+      _outboxMem = legacy;
+      try { localStorage.removeItem('omb_offline_outbox_v1'); } catch (e) {}
+    }
+  }
+  openOfflineDb().then(async (db) => {
+    if (!db) return;
+    _idbReady = true;
+    const savedOut = await idbGet('outbox');
+    const savedDead = await idbGet('deadletter');
+    if (Array.isArray(savedOut) && savedOut.length > _outboxMem.length) _outboxMem = savedOut;
+    if (Array.isArray(savedDead) && savedDead.length > _deadLetterMem.length) _deadLetterMem = savedDead;
+    notifyQueueChanged();
+  }).catch(() => {});
+
+  function loadOutbox() {
+    return _outboxMem.slice();
+  }
+
+  function loadDeadLetter() {
+    return _deadLetterMem.slice();
+  }
+
+  function persistQueuesOrThrow(nextOutbox, nextDeadLetter) {
+    let lsErr = null;
+    if (typeof localStorage !== 'undefined') {
+      try {
+        localStorage.setItem(STORAGE_KEYS.OUTBOX_FALLBACK, JSON.stringify(nextOutbox));
+        localStorage.setItem(STORAGE_KEYS.DEAD_LETTER_FALLBACK, JSON.stringify(nextDeadLetter));
+      } catch (e) {
+        lsErr = e;
       }
-    } catch (e) {}
+    }
+    _outboxMem = nextOutbox.slice();
+    _deadLetterMem = nextDeadLetter.slice();
+    if (_idbReady) {
+      idbSet('outbox', _outboxMem).catch((e) => {
+        if (typeof global.showToast === 'function') global.showToast('Storage full! Export your queued offline backup immediately.', true);
+      });
+      idbSet('deadletter', _deadLetterMem).catch(() => {});
+    } else if (lsErr) {
+      // Never swallow QuotaExceededError silently when IndexedDB isn't available!
+      throw new Error('STORAGE_QUOTA_EXCEEDED: Local offline storage is full. Please export a backup or sync online before adding more offline entries.');
+    }
     notifyQueueChanged();
   }
 
@@ -1105,14 +2094,15 @@
   function queueOfflineOp(methodName, args) {
     const list = loadOutbox();
     const item = {
-      qid: 'Q-' + Date.now() + '-' + Math.floor(Math.random() * 10000),
+      qid: 'Q-' + Date.now() + '-' + Math.floor(Math.random() * 100000),
       queuedAt: new Date().toISOString(),
       method: methodName,
       args: args,
-      recordIds: extractAffectedIds(methodName, args)
+      recordIds: extractAffectedIds(methodName, args),
+      retries: 0
     };
     list.push(item);
-    saveOutbox(list);
+    persistQueuesOrThrow(list, loadDeadLetter());
     return JSON.stringify({ status: 'queued', offlineQueued: true, qid: item.qid, updatedAt: item.queuedAt });
   }
 
@@ -1136,12 +2126,20 @@
     return msg.includes('failed to fetch') || msg.includes('networkerror') || msg.includes('network request failed') || msg.includes('load failed') || msg.includes('offline');
   }
 
+  function isPermanentClientError(err) {
+    if (!err) return false;
+    if (err.code === 'AUTH_EXPIRED' || err.httpStatus === 401 || err.httpStatus === 429 || (err.httpStatus && err.httpStatus >= 500)) return false;
+    if (isLikelyNetworkError(err)) return false;
+    const msg = String(err.message || err);
+    return /^(Validation error|UNKNOWN_ACCOUNT|DUPLICATE_ID|STALE_WRITE|CONFIG_PROTECTED_KEY|CURRENCY_LOCKED|ARCHIVE_CUTOFF_BLOCKED|Record not found|Column not found)/i.test(msg);
+  }
+
   async function flushOfflineQueue() {
-    if (_flushingOutbox) return { flushed: 0, remaining: loadOutbox().length };
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) return { flushed: 0, remaining: loadOutbox().length };
-    const list = loadOutbox();
-    if (list.length === 0) return { flushed: 0, remaining: 0 };
-    if (!state.spreadsheetId) return { flushed: 0, remaining: list.length };
+    if (_flushingOutbox) return { flushed: 0, remaining: loadOutbox().length, failed: loadDeadLetter().length };
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return { flushed: 0, remaining: loadOutbox().length, failed: loadDeadLetter().length };
+    if (loadOutbox().length === 0) return { flushed: 0, remaining: 0, failed: loadDeadLetter().length };
+    if (!state.spreadsheetId) return { flushed: 0, remaining: loadOutbox().length, failed: loadDeadLetter().length };
+
     _flushingOutbox = true;
     let flushed = 0;
     try {
@@ -1151,21 +2149,38 @@
         const head = current[0];
         if (!rpc[head.method]) {
           current.shift();
-          saveOutbox(current);
+          persistQueuesOrThrow(current, loadDeadLetter());
           continue;
         }
-        await rpc[head.method].apply(null, head.args || []);
-        current.shift();
-        saveOutbox(current);
-        flushed += 1;
+        try {
+          const callArgs = (head.args || []).slice();
+          if (head.method === 'insertRecord' || head.method === 'insertBatchRecords' || head.method === 'createSplitWithOptionalTransaction') {
+            callArgs.push({ idempotent: true });
+          }
+          await rpc[head.method].apply(null, callArgs);
+          current.shift();
+          persistQueuesOrThrow(current, loadDeadLetter());
+          flushed += 1;
+        } catch (err) {
+          if (isPermanentClientError(err)) {
+            // Isolate poison pill into dead-letter queue so subsequent healthy offline writes still sync!
+            const bad = current.shift();
+            bad.failedAt = new Date().toISOString();
+            bad.lastError = err && err.message ? err.message : String(err);
+            const dead = loadDeadLetter();
+            dead.push(bad);
+            persistQueuesOrThrow(current, dead);
+            continue;
+          }
+          // Transient / network / 401 auth error: pause flushing without dropping items
+          return { flushed, remaining: loadOutbox().length, failed: loadDeadLetter().length, error: err && err.message ? err.message : String(err), authExpired: Boolean(err && err.code === 'AUTH_EXPIRED') };
+        }
       }
-    } catch (err) {
-      return { flushed, remaining: loadOutbox().length, error: err && err.message ? err.message : String(err) };
     } finally {
       _flushingOutbox = false;
       notifyQueueChanged();
     }
-    return { flushed, remaining: loadOutbox().length };
+    return { flushed, remaining: loadOutbox().length, failed: loadDeadLetter().length };
   }
 
   if (typeof global.addEventListener === 'function') {
@@ -1192,17 +2207,34 @@
     Object.keys(rpc).forEach((name) => {
       runner[name] = function (...args) {
         if (!READ_ONLY_RPCS.has(name) && typeof navigator !== 'undefined' && navigator.onLine === false) {
-          const qRes = queueOfflineOp(name, args);
-          if (typeof successCb === 'function') setTimeout(() => successCb(qRes), 0);
+          try {
+            const qRes = queueOfflineOp(name, args);
+            if (typeof successCb === 'function') setTimeout(() => successCb(qRes), 0);
+          } catch (qErr) {
+            if (typeof failureCb === 'function') setTimeout(() => failureCb(qErr), 0);
+          }
           return;
         }
         Promise.resolve()
-          .then(() => rpc[name].apply(null, args))
+          .then(async () => {
+            // OM-005: Strict FIFO — never let an online mutation overtake pending offline outbox entries!
+            if (!READ_ONLY_RPCS.has(name) && loadOutbox().length > 0) {
+              const flushRes = await flushOfflineQueue();
+              if (flushRes && flushRes.remaining > 0) {
+                return queueOfflineOp(name, args);
+              }
+            }
+            return rpc[name].apply(null, args);
+          })
           .then((res) => { if (typeof successCb === 'function') successCb(res); })
           .catch((err) => {
             if (!READ_ONLY_RPCS.has(name) && isLikelyNetworkError(err)) {
-              const qRes = queueOfflineOp(name, args);
-              if (typeof successCb === 'function') successCb(qRes);
+              try {
+                const qRes = queueOfflineOp(name, args);
+                if (typeof successCb === 'function') successCb(qRes);
+              } catch (qErr) {
+                if (typeof failureCb === 'function') failureCb(qErr);
+              }
               return;
             }
             if (typeof failureCb === 'function') failureCb(err);
@@ -1225,18 +2257,53 @@
     }
   }
 
+  function clearAllPwaStorage() {
+    state.accessToken = '';
+    state.tokenExpiresAt = 0;
+    state.email = '';
+    state.spreadsheetId = '';
+    state.spreadsheetTitle = '';
+    _outboxMem = [];
+    _deadLetterMem = [];
+    if (typeof localStorage !== 'undefined') {
+      Object.values(STORAGE_KEYS).forEach((k) => { try { localStorage.removeItem(k); } catch (e) {} });
+      try { localStorage.removeItem('omb_offline_outbox_v1'); } catch (e) {}
+    }
+    if (_idbReady) {
+      idbSet('outbox', []).catch(() => {});
+      idbSet('deadletter', []).catch(() => {});
+    }
+    uninstallBridge();
+    notifyQueueChanged();
+  }
+
   global.OpenMoneybookPWA = {
     isPwaMode: () => true,
     isConnected: () => Boolean(state.accessToken && state.spreadsheetId && global.google && global.google.script && global.google.script.run && global.google.script.run.__isPwaBridge),
     getOfflineQueue: loadOutbox,
     getOfflineQueueCount: () => loadOutbox().length,
+    getFailedQueue: loadDeadLetter,
+    clearFailedQueue: () => persistQueuesOrThrow(loadOutbox(), []),
+    retryFailedQueue: () => {
+      const dead = loadDeadLetter();
+      if (dead.length === 0) return flushOfflineQueue();
+      const merged = loadOutbox().concat(dead.map((d) => { const c = Object.assign({}, d); delete c.failedAt; delete c.lastError; return c; }));
+      persistQueuesOrThrow(merged, []);
+      return flushOfflineQueue();
+    },
     getQueuedRecordIds: getQueuedRecordIdsSet,
     isRecordQueued: (id) => Boolean(id && getQueuedRecordIdsSet().has(String(id))),
     flushOfflineQueue,
-    exportQueuedBackup: () => JSON.stringify({ exportedAt: new Date().toISOString(), appVersion: getConfig().APP_VERSION || '1.38', queuedOperations: loadOutbox() }, null, 2),
+    exportQueuedBackup: () => JSON.stringify({
+      exportedAt: new Date().toISOString(),
+      appVersion: getConfig().APP_VERSION || '1.39',
+      queuedOperations: loadOutbox(),
+      failedOperations: loadDeadLetter()
+    }, null, 2),
     getClientId,
     setClientId,
     extractSpreadsheetId,
+    clearAllPwaStorage,
     getAuthStatus: () => ({
       connected: Boolean(state.accessToken && state.spreadsheetId),
       email: state.email || '',
@@ -1266,15 +2333,36 @@
       installBridge();
       return global.OpenMoneybookPWA.getAuthStatus();
     },
+    unlinkSpreadsheet() {
+      setSpreadsheetId('', '');
+      return global.OpenMoneybookPWA.getAuthStatus();
+    },
     signOut() {
       const tok = state.accessToken;
       state.accessToken = '';
       state.tokenExpiresAt = 0;
+      state.email = '';
+      if (typeof localStorage !== 'undefined') {
+        try { localStorage.removeItem(STORAGE_KEYS.EMAIL); } catch (e) {}
+      }
       uninstallBridge();
       if (tok && global.google && global.google.accounts && global.google.accounts.oauth2) {
         try { global.google.accounts.oauth2.revoke(tok, () => {}); } catch (e) {}
       }
       return global.OpenMoneybookPWA.getAuthStatus();
+    },
+    // Internal test hooks (read-only/DI for mocked-fetch unit tests in tests/run_tests.js)
+    __testHooks: {
+      state,
+      rpc,
+      validateSheetRow,
+      prepareInvestmentRow,
+      installBridge,
+      queueOfflineOp,
+      loadOutbox,
+      loadDeadLetter,
+      persistQueuesOrThrow,
+      excelSerialToIsoDate
     }
   };
 })(typeof window !== 'undefined' ? window : globalThis);

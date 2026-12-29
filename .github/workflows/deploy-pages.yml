@@ -26,9 +26,9 @@ jobs:
         with:
           node-version: "20"
 
-      - name: Verify Code.gs, sheets-api.js, and sw.js syntax
+      - name: Verify Code.gs, pwa-config.js, sheets-api.js, sw.js, and build script syntax
         run: |
-          node -e 'const fs=require("fs"); ["Code.gs","pwa-config.js","sheets-api.js","sw.js"].forEach(f=>{ new Function(fs.readFileSync(f,"utf8")); console.log("Syntax OK:", f); });'
+          node -e 'const fs=require("fs"); ["Code.gs","pwa-config.js","sheets-api.js","sw.js","scripts/build_web.js"].forEach(f=>{ new Function(fs.readFileSync(f,"utf8").replace(/^#!.*\n/,"")); console.log("Syntax OK:", f); });'
           bash -n pin_sri.sh
 
       - name: Run 3-Timezone Automated Test Matrix
@@ -47,19 +47,15 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Assemble GitHub Pages PWA bundle
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Assemble GitHub Pages PWA bundle (with resolved title, CSP & SW stamp)
         run: |
-          rm -rf _site
-          mkdir -p _site/icons
-          cp Index.html _site/index.html
-          cp manifest.json _site/manifest.json
-          cp pwa-config.js _site/pwa-config.js
-          cp sheets-api.js _site/sheets-api.js
-          cp icons/*.png _site/icons/
           SHORT_SHA="${GITHUB_SHA::8}"
-          sed "s/__BUILD_SHA__/${SHORT_SHA}/g" sw.js > _site/sw.js
-          touch _site/.nojekyll
-          echo "Built PWA bundle for commit ${SHORT_SHA}"
+          node scripts/build_web.js _site "${SHORT_SHA}"
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5

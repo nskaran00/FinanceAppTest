@@ -1,14 +1,14 @@
 /*
- * OpenMoneybook Service Worker (v1.38) — True Offline-First + Auto-Update
+ * OpenMoneybook Service Worker (v1.39) — True Offline-First + Auto-Update
  * -------------------------------------------------------------------------
  * Uses resilient per-asset pre-caching (Promise.allSettled) so a single
  * transient network hiccup NEVER prevents offline startup in remote areas.
  * GitHub Actions stamps __BUILD_SHA__ on every push to `main`.
  */
-const APP_VERSION = '1.38';
+const APP_VERSION = '1.39';
 const BUILD_STAMP = '__BUILD_SHA__';
 const CACHE_NAME = 'openmoneybook-shell-' + APP_VERSION + '-' + BUILD_STAMP;
-const CDN_CACHE_NAME = 'openmoneybook-cdn-v1';
+const CDN_CACHE_NAME = 'openmoneybook-cdn-v2';
 
 const CORE_ASSETS = [
   './',
@@ -27,8 +27,21 @@ const CDN_ASSETS = [
   'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',
   'https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js',
   'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',
-  'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css'
+  'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js',
+  'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css',
+  'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/webfonts/fa-solid-900.woff2',
+  'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/webfonts/fa-regular-400.woff2',
+  'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/webfonts/fa-brands-400.woff2'
 ];
+
+const NEVER_INTERCEPT_HOSTS = new Set([
+  'sheets.googleapis.com',
+  'www.googleapis.com',
+  'oauth2.googleapis.com',
+  'accounts.google.com',
+  'script.google.com',
+  'script.googleusercontent.com'
+]);
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -61,7 +74,7 @@ self.addEventListener('activate', (event) => {
     caches.keys().then((keys) =>
       Promise.all(
         keys
-          .filter((k) => k.startsWith('openmoneybook-shell-') && k !== CACHE_NAME)
+          .filter((k) => (k.startsWith('openmoneybook-shell-') && k !== CACHE_NAME) || (k.startsWith('openmoneybook-cdn-') && k !== CDN_CACHE_NAME))
           .map((k) => caches.delete(k))
       )
     ).then(() => self.clients.claim())
@@ -82,12 +95,8 @@ self.addEventListener('fetch', (event) => {
   try { url = new URL(req.url); } catch (e) { return; }
 
   // Never intercept Google OAuth, Sheets API, Drive API, or Apps Script API traffic
-  if (
-    url.hostname.endsWith('googleapis.com') ||
-    url.hostname.endsWith('google.com') ||
-    url.hostname.endsWith('gstatic.com') ||
-    url.hostname.endsWith('googleusercontent.com')
-  ) {
+  // (Allows fonts.googleapis.com and fonts.gstatic.com to be cached cleanly for offline mode)
+  if (NEVER_INTERCEPT_HOSTS.has(url.hostname)) {
     return;
   }
 
@@ -111,7 +120,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Same-origin static assets: Network-First with instant cache fallback
+  // Same-origin static assets: Network-First with instant cache fallback (never return index.html for .js/.css!)
   if (url.origin === self.location.origin) {
     event.respondWith(
       fetch(req)
@@ -122,7 +131,9 @@ self.addEventListener('fetch', (event) => {
           }
           return res;
         })
-        .catch(() => caches.match(req).then((hit) => hit || caches.match('./index.html')))
+        .catch(() =>
+          caches.match(req).then((hit) => hit || new Response('Offline asset unavailable', { status: 503, statusText: 'Service Unavailable' }))
+        )
     );
     return;
   }
@@ -138,7 +149,7 @@ self.addEventListener('fetch', (event) => {
           }
           return res;
         })
-        .catch(() => cached);
+        .catch(() => cached || new Response('Offline CDN asset unavailable', { status: 503, statusText: 'Service Unavailable' }));
       return cached || netFetch;
     })
   );

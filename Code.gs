@@ -19,7 +19,7 @@ const SPREADSHEET_ID = "MASKED-SHEET-ID";
 // ============================================================================
 const APP_NAME = "OpenMoneybook";
 const APP_SUBTITLE = "Personal Finance & Freedom";
-const APP_VERSION = "1.38";
+const APP_VERSION = "1.39";
 const SCHEMA_VERSION = "2.21";
 
 const SCHEMAS = {
@@ -431,7 +431,8 @@ function validateSheetRow_(sheetName, rowObj, isPartialUpdate) {
         rowObj.Date = normalizeIsoDateOnly_(rowObj.Date);
       }
     }
-    if (String(rowObj.Type || "").toUpperCase() === "TRANSFER") {
+    const normType = String(rowObj.Type || "").toUpperCase();
+    if (normType === "TRANSFER") {
       const sAcc = String(rowObj.SourceAccount || "").trim().toLowerCase();
       const dAcc = String(rowObj.DestinationAccount || "").trim().toLowerCase();
       if (sheetName === SCHEMAS.TRANSACTIONS && (req || hasField("Type") || hasField("SourceAccount") || hasField("DestinationAccount"))) {
@@ -441,6 +442,14 @@ function validateSheetRow_(sheetName, rowObj, isPartialUpdate) {
       }
       if (sAcc && dAcc && sAcc === dAcc) {
         throw new Error("Validation error (" + sheetName + "): Cannot transfer from an account to itself.");
+      }
+    } else if (sheetName === SCHEMAS.TRANSACTIONS && normType === "EXPENSE" && (req || hasField("Type") || hasField("SourceAccount"))) {
+      if (!String(rowObj.SourceAccount || "").trim()) {
+        throw new Error("Validation error (Transactions): EXPENSE requires SourceAccount.");
+      }
+    } else if (sheetName === SCHEMAS.TRANSACTIONS && normType === "INCOME" && (req || hasField("Type") || hasField("DestinationAccount"))) {
+      if (!String(rowObj.DestinationAccount || "").trim()) {
+        throw new Error("Validation error (Transactions): INCOME requires DestinationAccount.");
       }
     }
   } else if (sheetName === SCHEMAS.ACCOUNTS) {
@@ -707,9 +716,9 @@ function getSafeAppSubtitle_() {
 }
 
 function getSafeAppVersion_() {
-  return String(typeof APP_VERSION !== "undefined" ? APP_VERSION : "1.36")
+  return String(typeof APP_VERSION !== "undefined" ? APP_VERSION : "1.39")
     .replace(/[<>&"'`\\]/g, "")
-    .trim() || "1.36";
+    .trim() || "1.39";
 }
 
 function onOpen() {
@@ -984,18 +993,20 @@ function prepareInvestmentRow_(data, baseCurrency) {
     serverFormulaCols["52W High"] = true;
     serverFormulaCols["Daily Change"] = true;
   } else {
-    // Non-market / FD holding: keep Invested Value locked at historical PurchaseFxRate, track current valuation via live FX
+    // Non-market / FD / Gold / Silver holding: allow optional manual current spot price (Last Close), else default to Avg Price
+    const rawSpot = Number(data["Last Close"]);
+    const spotPrice = (data["Last Close"] !== undefined && data["Last Close"] !== "" && data["Last Close"] !== null && isFinite(rawSpot) && rawSpot > 0) ? rawSpot : avgP;
     if (needsFx) {
-      out["Last Close"] = '=IFERROR(' + avgP + fxExpr + ', "#FX_NA")';
+      out["Last Close"] = '=IFERROR(' + spotPrice + fxExpr + ', "#FX_NA")';
       out["52W Low"] = out["Last Close"];
       out["52W High"] = out["Last Close"];
       serverFormulaCols["Last Close"] = true;
       serverFormulaCols["52W Low"] = true;
       serverFormulaCols["52W High"] = true;
     } else {
-      out["Last Close"] = avgP;
-      out["52W Low"] = avgP;
-      out["52W High"] = avgP;
+      out["Last Close"] = spotPrice;
+      out["52W Low"] = spotPrice;
+      out["52W High"] = spotPrice;
     }
     out["Daily Change"] = 0;
   }
@@ -1688,6 +1699,9 @@ function assertTransactionAccountsExistUnlocked_(ss, data, prebuiltValidAcc) {
       throw new Error("UNKNOWN_ACCOUNT: DestinationAccount '" + dst + "' does not exist in Accounts.");
     }
   } else if (ty === "EXPENSE" || ty === "HELP_GIVEN" || ty === "PAID_BACK") {
+    if (ty === "EXPENSE" && !src) {
+      throw new Error("UNKNOWN_ACCOUNT: EXPENSE requires a valid SourceAccount in Accounts.");
+    }
     if (src && !isFriendPseudo(src) && !validAcc[normalizeKey_(src)]) {
       throw new Error("UNKNOWN_ACCOUNT: SourceAccount '" + src + "' does not exist in Accounts.");
     }
@@ -1695,6 +1709,9 @@ function assertTransactionAccountsExistUnlocked_(ss, data, prebuiltValidAcc) {
       throw new Error("UNKNOWN_ACCOUNT: DestinationAccount '" + dst + "' does not exist in Accounts.");
     }
   } else if (ty === "INCOME" || ty === "RECEIVED_BACK") {
+    if (ty === "INCOME" && !dst) {
+      throw new Error("UNKNOWN_ACCOUNT: INCOME requires a valid DestinationAccount in Accounts.");
+    }
     if (dst && !isFriendPseudo(dst) && !validAcc[normalizeKey_(dst)]) {
       throw new Error("UNKNOWN_ACCOUNT: DestinationAccount '" + dst + "' does not exist in Accounts.");
     }
@@ -2555,7 +2572,7 @@ function computeLoanBalanceOnServer_(loanObj, preCutoffTxns, allLiabilities, cut
     if (!matched) continue;
     const amt = Number(t.Amount) || 0;
     const pMs = parseIsoUtcMs_(t.DateStr);
-    if (amt > 0 && isFinite(pMs) && (!isFinite(asOfMs) || pMs > asOfMs) && (!isFinite(cutoffMs) || pMs <= cutoffMs)) {
+    if (amt > 0 && isFinite(pMs) && (!isFinite(startMs) || pMs >= startMs) && (!isFinite(asOfMs) || pMs > asOfMs) && (!isFinite(cutoffMs) || pMs <= cutoffMs)) {
       payments.push({ amt: amt, ms: pMs });
     }
   }

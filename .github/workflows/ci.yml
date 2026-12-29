@@ -8,12 +8,22 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
       - name: Run Regression Suite (UTC, America/Los_Angeles, Asia/Kolkata)
         run: |
           TZ=UTC node tests/run_tests.js
           TZ=America/Los_Angeles node tests/run_tests.js
           TZ=Asia/Kolkata node tests/run_tests.js
-      - name: Shell Syntax Check
-        run: bash -n pin_sri.sh
-      - name: Backend JS Syntax Check
-        run: node -e "new (require('vm').Script)(require('fs').readFileSync('Code.gs','utf8'))"
+      - name: Shell & JS Syntax Checks + Web Bundle Smoke
+        run: |
+          bash -n pin_sri.sh
+          node -e 'const fs=require("fs"); ["Code.gs","pwa-config.js","sheets-api.js","sw.js","scripts/build_web.js"].forEach(f=>{ new Function(fs.readFileSync(f,"utf8").replace(/^#!.*\n/,"")); });'
+          node scripts/build_web.js _site_ci ci_test
+          test -f _site_ci/index.html && grep -q "Content-Security-Policy" _site_ci/index.html
+          ! grep -q "__APP_NAME__" _site_ci/index.html
+      - name: Run 4-Viewport Headless Chromium Smoke Test
+        run: |
+          pip install --quiet selenium
+          python3 tests/browser_smoke.py

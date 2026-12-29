@@ -4,7 +4,7 @@ This guide explains **how OpenMoneybook works as an installable Android, iOS, an
 
 ## 1. How Everything Works Under the Hood
 
-OpenMoneybook v1.38 runs in **Dual-Mode Hybrid Architecture** using the exact same repository:
+OpenMoneybook v1.39 runs in **Dual-Mode Hybrid Architecture** using the exact same repository:
 
 1. **Google Apps Script Mode (Legacy / Container-Bound)**
    - If you deploy `Code.gs` + `Index.html` inside a Google Sheet, `Index.html` detects Google’s native `google.script.run` runtime and operates identically to v1.36 with zero extra network calls.
@@ -24,8 +24,8 @@ OpenMoneybook v1.38 runs in **Dual-Mode Hybrid Architecture** using the exact sa
 
 ## 2. One-Time Activation Checklist (10 Minutes Total)
 
-### Step 1: Upload / Push v1.38 to Your GitHub Repository
-Push all files from `OpenMoneybook_v1.38_Final.zip` to your repository’s `main` branch, keeping the exact folder structure (`.github/workflows/deploy-pages.yml`, `Index.html`, `Code.gs`, `manifest.json`, `sw.js`, `pwa-config.js`, `sheets-api.js`, `icons/`, `AGENTS.md`, `tests/`).
+### Step 1: Upload / Push v1.39 to Your GitHub Repository
+Push all files from `OpenMoneybook_v1.39_Final.zip` to your repository’s `main` branch, keeping the exact folder structure (`.github/workflows/deploy-pages.yml`, `Index.html`, `Code.gs`, `manifest.json`, `sw.js`, `pwa-config.js`, `sheets-api.js`, `icons/`, `AGENTS.md`, `tests/`).
 
 ### Step 2: Enable GitHub Pages (GitHub Actions Source)
 1. Open your repository on GitHub → **Settings** → **Pages** (left sidebar).
@@ -87,21 +87,21 @@ This allows users to sign in with Google and read/write **their own** Google She
 
 ## 4. Building an Android `.apk` with Native Home Screen Widgets Automatically on GitHub
 
-You never need to install Android Studio or build `.apk` files manually. OpenMoneybook v1.38 includes Capacitor (`package.json`, `capacitor.config.json`), the native Kotlin Home Screen Widget (`android-widget/`), and the automated `.github/workflows/build-android-apk.yml` workflow.
+You never need to install Android Studio or build `.apk` files manually. OpenMoneybook v1.39 includes Capacitor (`package.json`, `capacitor.config.json`), the native Kotlin Home Screen Widget (`android-widget/`), and the automated `.github/workflows/build-android-apk.yml` workflow.
 
 ### How to Generate Your `.apk` in 2 Clicks (Debug-Signed — Ready Immediately)
-1. Push v1.38 to your GitHub repo (`main` branch).
+1. Push v1.39 to your GitHub repo (`main` branch).
 2. In GitHub, open the **Actions** tab → click **Build OpenMoneybook Android APK (with Home Screen Widget)** → click **Run workflow**.
 3. Wait ~3–4 minutes while GitHub’s Ubuntu runner runs all 319 automated tests, installs Capacitor, injects the native Kotlin Home Screen Widget (`OpenMoneybookWidgetProvider.kt`) + deep-link buttons (`+ Expense`, `+ Income`, `+ Split`), and compiles the `.apk`.
 4. Scroll to the bottom of the completed workflow run under **Artifacts** and download **`OpenMoneybook-Android-APK`** (`OpenMoneybook-Android.apk`).
 
 ### How to Publish Versioned Release `.apk` Files Automatically on GitHub Releases
 Whenever you want to ship a new version to Android users automatically:
-1. Create a Git tag and push it (or click **Releases → Draft a new release** on GitHub and create tag `v1.38`).
+1. Create a Git tag and push it (or click **Releases → Draft a new release** on GitHub and create tag `v1.39`).
 2. `.github/workflows/build-android-apk.yml` triggers automatically on any `v*` tag, builds the `.apk`, and attaches `OpenMoneybook-Android.apk` straight to that GitHub Release!
 
 ### Optional: Use Your Own Release Signing Key (Recommended for Seamless In-Place APK Upgrades)
-Without a signing keystore, GitHub builds a debug-signed `.apk`. To ensure Android lets users upgrade from `v1.38` → `v1.39` without uninstalling first:
+Without a signing keystore, GitHub builds a debug-signed `.apk`. To ensure Android lets users upgrade from `v1.39` → `v1.39` without uninstalling first:
 1. Generate a one-time keystore on any PC with Java installed:
    ```bash
    keytool -genkey -v -keystore openmoneybook-release.keystore -alias openmoneybook -keyalg RSA -keysize 2048 -validity 10000
