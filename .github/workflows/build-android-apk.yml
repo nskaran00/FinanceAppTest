@@ -1,0 +1,146 @@
+name: Build OpenMoneybook Android APK (with Home Screen Widget)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Set up Java 17 (for Gradle Android build)
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Run 3-Timezone Verification Gate
+        run: |
+          node -e 'const fs=require("fs"); ["Code.gs","pwa-config.js","sheets-api.js","sw.js"].forEach(f=>{ new Function(fs.readFileSync(f,"utf8")); });'
+          TZ=UTC node tests/run_tests.js
+          TZ=America/Los_Angeles node tests/run_tests.js
+          TZ=Asia/Kolkata node tests/run_tests.js
+
+      - name: Install Capacitor & Assemble Web Bundle
+        run: |
+          npm install
+          npm run build:www
+          npx cap add android
+
+      - name: Inject Native Android Home Screen Widget, Plugin & Deep Links
+        run: |
+          PKG_DIR="android/app/src/main/java/org/openmoneybook/app"
+          RES_DIR="android/app/src/main/res"
+          mkdir -p "$PKG_DIR" "$RES_DIR/layout" "$RES_DIR/xml" "$RES_DIR/drawable"
+          cp android-widget/OpenMoneybookWidgetProvider.kt "$PKG_DIR/"
+          cp android-widget/OpenMoneybookWidgetPlugin.kt "$PKG_DIR/"
+          cp android-widget/res/layout/openmoneybook_widget.xml "$RES_DIR/layout/"
+          cp android-widget/res/xml/openmoneybook_widget_info.xml "$RES_DIR/xml/"
+          cp android-widget/res/drawable/*.xml "$RES_DIR/drawable/"
+          # Copy app icons into Android mipmaps
+          for d in mipmap-mdpi mipmap-hdpi mipmap-xhdpi mipmap-xxhdpi mipmap-xxxhdpi; do
+            mkdir -p "$RES_DIR/$d"
+            cp icons/icon-192.png "$RES_DIR/$d/ic_launcher.png"
+            cp icons/icon-192.png "$RES_DIR/$d/ic_launcher_round.png"
+            cp icons/icon-512.png "$RES_DIR/$d/ic_launcher_foreground.png"
+          done
+          # Enable Kotlin & register widget + deep-link intent filter in AndroidManifest.xml
+          python3 - << 'PYEOF'
+          import os
+          mf_path = "android/app/src/main/AndroidManifest.xml"
+          with open(mf_path, "r", encoding="utf-8") as f:
+              mf = f.read()
+          deep_link = '''
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="openmoneybook" android:host="quick" />
+            </intent-filter>'''
+          if 'android:scheme="openmoneybook"' not in mf:
+              mf = mf.replace("</activity>", deep_link + "\n        </activity>", 1)
+          widget_receiver = '''
+        <receiver
+            android:name=".OpenMoneybookWidgetProvider"
+            android:exported="true"
+            android:label="OpenMoneybook Quick Summary">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/openmoneybook_widget_info" />
+        </receiver>'''
+          if "OpenMoneybookWidgetProvider" not in mf:
+              mf = mf.replace("</application>", widget_receiver + "\n    </application>", 1)
+          with open(mf_path, "w", encoding="utf-8") as f:
+              f.write(mf)
+          # Ensure Kotlin plugin is applied in android/app/build.gradle
+          bg_path = "android/app/build.gradle"
+          with open(bg_path, "r", encoding="utf-8") as f:
+              bg = f.read()
+          if "kotlin-android" not in bg:
+              bg = "apply plugin: 'org.jetbrains.kotlin.android'\n" + bg
+          with open(bg_path, "w", encoding="utf-8") as f:
+              f.write(bg)
+          # Register OpenMoneybookWidgetPlugin in MainActivity.java
+          ma_path = "android/app/src/main/java/org/openmoneybook/app/MainActivity.java"
+          if os.path.exists(ma_path):
+              with open(ma_path, "r", encoding="utf-8") as f:
+                  ma = f.read()
+              if "OpenMoneybookWidgetPlugin" not in ma:
+                  ma = ma.replace(
+                      "public class MainActivity extends BridgeActivity {}",
+                      "import android.os.Bundle;\npublic class MainActivity extends BridgeActivity {\n  @Override\n  public void onCreate(Bundle savedInstanceState) {\n    registerPlugin(OpenMoneybookWidgetPlugin.class);\n    super.onCreate(savedInstanceState);\n  }\n}"
+                  )
+                  with open(ma_path, "w", encoding="utf-8") as f:
+                      f.write(ma)
+          PYEOF
+          npx cap sync android
+
+      - name: Build Android APK (Release Signed if Keystore Secrets Provided, else Debug Signed)
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          cd android
+          chmod +x gradlew
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > app/release.keystore
+            ./gradlew assembleRelease \
+              -Pandroid.injected.signing.store.file="$(pwd)/app/release.keystore" \
+              -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
+              -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
+              -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD"
+            cp app/build/outputs/apk/release/app-release.apk ../OpenMoneybook-Android.apk
+          else
+            ./gradlew assembleDebug
+            cp app/build/outputs/apk/debug/app-debug.apk ../OpenMoneybook-Android.apk
+          fi
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: OpenMoneybook-Android-APK
+          path: OpenMoneybook-Android.apk
+
+      - name: Attach APK to GitHub Release (on version tag push)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: OpenMoneybook-Android.apk

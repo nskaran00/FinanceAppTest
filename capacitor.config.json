@@ -1,0 +1,11 @@
+{
+  "appId": "org.openmoneybook.app",
+  "appName": "OpenMoneybook",
+  "webDir": "www",
+  "bundledWebRuntime": false,
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": true,
+    "webContentsDebuggingEnabled": false
+  }
+}

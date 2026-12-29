@@ -1,0 +1,18 @@
+{
+  "name": "openmoneybook",
+  "version": "1.38.0",
+  "description": "OpenMoneybook — Personal Finance & Freedom (Apps Script + PWA + Android Capacitor)",
+  "private": true,
+  "scripts": {
+    "test": "node tests/run_tests.js",
+    "build:www": "node -e \"const fs=require('fs'),p=require('path'); fs.rmSync('www',{recursive:true,force:true}); fs.mkdirSync('www/icons',{recursive:true}); fs.copyFileSync('Index.html','www/index.html'); ['manifest.json','pwa-config.js','sheets-api.js','sw.js'].forEach(f=>fs.copyFileSync(f,'www/'+f)); fs.readdirSync('icons').forEach(f=>fs.copyFileSync(p.join('icons',f),p.join('www/icons',f))); console.log('Built www/ bundle');\""
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.1.2",
+    "@capacitor/app": "^6.0.1",
+    "@capacitor/core": "^6.1.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.1.2"
+  }
+}
