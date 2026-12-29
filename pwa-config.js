@@ -19,7 +19,7 @@
  * Never put a Client Secret in browser code.
  */
 window.OPENMONEYBOOK_PWA_CONFIG = {
-  GOOGLE_CLIENT_ID: "",
+  GOOGLE_CLIENT_ID: "595930774745-blki3grt3h54mlptttslnlbpc986k0no.apps.googleusercontent.com",
   DEFAULT_SPREADSHEET_NAME: "OpenMoneybook Ledger",
   SCOPES: "https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.file openid email profile",
   APP_VERSION: "1.39"
