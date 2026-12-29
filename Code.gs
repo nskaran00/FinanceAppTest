@@ -19,7 +19,7 @@ const SPREADSHEET_ID = "MASKED-SHEET-ID";
 // ============================================================================
 const APP_NAME = "OpenMoneybook";
 const APP_SUBTITLE = "Personal Finance & Freedom";
-const APP_VERSION = "1.39";
+const APP_VERSION = "1.40";
 const SCHEMA_VERSION = "2.21";
 
 const SCHEMAS = {

@@ -50,57 +50,13 @@ jobs:
           cp android-widget/res/layout/openmoneybook_widget.xml "$RES_DIR/layout/"
           cp android-widget/res/xml/openmoneybook_widget_info.xml "$RES_DIR/xml/"
           cp android-widget/res/drawable/*.xml "$RES_DIR/drawable/"
-          # Copy app icons into Android mipmaps
           for d in mipmap-mdpi mipmap-hdpi mipmap-xhdpi mipmap-xxhdpi mipmap-xxxhdpi; do
             mkdir -p "$RES_DIR/$d"
             cp icons/icon-192.png "$RES_DIR/$d/ic_launcher.png"
             cp icons/icon-192.png "$RES_DIR/$d/ic_launcher_round.png"
             cp icons/icon-512.png "$RES_DIR/$d/ic_launcher_foreground.png"
           done
-          # Register widget receiver, deep-link intent filter, and Capacitor plugin in MainActivity.java
-          python3 - << 'PYEOF'
-          import os
-          mf_path = "android/app/src/main/AndroidManifest.xml"
-          with open(mf_path, "r", encoding="utf-8") as f:
-              mf = f.read()
-          deep_link = '''
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="openmoneybook" android:host="quick" />
-            </intent-filter>'''
-          if 'android:scheme="openmoneybook"' not in mf:
-              mf = mf.replace("</activity>", deep_link + "\n        </activity>", 1)
-          widget_receiver = '''
-        <receiver
-            android:name=".OpenMoneybookWidgetProvider"
-            android:exported="true"
-            android:label="OpenMoneybook Quick Summary">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/openmoneybook_widget_info" />
-        </receiver>'''
-          if "OpenMoneybookWidgetProvider" not in mf:
-              mf = mf.replace("</application>", widget_receiver + "\n    </application>", 1)
-          with open(mf_path, "w", encoding="utf-8") as f:
-              f.write(mf)
-          # Register OpenMoneybookWidgetPlugin in MainActivity.java
-          ma_path = "android/app/src/main/java/org/openmoneybook/app/MainActivity.java"
-          if os.path.exists(ma_path):
-              with open(ma_path, "r", encoding="utf-8") as f:
-                  ma = f.read()
-              if "OpenMoneybookWidgetPlugin" not in ma:
-                  ma = ma.replace(
-                      "public class MainActivity extends BridgeActivity {}",
-                      "import android.os.Bundle;\npublic class MainActivity extends BridgeActivity {\n  @Override\n  public void onCreate(Bundle savedInstanceState) {\n    registerPlugin(OpenMoneybookWidgetPlugin.class);\n    super.onCreate(savedInstanceState);\n  }\n}"
-                  )
-                  with open(ma_path, "w", encoding="utf-8") as f:
-                      f.write(ma)
-          PYEOF
+          python3 scripts/inject_android_widget.py
           npx cap sync android
 
       - name: Build Android APK (Release Signed if Keystore Secrets Provided, else Debug Signed)

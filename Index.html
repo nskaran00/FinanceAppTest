@@ -1157,7 +1157,13 @@ html.omb-boot-locked .top-bar { visibility: hidden !important; }
   .aging-danger { background: rgba(218, 54, 51, 0.16); color: var(--brand-danger); border: 1px solid rgba(218, 54, 51, 0.4); }
   /* ---------------- INTERRUPT MODALS & TOASTS ---------------- */
   .modal-backdrop { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.82); z-index: 10000; align-items: center; justify-content: center; backdrop-filter: blur(4px); padding: 15px; overscroll-behavior: contain; }
-  .modal-box { background: var(--surface-light); width: 100%; max-width: 520px; padding: 26px; border-radius: 16px; border: 1px solid var(--surface-border); max-height: calc(100dvh - 50px); overflow-y: auto; box-shadow: 0 10px 30px rgba(0,0,0,0.5); box-sizing: border-box; -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; }
+  .modal-box, .modal-card { background: var(--surface-light); width: 100%; max-width: 520px; padding: 26px; border-radius: 16px; border: 1px solid var(--surface-border); max-height: calc(100dvh - 50px); overflow-y: auto; box-shadow: 0 10px 30px rgba(0,0,0,0.5); box-sizing: border-box; -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; }
+  .modal-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+  .modal-title { margin: 0; font-size: 1.08rem; font-weight: 700; color: var(--text-primary); display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; }
+  .modal-header-actions { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; margin-left: auto; }
+  .modal-close { background: transparent; border: 1px solid var(--surface-border); color: var(--text-secondary); width: 30px; height: 30px; border-radius: 8px; font-size: 1.15rem; line-height: 1; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; transition: all 0.15s; }
+  .modal-close:hover { color: var(--text-primary); border-color: var(--brand-accent); }
+  .modal-backdrop.modal-peek .modal-box, .modal-backdrop.modal-peek .modal-card { background: var(--surface-light) !important; opacity: 1 !important; }
   
   #toastContainer { position: fixed; bottom: calc(28px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 10px; z-index: 10001; pointer-events: none; width: max-content; max-width: 90%; }
   .toast { background: var(--surface-light); border-left: 4px solid var(--brand-accent); color: var(--text-primary); padding: 13px 22px; border-radius: 8px; box-shadow: 0 4px 14px rgba(0,0,0,0.3); font-size: 0.88rem; font-weight: 500; animation: slideUp 0.25s ease forwards; display: flex; align-items: center; gap: 10px; pointer-events: auto; border: 1px solid var(--surface-border); }
@@ -2568,14 +2574,25 @@ window.addEventListener('error', function(ev) {
         <div class="card" id="pwaSyncCard" style="display:none; margin-bottom:0; border-color:rgba(14,165,233,0.4);">
           <h3 class="settings-section-title"><i class="fa-solid fa-mobile-screen-button" style="color:var(--brand-accent)"></i> Mobile App (PWA) &amp; Google Sheets Sync</h3>
           <div class="setting-hint" style="margin-top:-4px;">Sign in with your Google Account to store your ledger privately in your own Google Sheet. Updates pushed to GitHub install automatically on Android, iOS, and Desktop.</div>
-          <div id="pwaStatusRow" style="background:var(--bg-main); border:1px solid var(--surface-border); border-radius:8px; padding:10px 12px; margin-bottom:12px; font-size:0.82rem; color:var(--text-secondary);">
+          <div id="pwaStatusRow" style="background:var(--bg-main); border:1px solid var(--surface-border); border-radius:8px; padding:10px 12px; margin-bottom:10px; font-size:0.82rem; color:var(--text-secondary);">
             Status: <strong id="pwaStatusText" style="color:var(--text-primary);">Local Mode (Not connected)</strong>
+          </div>
+          <div id="pwaLinkedSheetBox" style="display:none; background:var(--surface-elevated); border:1px solid var(--surface-border); border-radius:8px; padding:10px 12px; margin-bottom:12px; font-size:0.78rem;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+              <div>
+                <div style="color:var(--text-secondary); font-weight:600;">Linked Google Sheet (Saved on This Device)</div>
+                <div id="pwaLinkedSheetTitle" style="color:var(--text-primary); font-weight:700; margin-top:2px;"></div>
+                <code id="pwaLinkedSheetId" style="font-size:0.74rem; color:var(--brand-accent); word-break:break-all;"></code>
+              </div>
+              <button type="button" class="btn-outline btn-sm" onclick="pwaCopySheetLinkAction()"><i class="fa-regular fa-copy"></i> Copy Sheet URL</button>
+            </div>
           </div>
           <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
             <button type="button" class="btn-primary btn-sm" id="btnPwaSignIn" onclick="pwaSignInAction()"><i class="fa-brands fa-google"></i> Connect Google Sheets</button>
-            <button type="button" class="btn-outline btn-sm" id="btnPwaSignOut" onclick="pwaSignOutAction()" style="display:none;"><i class="fa-solid fa-right-from-bracket"></i> Disconnect</button>
+            <button type="button" class="btn-outline btn-sm" id="btnPwaSignOut" onclick="openPwaDisconnectModal()" style="display:none;"><i class="fa-solid fa-pause"></i> Pause Sync / Sign Out</button>
             <a class="btn-outline btn-sm" id="btnPwaOpenSheet" href="#" target="_blank" rel="noopener" style="display:none; text-decoration:none;"><i class="fa-solid fa-table"></i> Open My Google Sheet</a>
             <button type="button" class="btn-outline btn-sm" id="btnPwaInstallSettings" onclick="triggerPwaInstall()"><i class="fa-solid fa-download"></i> Install on This Device</button>
+            <button type="button" class="btn-outline btn-sm" id="btnPwaUnlinkSheet" onclick="openPwaUnlinkModal()" style="display:none; border-color:rgba(218,54,51,0.5); color:var(--brand-danger);"><i class="fa-solid fa-link-slash"></i> Unlink Sheet</button>
           </div>
           <div class="form-row" style="margin-bottom:10px;">
             <label for="pwaExistingSheetInput">Link Existing OpenMoneybook Google Sheet (Optional — Paste URL or Sheet ID)</label>
@@ -7103,7 +7120,7 @@ function closeModal(id) {
   if (bk) {
     bk.style.display = 'none';
     bk.classList.remove('modal-peek');
-    const box = bk.querySelector('.modal-box');
+    const box = bk.querySelector('.modal-box, .modal-card');
     if (box) { box._tx = 0; box._ty = 0; box.style.transform = ''; }
     const pb = bk.querySelector('.modal-peek-btn');
     if (pb) pb.classList.remove('active');
@@ -9652,13 +9669,19 @@ function initDraggableModals() {
     const header = box.firstElementChild;
     if (!header || header.tagName !== 'DIV') return;
     header.classList.add('modal-drag-handle');
+    header.style.display = 'flex';
+    header.style.alignItems = 'center';
+    header.style.justifyContent = 'space-between';
+    header.style.gap = '12px';
     header.title = 'Drag header to move window';
 
-    const closeX = header.querySelector('.fa-xmark, .modal-close');
-    if (closeX && !header.querySelector('.modal-peek-btn')) {
+    const closeX = header.querySelector('.modal-close, button[aria-label="Close"], .fa-xmark');
+    const closeCtrl = closeX ? (closeX.closest('button') || closeX) : null;
+    if (closeCtrl && !header.querySelector('.modal-peek-btn')) {
       const peekBtn = document.createElement('button');
       peekBtn.type = 'button';
       peekBtn.className = 'modal-peek-btn';
+      peekBtn.style.marginRight = '0';
       peekBtn.title = 'Toggle Peek Mode (see & scroll table behind popup)';
       peekBtn.innerHTML = '<i class="fa-regular fa-window-restore"></i> Peek';
       peekBtn.onclick = (ev) => {
@@ -9667,10 +9690,10 @@ function initDraggableModals() {
         peekBtn.classList.toggle('active', isPeek);
       };
       const wrap = document.createElement('div');
-      wrap.style.cssText = 'display:inline-flex; align-items:center; flex-shrink:0;';
-      closeX.parentNode.insertBefore(wrap, closeX);
+      wrap.className = 'modal-header-actions';
       wrap.appendChild(peekBtn);
-      wrap.appendChild(closeX);
+      wrap.appendChild(closeCtrl);
+      header.appendChild(wrap);
     }
 
     let dragging = false, sx = 0, sy = 0, ox = 0, oy = 0;
@@ -9910,28 +9933,35 @@ const LIVE_CACHE_KEY = 'FINANCE_OS_LIVE_CACHE_V12';
 function hydrateApplicationPayload(rawObj) {
   const allSheets = ['Transactions', 'Accounts', 'Liabilities', 'Investments', 'Splits', 'Goals', 'PendingReview', 'History', 'Config'];
   const hydrated = { _sysInfo: rawObj._sysInfo || {} };
+  const unpackMatrix = (matrix) => {
+    if (!Array.isArray(matrix) || matrix.length <= 1) return [];
+    const headers = matrix[0];
+    if (!Array.isArray(headers)) return matrix;
+    const out = [];
+    for (let r = 1; r < matrix.length; r++) {
+      const row = matrix[r];
+      if (!Array.isArray(row)) continue;
+      const obj = {};
+      for (let c = 0; c < headers.length; c++) {
+        obj[headers[c]] = row[c];
+      }
+      out.push(obj);
+    }
+    return out;
+  };
   if (rawObj && rawObj._compact && rawObj.sheets) {
     allSheets.forEach(sName => {
-      const matrix = rawObj.sheets[sName];
-      if (!Array.isArray(matrix) || matrix.length <= 1) {
-        hydrated[sName] = [];
-        return;
-      }
-      const headers = matrix[0];
-      const out = [];
-      for (let r = 1; r < matrix.length; r++) {
-        const row = matrix[r];
-        const obj = {};
-        for (let c = 0; c < headers.length; c++) {
-          obj[headers[c]] = row[c];
-        }
-        out.push(obj);
-      }
-      hydrated[sName] = out;
+      hydrated[sName] = unpackMatrix(rawObj.sheets[sName]);
+    });
+  } else if (rawObj && rawObj._compact) {
+    allSheets.forEach(sName => {
+      const val = rawObj[sName];
+      hydrated[sName] = (Array.isArray(val) && Array.isArray(val[0])) ? unpackMatrix(val) : (Array.isArray(val) ? val : []);
     });
   } else {
     allSheets.forEach(sName => {
-      hydrated[sName] = Array.isArray(rawObj && rawObj[sName]) ? rawObj[sName] : [];
+      const val = rawObj && rawObj[sName];
+      hydrated[sName] = (Array.isArray(val) && Array.isArray(val[0])) ? unpackMatrix(val) : (Array.isArray(val) ? val : []);
     });
   }
   return hydrated;
@@ -9975,11 +10005,37 @@ function backgroundSync(isInitial = false, onComplete = null) {
   const badge = el('envModeBadge');
 
   if (!isGasEnv()) {
+    const pwaSt = (window.OpenMoneybookPWA && typeof window.OpenMoneybookPWA.getAuthStatus === 'function')
+      ? window.OpenMoneybookPWA.getAuthStatus() : null;
+    const hasLinkedSheet = Boolean(pwaSt && pwaSt.spreadsheetId);
+    const cachedLive = hasLinkedSheet ? loadLiveCache() : null;
+    if (hasLinkedSheet && cachedLive) {
+      if (badge) {
+        badge.textContent = "Sync Paused / Offline (Reconnect)";
+        badge.style.background = "rgba(245, 158, 11, 0.18)";
+        badge.style.color = "var(--brand-warn)";
+        badge.style.borderColor = "rgba(245, 158, 11, 0.42)";
+      }
+      try {
+        db = hydrateApplicationPayload(cachedLive);
+        parseConfig(); applyBranding(); refreshUI();
+        renderChips('Categories', 'chipCatContainer');
+        renderChips('PayModes', 'chipModeContainer');
+        renderChips('Tags', 'chipTagContainer');
+        applyAppVersion();
+        if (btn) btn.classList.remove('spin-anim');
+        if (typeof onComplete === 'function') try { onComplete(true); } catch (e) {}
+      } catch (err) {
+        console.error("Paused Cache Render Error:", err);
+        if (btn) btn.classList.remove('spin-anim');
+      }
+      return;
+    }
     if (badge) {
-      badge.textContent = "Interactive Sandbox (Local)";
-      badge.style.background = "rgba(0, 145, 255, 0.15)";
-      badge.style.color = "var(--brand-accent)";
-      badge.style.borderColor = "rgba(0, 145, 255, 0.3)";
+      badge.textContent = hasLinkedSheet ? "Sheet Linked — Sign In to Sync" : "Interactive Sandbox (Local)";
+      badge.style.background = hasLinkedSheet ? "rgba(245, 158, 11, 0.18)" : "rgba(0, 145, 255, 0.15)";
+      badge.style.color = hasLinkedSheet ? "var(--brand-warn)" : "var(--brand-accent)";
+      badge.style.borderColor = hasLinkedSheet ? "rgba(245, 158, 11, 0.42)" : "rgba(0, 145, 255, 0.3)";
     }
     try {
       let saved = null;
@@ -15494,7 +15550,7 @@ function saveLoanLinkMigrations() {
 // ============================================================================
 const DEFAULT_APP_NAME = 'OpenMoneybook';
 const DEFAULT_APP_SUBTITLE = 'Personal Finance & Freedom';
-const DEFAULT_APP_VERSION = '1.39';
+const DEFAULT_APP_VERSION = '1.40';
 let APP_BRAND_NAME = '__APP_NAME__';
 let APP_BRAND_SUBTITLE = '__APP_SUBTITLE__';
 let APP_RELEASE_VERSION = 'v__APP_VERSION__';
@@ -16302,6 +16358,71 @@ window.addEventListener('beforeunload', (e) => {
 </div>
 
 
+<!-- High-Friction PWA Pause Sync / Sign Out Modal -->
+<div class="modal-backdrop" id="pwaDisconnectModal" role="dialog" aria-modal="true" aria-labelledby="pwaDisconnectTitle">
+  <div class="modal-box" style="max-width:470px;">
+    <div class="modal-header">
+      <h3 class="modal-title" id="pwaDisconnectTitle"><i class="fa-solid fa-pause" style="color:var(--brand-warn)"></i> Pause Sync &amp; Sign Out?</h3>
+      <button type="button" class="modal-close" onclick="closeModal('pwaDisconnectModal')" aria-label="Close">&times;</button>
+    </div>
+    <div style="font-size:0.84rem; color:var(--text-secondary); line-height:1.5; margin-bottom:12px;">
+      <p style="margin:0 0 8px 0; color:var(--text-primary); font-weight:600;">What happens if you pause sync:</p>
+      <ul style="margin:0 0 10px 18px; padding:0;">
+        <li>Live Google Sheets syncing will stop on this device until you tap <strong>Reconnect</strong>.</li>
+        <li>Your Google Sheet in Google Drive is <strong>not deleted</strong> and your saved Sheet link remains remembered here.</li>
+        <li>Your last synced ledger stays visible locally so you are <strong>not</strong> dropped into Sandbox demo data.</li>
+      </ul>
+      <div id="pwaDisconnectQueueWarn" style="display:none; background:rgba(245,158,11,0.14); border:1px solid rgba(245,158,11,0.45); color:var(--brand-warn); border-radius:8px; padding:8px 10px; font-weight:600; margin-bottom:10px;"></div>
+    </div>
+    <label for="pwaDisconnectAck" style="display:flex; align-items:flex-start; gap:8px; font-size:0.82rem; color:var(--text-primary); cursor:pointer; margin-bottom:16px;">
+      <input type="checkbox" id="pwaDisconnectAck" onchange="updatePwaGuardButtons()" style="margin-top:3px; width:auto;">
+      <span>I understand live syncing will pause on this device until I sign back in.</span>
+    </label>
+    <div style="display:flex; justify-content:flex-end; gap:8px;">
+      <button type="button" class="btn-outline" onclick="closeModal('pwaDisconnectModal')">Cancel</button>
+      <button type="button" class="btn-primary" id="btnConfirmPwaDisconnect" onclick="confirmPwaDisconnectAction()" disabled style="background:var(--brand-warn); color:#0b0f19;">Pause Sync &amp; Sign Out</button>
+    </div>
+  </div>
+</div>
+
+<!-- High-Friction PWA Unlink Sheet Modal (Danger Zone) -->
+<div class="modal-backdrop" id="pwaUnlinkModal" role="dialog" aria-modal="true" aria-labelledby="pwaUnlinkTitle">
+  <div class="modal-box" style="max-width:490px; border-color:rgba(218,54,51,0.55);">
+    <div class="modal-header">
+      <h3 class="modal-title" id="pwaUnlinkTitle"><i class="fa-solid fa-triangle-exclamation" style="color:var(--brand-danger)"></i> Unlink Google Sheet from This Device?</h3>
+      <button type="button" class="modal-close" onclick="closeModal('pwaUnlinkModal')" aria-label="Close">&times;</button>
+    </div>
+    <div style="font-size:0.84rem; color:var(--text-secondary); line-height:1.5; margin-bottom:12px;">
+      <p style="margin:0 0 8px 0; color:var(--text-primary); font-weight:600;">Read carefully before unlinking:</p>
+      <ul style="margin:0 0 10px 18px; padding:0;">
+        <li>This removes the saved Sheet connection from this device and switches the app back to <strong>Interactive Sandbox (Local)</strong> until you link a Sheet again.</li>
+        <li>Your Google Sheet in Google Drive is <strong>never deleted</strong>, but if you are in a low-connectivity or rural area without the Sheet URL/ID saved, you will need internet access to reconnect to it later.</li>
+      </ul>
+      <div style="background:var(--bg-main); border:1px solid var(--surface-border); border-radius:8px; padding:10px 12px; margin-bottom:10px;">
+        <div style="font-size:0.74rem; color:var(--text-secondary); font-weight:600;">Save this before unlinking:</div>
+        <div id="pwaUnlinkSheetName" style="font-weight:700; color:var(--text-primary); margin:2px 0;"></div>
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:4px;">
+          <code id="pwaUnlinkSheetId" style="font-size:0.75rem; color:var(--brand-accent); word-break:break-all;"></code>
+          <button type="button" class="btn-outline btn-sm" onclick="pwaCopySheetLinkAction()" style="white-space:nowrap;"><i class="fa-regular fa-copy"></i> Copy URL</button>
+        </div>
+      </div>
+      <div id="pwaUnlinkQueueWarn" style="display:none; background:rgba(218,54,51,0.14); border:1px solid rgba(218,54,51,0.45); color:var(--brand-danger); border-radius:8px; padding:8px 10px; font-weight:600; margin-bottom:10px;"></div>
+    </div>
+    <div class="form-row" style="margin-bottom:10px;">
+      <label for="pwaUnlinkPhraseInput" style="font-size:0.8rem;">Type <strong>UNLINK</strong> below to confirm:</label>
+      <input type="text" id="pwaUnlinkPhraseInput" placeholder="Type UNLINK" autocomplete="off" oninput="updatePwaGuardButtons()">
+    </div>
+    <label for="pwaUnlinkAck" style="display:flex; align-items:flex-start; gap:8px; font-size:0.82rem; color:var(--text-primary); cursor:pointer; margin-bottom:16px;">
+      <input type="checkbox" id="pwaUnlinkAck" onchange="updatePwaGuardButtons()" style="margin-top:3px; width:auto;">
+      <span>I have saved my Sheet link and understand this device will be unlinked.</span>
+    </label>
+    <div style="display:flex; justify-content:flex-end; gap:8px;">
+      <button type="button" class="btn-outline" onclick="closeModal('pwaUnlinkModal')">Cancel</button>
+      <button type="button" class="btn-primary" id="btnConfirmPwaUnlink" onclick="confirmPwaUnlinkAction()" disabled style="background:var(--brand-danger); color:#ffffff;">Unlink Google Sheet</button>
+    </div>
+  </div>
+</div>
+
 <div id="pwaUpdateBanner" role="status" aria-live="polite" style="display:none; position:fixed; bottom:18px; left:50%; transform:translateX(-50%); z-index:10050; background:var(--surface-elevated); border:1px solid var(--brand-accent); border-radius:12px; padding:10px 16px; box-shadow:0 12px 32px rgba(0,0,0,0.55); align-items:center; gap:12px; max-width:92vw;">
   <i class="fa-solid fa-sparkles" style="color:var(--brand-accent);"></i>
   <span style="font-size:0.84rem; color:var(--text-primary); font-weight:600;">A new version of OpenMoneybook is ready.</span>
@@ -16379,21 +16500,126 @@ window.addEventListener('beforeunload', (e) => {
     const btnIn = document.getElementById('btnPwaSignIn');
     const btnOut = document.getElementById('btnPwaSignOut');
     const btnOpen = document.getElementById('btnPwaOpenSheet');
+    const btnUnlink = document.getElementById('btnPwaUnlinkSheet');
+    const linkedBox = document.getElementById('pwaLinkedSheetBox');
+    const linkedTitle = document.getElementById('pwaLinkedSheetTitle');
+    const linkedId = document.getElementById('pwaLinkedSheetId');
     const cidInput = document.getElementById('pwaClientIdInput');
     if (!pwa) return;
     const st = pwa.getAuthStatus();
     if (cidInput && !cidInput.value && pwa.getClientId()) cidInput.value = pwa.getClientId();
+    const hasSheet = Boolean(st.spreadsheetId);
+    if (linkedBox) linkedBox.style.display = hasSheet ? 'block' : 'none';
+    if (linkedTitle) linkedTitle.textContent = st.spreadsheetTitle || 'OpenMoneybook Ledger';
+    if (linkedId) linkedId.textContent = st.spreadsheetId || '';
+    if (btnUnlink) btnUnlink.style.display = hasSheet ? 'inline-flex' : 'none';
+    if (btnOpen && st.spreadsheetUrl) { btnOpen.href = st.spreadsheetUrl; btnOpen.style.display = 'inline-flex'; }
+    else if (btnOpen) { btnOpen.style.display = 'none'; }
+
     if (st.connected) {
       if (stText) stText.textContent = 'Connected (' + (st.email || 'Google Account') + ') — ' + (st.spreadsheetTitle || 'OpenMoneybook Ledger');
       if (btnIn) btnIn.innerHTML = '<i class="fa-solid fa-rotate"></i> Reconnect';
       if (btnOut) btnOut.style.display = 'inline-flex';
-      if (btnOpen && st.spreadsheetUrl) { btnOpen.href = st.spreadsheetUrl; btnOpen.style.display = 'inline-flex'; }
+    } else if (hasSheet) {
+      if (stText) stText.textContent = 'Sync Paused / Offline — Linked to ' + (st.spreadsheetTitle || 'your Google Sheet') + ' (cached locally)';
+      if (btnIn) btnIn.innerHTML = '<i class="fa-solid fa-rotate"></i> Reconnect Google Sheets';
+      if (btnOut) btnOut.style.display = 'none';
     } else {
       if (stText) stText.textContent = st.clientIdConfigured ? 'Ready to sign in with Google' : 'Local Mode — Set Google Cloud OAuth Client ID to enable cloud sync';
       if (btnIn) btnIn.innerHTML = '<i class="fa-brands fa-google"></i> Connect Google Sheets';
       if (btnOut) btnOut.style.display = 'none';
-      if (btnOpen) btnOpen.style.display = 'none';
     }
+  };
+
+  window.pwaCopySheetLinkAction = function () {
+    const pwa = window.OpenMoneybookPWA;
+    const st = pwa && pwa.getAuthStatus ? pwa.getAuthStatus() : null;
+    const text = (st && st.spreadsheetUrl) || (st && st.spreadsheetId) || '';
+    if (!text) { if (typeof showToast === 'function') showToast('No linked Google Sheet to copy.', false); return; }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(() => {
+        if (typeof showToast === 'function') showToast('Google Sheet URL copied to clipboard!');
+      }).catch(() => {
+        if (typeof showToast === 'function') showToast('Sheet ID: ' + (st.spreadsheetId || text));
+      });
+    } else {
+      if (typeof showToast === 'function') showToast('Sheet ID: ' + (st.spreadsheetId || text));
+    }
+  };
+
+  window.updatePwaGuardButtons = function () {
+    const dAck = document.getElementById('pwaDisconnectAck');
+    const dBtn = document.getElementById('btnConfirmPwaDisconnect');
+    if (dBtn) dBtn.disabled = !(dAck && dAck.checked);
+
+    const uAck = document.getElementById('pwaUnlinkAck');
+    const uInp = document.getElementById('pwaUnlinkPhraseInput');
+    const uBtn = document.getElementById('btnConfirmPwaUnlink');
+    const phraseOk = Boolean(uInp && uInp.value.trim().toUpperCase() === 'UNLINK');
+    if (uBtn) uBtn.disabled = !(uAck && uAck.checked && phraseOk);
+  };
+
+  window.openPwaDisconnectModal = function () {
+    const pwa = window.OpenMoneybookPWA;
+    const qCnt = (pwa && typeof pwa.getOfflineQueueCount === 'function') ? pwa.getOfflineQueueCount() : 0;
+    const warn = document.getElementById('pwaDisconnectQueueWarn');
+    if (warn) {
+      if (qCnt > 0) {
+        warn.style.display = 'block';
+        warn.textContent = 'Warning: You have ' + qCnt + ' unsynced queued change(s) waiting to upload. They will remain queued locally until you reconnect.';
+      } else {
+        warn.style.display = 'none';
+      }
+    }
+    const ack = document.getElementById('pwaDisconnectAck');
+    if (ack) ack.checked = false;
+    window.updatePwaGuardButtons();
+    if (typeof openModal === 'function') openModal('pwaDisconnectModal');
+  };
+
+  window.confirmPwaDisconnectAction = function () {
+    if (!window.OpenMoneybookPWA) return;
+    window.OpenMoneybookPWA.signOut();
+    if (typeof closeModal === 'function') closeModal('pwaDisconnectModal');
+    window.refreshPwaSettingsUi();
+    if (typeof backgroundSync === 'function') backgroundSync(false);
+    if (typeof showToast === 'function') showToast('Sync paused. Your Sheet link and cached data remain saved on this device.');
+  };
+
+  window.openPwaUnlinkModal = function () {
+    const pwa = window.OpenMoneybookPWA;
+    const st = pwa && pwa.getAuthStatus ? pwa.getAuthStatus() : {};
+    const qCnt = (pwa && typeof pwa.getOfflineQueueCount === 'function') ? pwa.getOfflineQueueCount() : 0;
+    const nm = document.getElementById('pwaUnlinkSheetName');
+    const idEl = document.getElementById('pwaUnlinkSheetId');
+    if (nm) nm.textContent = st.spreadsheetTitle || 'OpenMoneybook Ledger';
+    if (idEl) idEl.textContent = st.spreadsheetId || '(none)';
+    const warn = document.getElementById('pwaUnlinkQueueWarn');
+    if (warn) {
+      if (qCnt > 0) {
+        warn.style.display = 'block';
+        warn.textContent = 'Caution: ' + qCnt + ' unsynced offline entry(s) have not been uploaded to this Sheet yet! Reconnect and sync first or they will not reach this workbook.';
+      } else {
+        warn.style.display = 'none';
+      }
+    }
+    const inp = document.getElementById('pwaUnlinkPhraseInput');
+    const ack = document.getElementById('pwaUnlinkAck');
+    if (inp) inp.value = '';
+    if (ack) ack.checked = false;
+    window.updatePwaGuardButtons();
+    if (typeof openModal === 'function') openModal('pwaUnlinkModal');
+  };
+
+  window.confirmPwaUnlinkAction = function () {
+    if (!window.OpenMoneybookPWA) return;
+    window.OpenMoneybookPWA.signOut();
+    window.OpenMoneybookPWA.unlinkSpreadsheet();
+    try { localStorage.removeItem(LIVE_CACHE_KEY); } catch (e) {}
+    if (typeof closeModal === 'function') closeModal('pwaUnlinkModal');
+    window.refreshPwaSettingsUi();
+    if (typeof backgroundSync === 'function') backgroundSync(false);
+    if (typeof showToast === 'function') showToast('Google Sheet unlinked from this device (your Drive file is untouched).');
   };
 
   window.pwaSignInAction = async function () {
@@ -16413,11 +16639,7 @@ window.addEventListener('beforeunload', (e) => {
   };
 
   window.pwaSignOutAction = function () {
-    if (!window.OpenMoneybookPWA) return;
-    window.OpenMoneybookPWA.signOut();
-    window.refreshPwaSettingsUi();
-    if (typeof backgroundSync === 'function') backgroundSync(false);
-    if (typeof showToast === 'function') showToast('Disconnected from Google Sheets (switched to Local Mode).');
+    window.openPwaDisconnectModal();
   };
 
   window.pwaLinkExistingSheetAction = async function () {
@@ -16512,7 +16734,7 @@ window.addEventListener('beforeunload', (e) => {
   // =========================================================================
   let _activePopover = null; // { backdrop, panel, anchorEl, isSheet, closeFn }
 
-  function positionPopover(panel, anchorEl, isSheet) {
+  function positionPopover(panel, anchorEl, isSheet, centerOnMobile) {
     if (!panel) return;
     const vv = window.visualViewport;
     const vw = vv ? vv.width : window.innerWidth;
@@ -16520,12 +16742,22 @@ window.addEventListener('beforeunload', (e) => {
     const vTop = vv ? vv.offsetTop : 0;
 
     if (isSheet) {
-      panel.classList.add('omb-sheet-mode');
-      const maxH = Math.max(220, Math.floor(vh * 0.78));
+      const maxH = Math.max(220, Math.floor(vh * 0.80));
       panel.style.maxHeight = maxH + 'px';
       const ph = Math.min(panel.offsetHeight || 320, maxH);
-      const topPos = Math.max(vTop + 10, vTop + vh - ph - 10);
-      panel.style.top = topPos + 'px';
+      if (centerOnMobile) {
+        panel.classList.remove('omb-sheet-mode');
+        const pw = Math.min(340, vw - 24);
+        panel.style.width = pw + 'px';
+        panel.style.left = Math.max(12, Math.round((vw - pw) / 2)) + 'px';
+        panel.style.right = 'auto';
+        panel.style.top = Math.max(vTop + 14, Math.round(vTop + (vh - ph) / 2)) + 'px';
+        panel.style.borderRadius = '16px';
+      } else {
+        panel.classList.add('omb-sheet-mode');
+        const topPos = Math.max(vTop + 10, vTop + vh - ph - 10);
+        panel.style.top = topPos + 'px';
+      }
       return;
     }
 
@@ -16551,7 +16783,7 @@ window.addEventListener('beforeunload', (e) => {
   window.ombRepositionActivePopover = function () {
     if (!_activePopover) return;
     requestAnimationFrame(() => {
-      if (_activePopover) positionPopover(_activePopover.panel, _activePopover.anchorEl, _activePopover.isSheet);
+      if (_activePopover) positionPopover(_activePopover.panel, _activePopover.anchorEl, _activePopover.isSheet, Boolean(_activePopover.centerOnMobile));
     });
   };
 
@@ -16595,6 +16827,18 @@ window.addEventListener('beforeunload', (e) => {
   }
 
   function closeSpeedDialIfOpen() {
+    const fabMenu = document.getElementById('fabSpeedDialMenu');
+    if (fabMenu && fabMenu.classList.contains('open')) {
+      if (typeof window.closeAddSpeedDial === 'function') { window.closeAddSpeedDial(); return true; }
+      fabMenu.classList.remove('open');
+      return true;
+    }
+    const moreDrawer = document.getElementById('mobileMoreDrawer');
+    if (moreDrawer && moreDrawer.classList.contains('open')) {
+      if (typeof window.closeMobileMoreDrawer === 'function') { window.closeMobileMoreDrawer(); return true; }
+      moreDrawer.classList.remove('open');
+      return true;
+    }
     const sd = document.getElementById('fabSpeedDial') || document.querySelector('.fab-speed-dial.open, .speed-dial.open');
     if (sd && (sd.classList.contains('open') || sd.classList.contains('active'))) {
       if (typeof window.toggleSpeedDial === 'function') { window.toggleSpeedDial(false); return true; }
@@ -16672,7 +16916,7 @@ window.addEventListener('beforeunload', (e) => {
 
   // Click outside collapses Speed Dial / More menus
   document.addEventListener('click', (e) => {
-    if (!e.target.closest('.fab-container, #fabSpeedDial, .speed-dial, .fab-btn')) {
+    if (!e.target.closest('.fab-container, #floatingAddBtn, #fabSpeedDialMenu, #fabSpeedDial, .speed-dial, .fab-btn, #mobileMoreBtn, #mobileMoreDrawer')) {
       closeSpeedDialIfOpen();
     }
   });
@@ -16710,6 +16954,23 @@ window.addEventListener('beforeunload', (e) => {
       const res = _origOpenModal.call(this, id, ...rest);
       pushSentinelState('modal:' + id);
       setTimeout(() => window.syncAllModernControls(), 0);
+      return res;
+    };
+  }
+  if (typeof window.openAddSpeedDial === 'function') {
+    const _origOpenFab = window.openAddSpeedDial;
+    window.openAddSpeedDial = function (...rest) {
+      const res = _origOpenFab.apply(this, rest);
+      pushSentinelState('fab-menu');
+      return res;
+    };
+  }
+  if (typeof window.toggleMobileMoreDrawer === 'function') {
+    const _origToggleMore = window.toggleMobileMoreDrawer;
+    window.toggleMobileMoreDrawer = function (...rest) {
+      const res = _origToggleMore.apply(this, rest);
+      const dr = document.getElementById('mobileMoreDrawer');
+      if (dr && dr.classList.contains('open')) pushSentinelState('more-drawer');
       return res;
     };
   }
@@ -16932,7 +17193,9 @@ window.addEventListener('beforeunload', (e) => {
     }
 
     let viewYear = selYear, viewMonth = selMonth;
-    let mode = inp.type === 'month' ? 'month' : 'date'; // 'date' | 'month' | 'time'
+    let yearBlockStart = Math.floor(selYear / 12) * 12;
+    const isYearlyTemporal = (inp.id === 'temporalPicker' && typeof viewState !== 'undefined' && viewState.txnView === 'yearly');
+    let mode = isYearlyTemporal ? 'year' : (inp.type === 'month' ? 'month' : 'date'); // 'date' | 'month' | 'year' | 'time'
 
     const isMobile = window.innerWidth <= 768;
     const backdrop = document.createElement('div');
@@ -17065,9 +17328,10 @@ window.addEventListener('beforeunload', (e) => {
         hdr.className = 'omb-cal-hdr';
         hdr.innerHTML =
           '<button type="button" class="omb-cal-nav" aria-label="Previous year"><i class="fa-solid fa-chevron-left"></i></button>' +
-          '<button type="button" class="omb-cal-title-btn" aria-label="Selected year">' + viewYear + '</button>' +
+          '<button type="button" class="omb-cal-title-btn" aria-label="Choose year from grid">' + viewYear + ' <i class="fa-solid fa-caret-down" style="font-size:0.72rem; opacity:0.75; margin-left:2px;"></i></button>' +
           '<button type="button" class="omb-cal-nav" aria-label="Next year"><i class="fa-solid fa-chevron-right"></i></button>';
         hdr.children[0].onclick = () => { viewYear -= 1; renderPanel(); };
+        hdr.children[1].onclick = () => { yearBlockStart = Math.floor(viewYear / 12) * 12; mode = 'year'; renderPanel(); };
         hdr.children[2].onclick = () => { viewYear += 1; renderPanel(); };
         panel.appendChild(hdr);
 
@@ -17096,6 +17360,44 @@ window.addEventListener('beforeunload', (e) => {
           mGrid.appendChild(b);
         });
         body.appendChild(mGrid);
+        panel.appendChild(body);
+      } else if (mode === 'year') {
+        const hdr = document.createElement('div');
+        hdr.className = 'omb-cal-hdr';
+        const yEnd = yearBlockStart + 11;
+        hdr.innerHTML =
+          '<button type="button" class="omb-cal-nav" aria-label="Previous 12 years"><i class="fa-solid fa-chevron-left"></i></button>' +
+          '<button type="button" class="omb-cal-title-btn" aria-label="Back to month picker">' + yearBlockStart + ' – ' + yEnd + '</button>' +
+          '<button type="button" class="omb-cal-nav" aria-label="Next 12 years"><i class="fa-solid fa-chevron-right"></i></button>';
+        hdr.children[0].onclick = () => { yearBlockStart -= 12; renderPanel(); };
+        hdr.children[1].onclick = () => { mode = 'month'; renderPanel(); };
+        hdr.children[2].onclick = () => { yearBlockStart += 12; renderPanel(); };
+        panel.appendChild(hdr);
+
+        const body = document.createElement('div');
+        body.className = 'omb-cal-body';
+        const yGrid = document.createElement('div');
+        yGrid.className = 'omb-month-grid';
+        for (let y = yearBlockStart; y <= yEnd; y++) {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'omb-month-btn';
+          if (y === now.getFullYear()) b.classList.add('current');
+          if (y === selYear) b.classList.add('selected');
+          b.textContent = String(y);
+          b.onclick = () => {
+            viewYear = y;
+            selYear = y;
+            if (isYearlyTemporal) {
+              commitValue(true);
+            } else {
+              mode = 'month';
+              renderPanel();
+            }
+          };
+          yGrid.appendChild(b);
+        }
+        body.appendChild(yGrid);
         panel.appendChild(body);
       } else if (mode === 'time') {
         const hdr = document.createElement('div');
@@ -17199,13 +17501,13 @@ window.addEventListener('beforeunload', (e) => {
         panel.appendChild(foot);
       }
 
-      positionPopover(panel, triggerBtn, isMobile);
+      positionPopover(panel, triggerBtn, isMobile, true);
     }
 
     document.body.appendChild(backdrop);
     document.body.appendChild(panel);
     triggerBtn.classList.add('open');
-    _activePopover = { backdrop, panel, anchorEl: triggerBtn, isSheet: isMobile };
+    _activePopover = { backdrop, panel, anchorEl: triggerBtn, isSheet: isMobile, centerOnMobile: true };
     renderPanel();
     pushSentinelState('picker');
   }

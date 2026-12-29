@@ -1,5 +1,5 @@
 /*
- * OpenMoneybook Service Worker (v1.39) — True Offline-First + Auto-Update
+ * OpenMoneybook Service Worker (v1.40) — True Offline-First + Auto-Update
  * -------------------------------------------------------------------------
  * Uses resilient per-asset pre-caching (Promise.allSettled) so a single
  * transient network hiccup NEVER prevents offline startup in remote areas.

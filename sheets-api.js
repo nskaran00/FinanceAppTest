@@ -976,8 +976,9 @@
         _compact: true,
         _appName: (typeof global.DEFAULT_APP_NAME === 'string' && global.DEFAULT_APP_NAME) || 'OpenMoneybook',
         _appSubtitle: (typeof global.DEFAULT_APP_SUBTITLE === 'string' && global.DEFAULT_APP_SUBTITLE) || 'Personal Finance & Freedom',
-        _appVersion: cfg.APP_VERSION || '1.39',
+        _appVersion: cfg.APP_VERSION || '1.40',
         _schemaVersion: '2.21',
+        sheets: {},
         _sysInfo: {
           dbUrl: 'https://docs.google.com/spreadsheets/d/' + state.spreadsheetId + '/edit',
           syncedAt: new Date().toISOString(),
@@ -1000,7 +1001,7 @@
       sheetNames.forEach((name, idx) => {
         const vals = (valueRanges[idx] && Array.isArray(valueRanges[idx].values)) ? valueRanges[idx].values : [];
         if (vals.length === 0) {
-          payload[name] = [DEFAULT_HEADERS[name]];
+          payload.sheets[name] = [DEFAULT_HEADERS[name]];
         } else {
           const hdrs = vals[0].map((h) => String(h || '').trim());
           const normRows = [hdrs];
@@ -1012,12 +1013,12 @@
             }
             normRows.push(row);
           }
-          payload[name] = normRows;
+          payload.sheets[name] = normRows;
         }
       });
 
       // Surface any pending recovery journal in _sysInfo
-      const cfgRows = payload.Config || [];
+      const cfgRows = (payload.sheets && payload.sheets.Config) || [];
       for (let i = 1; i < cfgRows.length; i++) {
         const k = String(cfgRows[i][0] || '').trim();
         if (k === 'PendingArchiveOp' && cfgRows[i][1]) {
