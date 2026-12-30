@@ -2,6 +2,8 @@ name: Build OpenMoneybook Android APK (with Home Screen Widget)
 
 on:
   push:
+    branches:
+      - "main"
     tags:
       - "v*"
   workflow_dispatch:
