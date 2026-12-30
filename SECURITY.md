@@ -1,4 +1,4 @@
-# Security Policy — OpenMoneybook (v1.40)
+# Security Policy — OpenMoneybook (v1.41)
 
 OpenMoneybook is a self-hosted, open-source personal finance web app running on your own Google Sheet and Google Apps Script project (`Code.gs` + `Index.html`). There is no central server, no telemetry, and no third-party database.
 
@@ -10,7 +10,7 @@ When deploying `Code.gs` + `Index.html` as a Google Apps Script Web App:
 
 Every callable backend function in `Code.gs` verifies the caller via `assertOwner_()` and acquires a non-reentrant `ScriptLock` on writes. On personal `@gmail.com` accounts, Google Apps Script does not expose `Session.getActiveUser().getEmail()` when a Web App is deployed to **Anyone**, so `assertOwner_()` cannot distinguish external callers in that misconfigured state. `appsscript.json` declares both `spreadsheets.currentonly` and `userinfo.email`, and Google Workspace deployments may enable `STRICT_REQUIRE_ACTIVE_EMAIL = true` in `Code.gs` to fail closed whenever `activeEmail` is empty.
 
-**In-App Safety Net (v1.40):** If the backend detects an empty active-user email (`deploymentAccessWarning: true`), OpenMoneybook displays a prominent amber security banner (`#accessWarningBanner`) at the top of the app reminding you to switch **Who has access** back to **Only myself**.
+**In-App Safety Net (v1.41):** If the backend detects an empty active-user email (`deploymentAccessWarning: true`), OpenMoneybook displays a prominent amber security banner (`#accessWarningBanner`) at the top of the app reminding you to switch **Who has access** back to **Only myself**.
 
 ## 2. Privacy Lock (PIN / Passphrase)
 
@@ -46,7 +46,7 @@ Every callable backend function in `Code.gs` verifies the caller via `assertOwne
 
 If you discover a vulnerability, please report it privately to the maintainer before opening a public issue so a fix can be prepared and verified first.
 
-## v1.40 Security Enhancements
+## v1.41 Security Enhancements
 - **Privacy Screen Cover:** Visual screen-privacy cover defers rendering of sensitive dashboard views until unlocked and enforces exponential failed-attempt cooldowns server-side in `Config` (`recordPrivacyCoverAttempt`).
 - **Shared Device Mode:** Disables `localStorage` caching and provides one-click **Clear Local Cache** in Settings.
 - **Non-Dismissable Access Warning & Setup Doctor:** When deployed with blank `activeEmail`, the amber access warning stays visible and Settings **Setup Doctor** surfaces live deployment status.

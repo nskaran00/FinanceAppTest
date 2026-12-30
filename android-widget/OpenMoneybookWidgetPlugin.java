@@ -1,9 +1,16 @@
 package org.openmoneybook.app;
 
+import android.app.Activity;
 import android.appwidget.AppWidgetManager;
 import android.content.ComponentName;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
+import android.graphics.Color;
+import android.net.Uri;
+import android.view.Window;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
@@ -42,6 +49,59 @@ public class OpenMoneybookWidgetPlugin extends Plugin {
         for (int id : ids) {
             OpenMoneybookWidgetProvider.updateAppWidget(ctx, mgr, id);
         }
+        int[] qIds = mgr.getAppWidgetIds(new ComponentName(ctx, OpenMoneybookQuickAddWidgetProvider.class));
+        for (int id : qIds) {
+            OpenMoneybookQuickAddWidgetProvider.updateAppWidget(ctx, mgr, id);
+        }
         call.resolve();
+    }
+
+    @PluginMethod
+    public void launchOAuthUrl(PluginCall call) {
+        String url = call.getString("url", "");
+        if (url == null || !(url.startsWith("https://accounts.google.com/") || url.startsWith("https://"))) {
+            call.reject("Invalid OAuth URL");
+            return;
+        }
+        Activity activity = getActivity();
+        if (activity == null) {
+            call.reject("Activity unavailable");
+            return;
+        }
+        activity.runOnUiThread(() -> {
+            try {
+                Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                activity.startActivity(intent);
+                call.resolve();
+            } catch (Exception e) {
+                call.reject("Could not open browser for Google Sign-In: " + e.getMessage());
+            }
+        });
+    }
+
+    @PluginMethod
+    public void setStatusBarTheme(PluginCall call) {
+        Boolean isLight = call.getBoolean("light", false);
+        String colorHex = call.getString("color", Boolean.TRUE.equals(isLight) ? "#e6e8eb" : "#0b0f19");
+        Activity activity = getActivity();
+        if (activity == null) {
+            call.resolve();
+            return;
+        }
+        activity.runOnUiThread(() -> {
+            try {
+                Window window = activity.getWindow();
+                int parsedColor = Color.parseColor(colorHex != null ? colorHex : (Boolean.TRUE.equals(isLight) ? "#e6e8eb" : "#0b0f19"));
+                window.setStatusBarColor(parsedColor);
+                window.setNavigationBarColor(parsedColor);
+                WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(window, window.getDecorView());
+                if (controller != null) {
+                    controller.setAppearanceLightStatusBars(Boolean.TRUE.equals(isLight));
+                    controller.setAppearanceLightNavigationBars(Boolean.TRUE.equals(isLight));
+                }
+            } catch (Exception ignored) {}
+            call.resolve();
+        });
     }
 }

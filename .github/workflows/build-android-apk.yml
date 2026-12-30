@@ -1,4 +1,4 @@
-name: Build OpenMoneybook Android APK (with Home Screen Widget)
+name: Build OpenMoneybook Android APK (with Home Screen Widgets)
 
 on:
   push:
@@ -29,6 +29,13 @@ jobs:
           distribution: "temurin"
           java-version: "17"
 
+      - name: Read APP_VERSION from Code.gs
+        id: ver
+        run: |
+          APP_VER=$(node -e 'const m=require("fs").readFileSync("Code.gs","utf8").match(/const\s+APP_VERSION\s*=\s*"([^"]+)"/); console.log(m?m[1]:"1.41");')
+          echo "app_version=$APP_VER" >> "$GITHUB_OUTPUT"
+          echo "Detected OpenMoneybook v$APP_VER"
+
       - name: Run 3-Timezone Verification Gate
         run: |
           node -e 'const fs=require("fs"); ["Code.gs","pwa-config.js","sheets-api.js","sw.js","scripts/build_web.js"].forEach(f=>{ new Function(fs.readFileSync(f,"utf8").replace(/^#!.*\n/,"")); });'
@@ -42,15 +49,16 @@ jobs:
           npm run build:www
           npx cap add android
 
-      - name: Inject Native Android Home Screen Widget (Pure Java), Plugin & Deep Links
+      - name: Inject Native Android Home Screen Widgets (4x2 + 4x1), Plugin & Deep Links
         run: |
           PKG_DIR="android/app/src/main/java/org/openmoneybook/app"
           RES_DIR="android/app/src/main/res"
           mkdir -p "$PKG_DIR" "$RES_DIR/layout" "$RES_DIR/xml" "$RES_DIR/drawable"
           cp android-widget/OpenMoneybookWidgetProvider.java "$PKG_DIR/"
+          cp android-widget/OpenMoneybookQuickAddWidgetProvider.java "$PKG_DIR/"
           cp android-widget/OpenMoneybookWidgetPlugin.java "$PKG_DIR/"
-          cp android-widget/res/layout/openmoneybook_widget.xml "$RES_DIR/layout/"
-          cp android-widget/res/xml/openmoneybook_widget_info.xml "$RES_DIR/xml/"
+          cp android-widget/res/layout/*.xml "$RES_DIR/layout/"
+          cp android-widget/res/xml/*.xml "$RES_DIR/xml/"
           cp android-widget/res/drawable/*.xml "$RES_DIR/drawable/"
           for d in mipmap-mdpi mipmap-hdpi mipmap-xhdpi mipmap-xxhdpi mipmap-xxxhdpi; do
             mkdir -p "$RES_DIR/$d"
@@ -61,8 +69,9 @@ jobs:
           python3 scripts/inject_android_widget.py
           npx cap sync android
 
-      - name: Build Android APK (Release Signed if Keystore Secrets Provided, else Debug Signed)
+      - name: Build Versioned Android APK
         env:
+          APP_VERSION: ${{ steps.ver.outputs.app_version }}
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
@@ -70,6 +79,7 @@ jobs:
         run: |
           cd android
           chmod +x gradlew
+          APK_OUT="../OpenMoneybook-v${APP_VERSION}-Android.apk"
           if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
             echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > app/release.keystore
             ./gradlew assembleRelease \
@@ -77,20 +87,21 @@ jobs:
               -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
               -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
               -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD"
-            cp app/build/outputs/apk/release/app-release.apk ../OpenMoneybook-Android.apk
+            cp app/build/outputs/apk/release/app-release.apk "$APK_OUT"
           else
             ./gradlew assembleDebug
-            cp app/build/outputs/apk/debug/app-debug.apk ../OpenMoneybook-Android.apk
+            cp app/build/outputs/apk/debug/app-debug.apk "$APK_OUT"
           fi
+          ls -lh "$APK_OUT"
 
-      - name: Upload APK Artifact
+      - name: Upload Versioned APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: OpenMoneybook-Android-APK
-          path: OpenMoneybook-Android.apk
+          name: OpenMoneybook-v${{ steps.ver.outputs.app_version }}-Android-APK
+          path: OpenMoneybook-v${{ steps.ver.outputs.app_version }}-Android.apk
 
       - name: Attach APK to GitHub Release (on version tag push)
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: OpenMoneybook-Android.apk
+          files: OpenMoneybook-v${{ steps.ver.outputs.app_version }}-Android.apk

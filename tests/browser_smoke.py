@@ -64,7 +64,7 @@ try:
     """)
     print("RENAME MODAL SMOKE:", json.dumps(rename_res, indent=2))
     assert rename_res.get("foundBtn") and rename_res.get("openOk") and rename_res.get("closedOk") and rename_res.get("stackedOk")
-    assert not res["bootErr"] and res["version"] == "v1.40"
+    assert not res["bootErr"] and res["version"] == "v1.41"
     # NEW-01 Regression Gate: Press Enter on #navItemSplits & verify zero SEVERE console errors
     nav_el = driver.find_element(By.ID, "navItemSplits")
     driver.execute_script("arguments[0].focus();", nav_el)
@@ -142,6 +142,62 @@ try:
         assert vp_res["dupCount"] == 1, f"{vp_name}: Expected dupCount 1"
         assert vp_res["hasUnassignedAlert"] and vp_res["hasDupAlert"], f"{vp_name}: Missing integrity alerts"
         assert len(vp_logs) == 0, f"{vp_name}: Severe console errors: {vp_logs}"
+
+
+    # v1.41 Regression Smoke Checks (Light Mode Neutral Gray, Status Bar Theme, Settings Sub-Tabs, Validation Highlight, Dropdown Focus, Mobile Voice Modal, Splits Stack)
+    driver.set_window_size(390, 844)
+    time.sleep(0.2)
+    v141_res = driver.execute_script('''
+      // 1. Light mode neutral gray & meta theme-color
+      configMap.ThemeMode = 'light';
+      applyBranding();
+      const lightMeta = document.getElementById('metaThemeColor').content;
+      const lightBg = getComputedStyle(document.documentElement).getPropertyValue('--bg-main').trim();
+      configMap.ThemeMode = 'dark';
+      applyBranding();
+      const darkMeta = document.getElementById('metaThemeColor').content;
+
+      // 2. Settings sub-tabs & cross-pane search
+      switchTab('settings');
+      switchSettingsSubTab('security');
+      const secActive = document.querySelector('.settings-pane[data-settings-pane="security"]').classList.contains('active');
+      filterSettingsCards('Archive');
+      const searchCnt = document.getElementById('settingsSearchCount').textContent;
+      filterSettingsCards('');
+
+      // 3. setVal historical preservation
+      setVal('tCat', 'Historical Legacy Cat 2019');
+      const catPreserved = document.getElementById('tCat').value === 'Historical Legacy Cat 2019';
+
+      // 4. Required field visible highlight
+      openModal('txnModal');
+      setVal('tType', 'EXPENSE');
+      if (typeof handleTxnTypeChange === 'function') handleTxnTypeChange();
+      setVal('tAmount', '');
+      submitRecord('Transactions', 'txnModal');
+      const hasInvalidClass = document.getElementById('tAmount').classList.contains('omb-field-invalid');
+      closeModal('txnModal');
+
+      // 5. Mobile Voice modal zero horizontal overflow
+      openVoiceModal();
+      const voiceOverflow = document.documentElement.scrollWidth - window.innerWidth;
+      closeVoiceModal();
+
+      // 6. Version check
+      const ver = getAppVersion();
+
+      return { lightMeta, lightBg, darkMeta, secActive, searchCnt, catPreserved, hasInvalidClass, voiceOverflow, ver };
+    ''')
+    print("v1.41 REGRESSION SMOKE:", json.dumps(v141_res))
+    assert v141_res["lightMeta"] == "#e6e8eb", f"Expected light meta #e6e8eb, got {v141_res}"
+    assert v141_res["lightBg"] == "#e6e8eb", f"Expected light --bg-main #e6e8eb, got {v141_res}"
+    assert v141_res["darkMeta"] == "#0b0f19", f"Expected dark meta #0b0f19, got {v141_res}"
+    assert v141_res["secActive"] is True, f"Settings sub-tab failed: {v141_res}"
+    assert "sections" in v141_res["searchCnt"], f"Settings search failed: {v141_res}"
+    assert v141_res["catPreserved"] is True, f"setVal historical value failed: {v141_res}"
+    assert v141_res["hasInvalidClass"] is True, f"Required field highlight failed: {v141_res}"
+    assert v141_res["voiceOverflow"] <= 2, f"Voice modal horizontal overflow on mobile: {v141_res}"
+    assert v141_res["ver"] == "1.41", f"Expected version 1.41, got {v141_res}"
 
     print("ALL BROWSER SMOKE ASSERTIONS PASSED (4 VIEWPORTS)!")
 finally:

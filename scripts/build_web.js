@@ -2,12 +2,13 @@
 'use strict';
 
 /**
- * Shared PWA & Capacitor Android Web Bundle Assembler (v1.39)
+ * Shared PWA & Capacitor Android Web Bundle Assembler (v1.41)
  * Usage: node scripts/build_web.js <output_dir> [build_sha]
  * - Reads APP_NAME, APP_SUBTITLE, APP_VERSION from Code.gs (single source of truth).
- * - Resolves __APP_NAME__, __APP_SUBTITLE__, __APP_VERSION__ placeholders in index.html.
+ * - Stamps APP_VERSION into both index.html and pwa-config.js.
+ * - Auto-populates OAUTH_REDIRECT_URI from GITHUB_REPOSITORY when unset in pwa-config.js.
  * - Injects strict Content-Security-Policy <meta> tag for PWA/APK builds.
- * - Stamps __BUILD_SHA__ in sw.js and writes .nojekyll.
+ * - Copies oauth-callback.html, manifest.json, sheets-api.js, sw.js, and icons.
  */
 const fs = require('fs');
 const path = require('path');
@@ -23,17 +24,17 @@ const pick = (name, fallback) => {
 
 const appName = pick('APP_NAME', 'OpenMoneybook');
 const appSubtitle = pick('APP_SUBTITLE', 'Personal Finance & Freedom');
-const appVersion = pick('APP_VERSION', '1.39');
+const appVersion = pick('APP_VERSION', '1.41');
 
 const cspPolicy = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' https://accounts.google.com https://cdnjs.cloudflare.com https://cdn.sheetjs.com",
+  "script-src 'self' 'unsafe-inline' https://accounts.google.com https://apis.google.com https://cdnjs.cloudflare.com https://cdn.sheetjs.com",
   "style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://fonts.googleapis.com",
   "font-src 'self' data: https://cdnjs.cloudflare.com https://fonts.gstatic.com",
   "img-src 'self' data: blob: https://lh3.googleusercontent.com",
   "connect-src 'self' https://sheets.googleapis.com https://www.googleapis.com https://accounts.google.com https://oauth2.googleapis.com https://cdnjs.cloudflare.com https://cdn.sheetjs.com",
   "worker-src 'self' blob: https://cdnjs.cloudflare.com",
-  "frame-src https://accounts.google.com",
+  "frame-src https://accounts.google.com https://docs.google.com",
   "object-src 'none'",
   "base-uri 'self'"
 ].join('; ');
@@ -54,8 +55,24 @@ if (!html.includes('http-equiv="Content-Security-Policy"')) {
 }
 
 fs.writeFileSync(path.join(outDir, 'index.html'), html, 'utf8');
-['manifest.json', 'pwa-config.js', 'sheets-api.js'].forEach((f) => {
-  fs.copyFileSync(f, path.join(outDir, f));
+
+// Stamp APP_VERSION (and auto OAUTH_REDIRECT_URI from GITHUB_REPOSITORY if blank) into pwa-config.js
+let pwaCfg = fs.readFileSync('pwa-config.js', 'utf8');
+pwaCfg = pwaCfg.replace(/APP_VERSION:\s*"[^"]*"/, 'APP_VERSION: "' + appVersion + '"');
+const ghRepo = process.env.GITHUB_REPOSITORY || '';
+if (ghRepo && ghRepo.includes('/') && /OAUTH_REDIRECT_URI:\s*""/.test(pwaCfg)) {
+  const parts = ghRepo.split('/');
+  const owner = parts[0].toLowerCase();
+  const repo = parts[1];
+  const autoRedirect = (repo.toLowerCase() === owner + '.github.io')
+    ? ('https://' + owner + '.github.io/oauth-callback.html')
+    : ('https://' + owner + '.github.io/' + repo + '/oauth-callback.html');
+  pwaCfg = pwaCfg.replace(/OAUTH_REDIRECT_URI:\s*""/, 'OAUTH_REDIRECT_URI: "' + autoRedirect + '"');
+}
+fs.writeFileSync(path.join(outDir, 'pwa-config.js'), pwaCfg, 'utf8');
+
+['manifest.json', 'sheets-api.js', 'oauth-callback.html'].forEach((f) => {
+  if (fs.existsSync(f)) fs.copyFileSync(f, path.join(outDir, f));
 });
 
 const sw = fs.readFileSync('sw.js', 'utf8').replace(/__BUILD_SHA__/g, buildSha);

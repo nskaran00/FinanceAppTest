@@ -462,7 +462,7 @@
     return global.OPENMONEYBOOK_PWA_CONFIG || {
       GOOGLE_CLIENT_ID: '',
       DEFAULT_SPREADSHEET_NAME: 'OpenMoneybook Ledger',
-      SCOPES: 'https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.file openid email profile',
+      SCOPES: 'https://www.googleapis.com/auth/drive.file openid email profile', LEGACY_SHEETS_SCOPE: 'https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.file openid email profile',
       APP_VERSION: '1.39'
     };
   }
@@ -523,20 +523,117 @@
     });
   }
 
-  async function requestAccessToken(interactive) {
-    if (state.accessToken && Date.now() < state.tokenExpiresAt - 60000) {
+  let _pendingNativeOAuth = null;
+  let _nativeOAuthState = '';
+  let _useLegacySheetsScope = false;
+  try {
+    if (typeof localStorage !== 'undefined' && localStorage.getItem('omb_pwa_legacy_scope') === '1') {
+      _useLegacySheetsScope = true;
+    }
+  } catch (e) {}
+
+  function isNativeCapacitorApp() {
+    try {
+      return Boolean(global.Capacitor && typeof global.Capacitor.isNativePlatform === 'function' && global.Capacitor.isNativePlatform());
+    } catch (e) { return false; }
+  }
+
+  function getActiveScopes(forceLegacy) {
+    const cfg = getConfig();
+    if (forceLegacy || _useLegacySheetsScope) {
+      return cfg.LEGACY_SHEETS_SCOPE || 'https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.file openid email profile';
+    }
+    return cfg.SCOPES || 'https://www.googleapis.com/auth/drive.file openid email profile';
+  }
+
+  function getOAuthRedirectUri() {
+    let saved = '';
+    try { if (typeof localStorage !== 'undefined') saved = localStorage.getItem('omb_pwa_oauth_redirect') || ''; } catch (e) {}
+    if (saved) return saved;
+    const cfg = getConfig();
+    if (cfg.OAUTH_REDIRECT_URI) return cfg.OAUTH_REDIRECT_URI;
+    if (typeof location !== 'undefined' && location.protocol === 'https:' && location.hostname !== 'localhost') {
+      const basePath = location.pathname.replace(/[^/]*$/, '');
+      return location.origin + basePath + 'oauth-callback.html';
+    }
+    return '';
+  }
+
+  function setOAuthRedirectUri(uri) {
+    const clean = String(uri || '').trim();
+    try {
+      if (typeof localStorage !== 'undefined') {
+        if (clean) localStorage.setItem('omb_pwa_oauth_redirect', clean);
+        else localStorage.removeItem('omb_pwa_oauth_redirect');
+      }
+    } catch (e) {}
+    return clean;
+  }
+
+  function makeOAuthNonce() {
+    if (global.crypto && typeof global.crypto.getRandomValues === 'function') {
+      const b = new Uint8Array(16);
+      global.crypto.getRandomValues(b);
+      return Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+    }
+    return 'st_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 10);
+  }
+
+  async function requestAccessToken(interactive, forceLegacyScope) {
+    if (!forceLegacyScope && state.accessToken && Date.now() < state.tokenExpiresAt - 60000) {
       return state.accessToken;
     }
     const clientId = getClientId();
     if (!clientId) {
       throw new Error('Google Cloud OAuth Client ID is not configured yet. Set GOOGLE_CLIENT_ID in pwa-config.js or Settings.');
     }
+    const scopeStr = getActiveScopes(Boolean(forceLegacyScope));
+
+    if (isNativeCapacitorApp()) {
+      const redirectUri = getOAuthRedirectUri();
+      if (!redirectUri) {
+        throw new Error('Android OAuth Redirect URI is not configured. Set OAUTH_REDIRECT_URI (e.g. https://<user>.github.io/<repo>/oauth-callback.html) in Settings -> Cloud & Sync.');
+      }
+      const plugin = global.Capacitor && global.Capacitor.Plugins && global.Capacitor.Plugins.OpenMoneybookWidget;
+      if (!plugin || typeof plugin.launchOAuthUrl !== 'function') {
+        throw new Error('Native Android browser launcher plugin is unavailable.');
+      }
+      const nonce = makeOAuthNonce();
+      _nativeOAuthState = nonce;
+      try { if (typeof sessionStorage !== 'undefined') sessionStorage.setItem('omb_oauth_nonce', nonce); } catch (e) {}
+      const authUrl = 'https://accounts.google.com/o/oauth2/v2/auth'
+        + '?client_id=' + encodeURIComponent(clientId)
+        + '&redirect_uri=' + encodeURIComponent(redirectUri)
+        + '&response_type=token'
+        + '&scope=' + encodeURIComponent(scopeStr)
+        + '&include_granted_scopes=true'
+        + '&state=' + encodeURIComponent(nonce)
+        + (interactive ? '&prompt=select_account' : '');
+
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+          if (_pendingNativeOAuth) {
+            _pendingNativeOAuth = null;
+            reject(new Error('Google Sign-In timed out waiting for browser callback.'));
+          }
+        }, 180000);
+        _pendingNativeOAuth = {
+          resolve: (tok) => { clearTimeout(timer); resolve(tok); },
+          reject: (err) => { clearTimeout(timer); reject(err); }
+        };
+        plugin.launchOAuthUrl({ url: authUrl }).catch((err) => {
+          clearTimeout(timer);
+          _pendingNativeOAuth = null;
+          reject(new Error((err && err.message) || String(err)));
+        });
+      });
+    }
+
     await loadGisScript();
     return new Promise((resolve, reject) => {
-      const cfg = getConfig();
       state.tokenClient = global.google.accounts.oauth2.initTokenClient({
         client_id: clientId,
-        scope: cfg.SCOPES,
+        scope: scopeStr,
         callback: (resp) => {
           if (resp && resp.error) {
             reject(new Error('Google Sign-In failed: ' + (resp.error_description || resp.error)));
@@ -556,6 +653,44 @@
       });
       state.tokenClient.requestAccessToken({ prompt: interactive ? 'select_account' : '' });
     });
+  }
+
+  function handleNativeOAuthCallback(rawUrl) {
+    try {
+      const str = String(rawUrl || '');
+      const qIdx = str.indexOf('?');
+      const hIdx = str.indexOf('#');
+      const rawParams = hIdx >= 0 ? str.slice(hIdx + 1) : (qIdx >= 0 ? str.slice(qIdx + 1) : '');
+      const params = new URLSearchParams(rawParams);
+      const err = params.get('error');
+      const expectedNonce = _nativeOAuthState || (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('omb_oauth_nonce') : '') || '';
+      const gotState = params.get('state') || '';
+      if (expectedNonce && gotState !== expectedNonce) {
+        const mismatchErr = new Error('OAuth state verification failed. Please retry Google Sign-In.');
+        if (_pendingNativeOAuth) { const p = _pendingNativeOAuth; _pendingNativeOAuth = null; p.reject(mismatchErr); }
+        return { ok: false, error: mismatchErr.message };
+      }
+      if (err) {
+        const authErr = new Error('Google Sign-In failed: ' + (params.get('error_description') || err));
+        if (_pendingNativeOAuth) { const p = _pendingNativeOAuth; _pendingNativeOAuth = null; p.reject(authErr); }
+        return { ok: false, error: authErr.message };
+      }
+      const token = params.get('access_token');
+      const exp = Number(params.get('expires_in') || 3600);
+      if (!token) return { ok: false, error: 'Missing access_token in OAuth callback.' };
+      state.accessToken = token;
+      state.tokenExpiresAt = Date.now() + (exp * 1000);
+      _nativeOAuthState = '';
+      try { if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem('omb_oauth_nonce'); } catch (e) {}
+      if (_pendingNativeOAuth) {
+        const p = _pendingNativeOAuth;
+        _pendingNativeOAuth = null;
+        p.resolve(token);
+      }
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, error: e && e.message ? e.message : String(e) };
+    }
   }
 
   function makeApiError(message, statusCode, code) {
@@ -799,7 +934,7 @@
     await apiFetch(
       'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(state.spreadsheetId) +
       '/values/' + putRange + '?valueInputOption=' + inputOpt,
-      { method: 'PUT', body: JSON.stringify({ range: "'" + sheetName + "'!A1", values: sanitized }) }
+      { method: 'PUT', body: JSON.stringify({ majorDimension: 'ROWS', values: sanitized }) }
     );
 
     if (prevRowCount > sanitized.length) {
@@ -821,7 +956,7 @@
     await apiFetch(
       'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(state.spreadsheetId) +
       '/values/' + range + '?valueInputOption=' + inputOpt,
-      { method: 'PUT', body: JSON.stringify({ range: "'" + sheetName + "'!A" + rowNumber1Based, values: [sanitizedRow] }) }
+      { method: 'PUT', body: JSON.stringify({ majorDimension: 'ROWS', values: [sanitizedRow] }) }
     );
   }
 
@@ -976,7 +1111,7 @@
         _compact: true,
         _appName: (typeof global.DEFAULT_APP_NAME === 'string' && global.DEFAULT_APP_NAME) || 'OpenMoneybook',
         _appSubtitle: (typeof global.DEFAULT_APP_SUBTITLE === 'string' && global.DEFAULT_APP_SUBTITLE) || 'Personal Finance & Freedom',
-        _appVersion: cfg.APP_VERSION || '1.40',
+        _appVersion: cfg.APP_VERSION || '1.41',
         _schemaVersion: '2.21',
         sheets: {},
         _sysInfo: {
@@ -1054,7 +1189,7 @@
           if (existingIdx >= 0) {
             if (opts && opts.idempotent) {
               const uIdx = headers.indexOf('UpdatedAt');
-              return JSON.stringify({ status: 'ok', idempotent: true, updatedAt: (uIdx >= 0 ? rows[existingIdx][uIdx] : new Date().toISOString()) });
+              return JSON.stringify({ ok: true, status: 'ok', idempotent: true, updatedAt: (uIdx >= 0 ? rows[existingIdx][uIdx] : new Date().toISOString()) });
             }
             throw new Error('DUPLICATE_ID: Record ' + obj[idCol] + ' already exists in ' + sheetName + '.');
           }
@@ -1082,14 +1217,14 @@
           allowFormulas: Boolean(formulaColIndices && formulaColIndices.size > 0),
           formulaColIndices
         });
-        return JSON.stringify({ status: 'ok', updatedAt: nowIso });
+        return JSON.stringify({ ok: true, status: 'ok', updatedAt: nowIso });
       });
     },
 
     async insertBatchRecords(sheetName, jsonArrayPayload, opts) {
       return enqueue(async () => {
         const arr = typeof jsonArrayPayload === 'string' ? JSON.parse(jsonArrayPayload) : jsonArrayPayload;
-        if (!Array.isArray(arr) || arr.length === 0) return JSON.stringify({ status: 'ok', count: 0 });
+        if (!Array.isArray(arr) || arr.length === 0) return JSON.stringify({ ok: true, status: 'ok', count: 0 });
         const { headers, rows } = await readSheetRaw(sheetName);
         const idCol = ID_COL_BY_SHEET[sheetName];
         const idIdx = idCol ? headers.indexOf(idCol) : -1;
@@ -1142,7 +1277,7 @@
             formulaColIndices
           });
         }
-        return JSON.stringify({ status: 'ok', count: matrix.length, updatedAt: nowIso });
+        return JSON.stringify({ ok: true, status: 'ok', count: matrix.length, updatedAt: nowIso });
       });
     },
 
@@ -1187,7 +1322,7 @@
 
         // Targeted single-row PUT (zero full-sheet clear!)
         await updateSingleRowRaw(sheetName, rowIdx + 2, headers, objToRow(headers, finalObj), serverFormulaCols);
-        return JSON.stringify({ status: 'ok', updatedAt: nowIso });
+        return JSON.stringify({ ok: true, status: 'ok', updatedAt: nowIso });
       });
     },
 
@@ -1198,12 +1333,12 @@
         const updIdx = headers.indexOf('UpdatedAt');
         const target = String(recordId);
         const rowIdx = rows.findIndex((r) => String(r[idIdx]) === target);
-        if (rowIdx < 0) return JSON.stringify({ status: 'ok', deleted: false });
+        if (rowIdx < 0) return JSON.stringify({ ok: true, status: 'ok', deleted: false });
         if (expectedUpdatedAt && updIdx >= 0 && String(rows[rowIdx][updIdx] || '') && String(rows[rowIdx][updIdx]) !== String(expectedUpdatedAt)) {
           throw new Error('STALE_WRITE: Record was modified on another device.');
         }
         await deleteRowsRaw(sheetName, [rowIdx]);
-        return JSON.stringify({ status: 'ok', deleted: true });
+        return JSON.stringify({ ok: true, status: 'ok', deleted: true });
       });
     },
 
@@ -1214,7 +1349,7 @@
         const updIdx = headers.indexOf('UpdatedAt');
         const target = String(recordId);
         const rowIdx = rows.findIndex((r) => String(r[idIdx]) === target);
-        if (rowIdx < 0) return JSON.stringify({ status: 'ok', deleted: false });
+        if (rowIdx < 0) return JSON.stringify({ ok: true, status: 'ok', deleted: false });
         if (expectedUpdatedAt && updIdx >= 0 && String(rows[rowIdx][updIdx] || '') && String(rows[rowIdx][updIdx]) !== String(expectedUpdatedAt)) {
           throw new Error('STALE_WRITE: Record was modified on another device.');
         }
@@ -1230,7 +1365,7 @@
         const histSheet = await readSheetRaw('History');
         await appendRowsRaw('History', [objToRow(histSheet.headers, histEntry)]);
         await deleteRowsRaw(sheetName, [rowIdx]);
-        return JSON.stringify({ status: 'ok', historyId: histEntry.HistoryID });
+        return JSON.stringify({ ok: true, status: 'ok', historyId: histEntry.HistoryID });
       });
     },
 
@@ -1241,7 +1376,7 @@
         const updIdx = headers.indexOf('UpdatedAt');
         const target = String(recordId);
         const rowIdx = rows.findIndex((r) => String(r[idIdx]) === target);
-        if (rowIdx < 0) return JSON.stringify({ status: 'ok', deleted: false });
+        if (rowIdx < 0) return JSON.stringify({ ok: true, status: 'ok', deleted: false });
         if (expectedUpdatedAt && updIdx >= 0 && String(rows[rowIdx][updIdx] || '') && String(rows[rowIdx][updIdx]) !== String(expectedUpdatedAt)) {
           throw new Error('STALE_WRITE: Record was modified on another device.');
         }
@@ -1290,14 +1425,14 @@
           RawJSON: JSON.stringify(recObj)
         })]);
         await deleteRowsRaw(sheetName, [rowIdx]);
-        return JSON.stringify({ status: 'ok' });
+        return JSON.stringify({ ok: true, status: 'ok' });
       });
     },
 
     async deleteLinkedPairToHistory(splitId, expectedSplitUpdatedAt, txnId, expectedTxnUpdatedAt, summaryText) {
       await rpc.deleteToHistory('Splits', 'SplitID', splitId, expectedSplitUpdatedAt, summaryText);
       if (txnId) await rpc.deleteToHistory('Transactions', 'TransactionID', txnId, expectedTxnUpdatedAt, summaryText);
-      return JSON.stringify({ status: 'ok' });
+      return JSON.stringify({ ok: true, status: 'ok' });
     },
 
     async deleteBatchRecords(sheetName, idColumnName, idsJson) {
@@ -1310,7 +1445,7 @@
           if (ids.has(String(r[idIdx]))) toDelete.push(idx);
         });
         await deleteRowsRaw(sheetName, toDelete);
-        return JSON.stringify({ status: 'ok', deletedCount: toDelete.length });
+        return JSON.stringify({ ok: true, status: 'ok', deletedCount: toDelete.length });
       });
     },
 
@@ -1342,7 +1477,7 @@
           });
           if (changed) await writeSheetSafe(sheetName, [headers].concat(rows), { prevRowCount: prevCount });
         }
-        return JSON.stringify({ status: 'ok' });
+        return JSON.stringify({ ok: true, status: 'ok' });
       });
     },
 
@@ -1386,7 +1521,7 @@
             if (changed) await writeSheetSafe(sh, [t.headers].concat(t.rows), { prevRowCount: prevCount });
           }
         }
-        return JSON.stringify({ status: 'ok', updatedAt: nowIso });
+        return JSON.stringify({ ok: true, status: 'ok', updatedAt: nowIso });
       });
     },
 
@@ -1424,7 +1559,7 @@
         } else if (!(opts && opts.idempotent)) {
           throw new Error('DUPLICATE_ID: Split ' + spObj.SplitID + ' already exists.');
         }
-        return JSON.stringify({ status: 'ok', updatedAt: nowIso });
+        return JSON.stringify({ ok: true, status: 'ok', updatedAt: nowIso });
       });
     },
 
@@ -1459,7 +1594,7 @@
         const merged = Object.assign({}, rowToObj(sp.headers, sp.rows[rowIdx]), patch);
         if (updIdx >= 0) merged.UpdatedAt = nowIso;
         await updateSingleRowRaw('Splits', rowIdx + 2, sp.headers, objToRow(sp.headers, merged), null);
-        return JSON.stringify({ status: 'ok', updatedAt: nowIso });
+        return JSON.stringify({ ok: true, status: 'ok', updatedAt: nowIso });
       });
     },
 
@@ -1499,7 +1634,7 @@
           }
         });
         await writeSheetSafe('Splits', [sp.headers].concat(sp.rows), { prevRowCount: prevCount });
-        return JSON.stringify({ status: 'ok', updatedAt: nowIso });
+        return JSON.stringify({ ok: true, status: 'ok', updatedAt: nowIso });
       });
     },
 
@@ -1543,7 +1678,7 @@
           const rowIdx = tx.rows.findIndex((r) => String(r[txIdIdx]) === String(txnId));
           if (rowIdx >= 0) await deleteRowsRaw('Transactions', [rowIdx]);
         }
-        return JSON.stringify({ status: 'ok', updatedAt: nowIso });
+        return JSON.stringify({ ok: true, status: 'ok', updatedAt: nowIso });
       });
     },
 
@@ -1581,7 +1716,7 @@
         }
 
         if (dirty) await writeConfigMap(cfgMap, prevRowCount);
-        return JSON.stringify({ status: 'ok', resumed });
+        return JSON.stringify({ ok: true, status: 'ok', resumed });
       });
     },
 
@@ -1698,7 +1833,7 @@
     async archiveTransactionsBeforeYear(cutoffYear, updatedBalancesJson, updatedLoansJson) {
       return enqueue(async () => {
         await rpc._executeArchiveUnlocked(cutoffYear, updatedBalancesJson, updatedLoansJson);
-        return JSON.stringify({ status: 'ok' });
+        return JSON.stringify({ ok: true, status: 'ok' });
       });
     },
 
@@ -1734,20 +1869,20 @@
     async approvePendingRecord(recordId, txnPayload) {
       const ins = JSON.parse(await rpc.insertRecord('Transactions', txnPayload, { idempotent: true }));
       await rpc.deleteRecord('PendingReview', 'EntryID', recordId);
-      return JSON.stringify({ status: 'ok', updatedAt: ins.updatedAt || new Date().toISOString() });
+      return JSON.stringify({ ok: true, status: 'ok', updatedAt: ins.updatedAt || new Date().toISOString() });
     },
 
     async approveAllPendingRecords(recordsJson, entryIdsToDeleteJson) {
       await rpc.insertBatchRecords('Transactions', recordsJson, { idempotent: true });
       await rpc.deleteBatchRecords('PendingReview', 'EntryID', entryIdsToDeleteJson);
-      return JSON.stringify({ status: 'ok' });
+      return JSON.stringify({ ok: true, status: 'ok' });
     },
 
     async clearAllPendingRecords() {
       return enqueue(async () => {
         const cur = await readSheetRaw('PendingReview');
         await writeSheetSafe('PendingReview', [DEFAULT_HEADERS.PendingReview], { prevRowCount: cur.rows.length + 1 });
-        return JSON.stringify({ status: 'ok' });
+        return JSON.stringify({ ok: true, status: 'ok' });
       });
     },
 
@@ -1781,7 +1916,7 @@
           map[k] = (typeof v === 'object' && v !== null) ? JSON.stringify(v) : v;
         });
         await writeConfigMap(map, prevRowCount);
-        return JSON.stringify({ status: 'ok' });
+        return JSON.stringify({ ok: true, status: 'ok' });
       });
     },
 
@@ -1923,7 +2058,7 @@
           formulaColIndices
         });
         await deleteRowsRaw('History', [rowIdx]);
-        return JSON.stringify({ status: 'ok', sheet: targetSheet });
+        return JSON.stringify({ ok: true, status: 'ok', sheet: targetSheet });
       });
     },
 
@@ -1935,7 +2070,7 @@
       return enqueue(async () => {
         const cur = await readSheetRaw('History');
         await writeSheetSafe('History', [DEFAULT_HEADERS.History], { prevRowCount: cur.rows.length + 1 });
-        return JSON.stringify({ status: 'ok' });
+        return JSON.stringify({ ok: true, status: 'ok' });
       });
     }
   };
@@ -2313,6 +2448,24 @@
       spreadsheetUrl: state.spreadsheetId ? ('https://docs.google.com/spreadsheets/d/' + state.spreadsheetId + '/edit') : '',
       clientIdConfigured: Boolean(getClientId())
     }),
+    handleNativeOAuthCallback,
+    getOAuthRedirectUri,
+    setOAuthRedirectUri,
+    isLegacyScopeEnabled: () => Boolean(_useLegacySheetsScope),
+    async signInWithLegacySheetsScope() {
+      _useLegacySheetsScope = true;
+      try { if (typeof localStorage !== 'undefined') localStorage.setItem('omb_pwa_legacy_scope', '1'); } catch (e) {}
+      state.accessToken = '';
+      state.tokenExpiresAt = 0;
+      await requestAccessToken(true, true);
+      await fetchUserEmail();
+      if (state.spreadsheetId) {
+        await findOrCreateSpreadsheet();
+      }
+      installBridge();
+      try { await flushOfflineQueue(); } catch (e) {}
+      return global.OpenMoneybookPWA.getAuthStatus();
+    },
     async signIn(interactive = true) {
       await requestAccessToken(interactive);
       await fetchUserEmail();
@@ -2324,10 +2477,22 @@
       const id = extractSpreadsheetId(rawInput);
       if (!id) throw new Error('Please enter a valid Google Sheets URL or Spreadsheet ID.');
       if (!state.accessToken) await requestAccessToken(true);
-      const meta = await apiFetch(
-        'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(id) + '?fields=spreadsheetId,properties(title,timeZone),sheets(properties(sheetId,title))',
-        { method: 'GET' }
-      );
+      let meta;
+      try {
+        meta = await apiFetch(
+          'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(id) + '?fields=spreadsheetId,properties(title,timeZone),sheets(properties(sheetId,title))',
+          { method: 'GET' }
+        );
+      } catch (e) {
+        if (e && e.httpStatus === 403 && !_useLegacySheetsScope) {
+          throw makeApiError(
+            'EXISTING_SHEET_SCOPE_REQUIRED: Strict single-file (drive.file) permission cannot open a pre-existing Sheet created outside this app. Click "Authorize Existing Sheet" in Settings -> Cloud & Sync to grant access, or create a new app-managed Sheet.',
+            403,
+            'EXISTING_SHEET_SCOPE_REQUIRED'
+          );
+        }
+        throw e;
+      }
       setSpreadsheetId(meta.spreadsheetId, meta.properties && meta.properties.title);
       updateSheetIdMap(meta);
       await ensureAllSheets(meta);

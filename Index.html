@@ -40,12 +40,12 @@
     color-scheme: dark;
   }
   :root.light-mode {
-    --bg-main: #c2cbd6;
-    --surface-light: #d4dce6;
-    --surface-border: #9eb0c4;
-    --surface-elevated: #c7d1de;
-    --text-primary: #0f172a;
-    --text-secondary: #263345;
+    --bg-main: #e6e8eb;
+    --surface-light: #f2f3f5;
+    --surface-border: #d0d5dd;
+    --surface-elevated: #dfe2e6;
+    --text-primary: #111827;
+    --text-secondary: #4b5563;
     --brand-success: #15803d;
     --brand-danger: #b91c1c;
     --brand-warn: #b45309;
@@ -53,24 +53,26 @@
     --brand-purple: #6d28d9;
     color-scheme: light;
   }
-  :root.light-mode .card, :root.light-mode .modal-box, :root.light-mode .modal-card { box-shadow: 0 4px 16px rgba(15, 23, 42, 0.08); }
-  :root.light-mode input, :root.light-mode select, :root.light-mode textarea { background: #e3e9f1; color: #0f172a; border-color: #9eb0c4; }
+  :root.light-mode .card, :root.light-mode .modal-box, :root.light-mode .modal-card { box-shadow: 0 2px 10px rgba(17, 24, 39, 0.06); }
+  :root.light-mode input, :root.light-mode select, :root.light-mode textarea { background: #ffffff; color: #111827; border-color: #cbd2d9; }
+  :root.light-mode .omb-select-trigger, :root.light-mode .omb-picker-trigger { background: #ffffff; color: #111827; border-color: #cbd2d9; }
   :root.light-mode .badge, :root.light-mode .pill, :root.light-mode .chip, :root.light-mode .env-pill, :root.light-mode .table-chip { font-weight: 600; }
-  :root.light-mode .type-expense, :root.light-mode .badge-expense { color: #991b1b !important; background: rgba(185, 28, 28, 0.14) !important; border-color: rgba(185, 28, 28, 0.42) !important; }
-  :root.light-mode .type-income, :root.light-mode .badge-income { color: #166534 !important; background: rgba(21, 128, 61, 0.14) !important; border-color: rgba(21, 128, 61, 0.42) !important; }
-  :root.light-mode .type-transfer, :root.light-mode .badge-transfer { color: #1e40af !important; background: rgba(29, 78, 216, 0.14) !important; border-color: rgba(29, 78, 216, 0.42) !important; }
-  :root.light-mode .status-settled { color: #166534 !important; background: rgba(21, 128, 61, 0.15) !important; border-color: rgba(21, 128, 61, 0.42) !important; }
-  :root.light-mode .status-partial { color: #92400e !important; background: rgba(180, 83, 9, 0.15) !important; border-color: rgba(180, 83, 9, 0.42) !important; }
-  :root.light-mode .status-pending { color: #991b1b !important; background: rgba(185, 28, 28, 0.15) !important; border-color: rgba(185, 28, 28, 0.42) !important; }
-  :root.light-mode .mode-pill, :root.light-mode .pay-mode-pill, :root.light-mode .table-chip { color: #1e293b; background: rgba(30, 41, 59, 0.11); border-color: rgba(30, 41, 59, 0.28); }
-  :root.light-mode .btn-outline { color: #0f172a; border-color: #8ea2b8; background: rgba(255, 255, 255, 0.28); }
-  :root.light-mode .btn-outline:hover { background: rgba(255, 255, 255, 0.52); }
-  :root.light-mode th { color: #1e293b; background: #c5cfdc; }
-  :root.light-mode .setting-hint, :root.light-mode .card-sub, :root.light-mode .kpi-sub, :root.light-mode .text-muted { color: #2d3c50 !important; }
-  :root.light-mode .nav-item { color: #1e293b; }
-  :root.light-mode .nav-item.active { color: #1d4ed8; background: rgba(37, 99, 235, 0.14); }
-  :root.light-mode .sub-tab-btn { color: #1e293b; }
-  :root.light-mode .sub-tab-btn.active { color: #1d4ed8; border-color: #1d4ed8; }
+  :root.light-mode .type-expense, :root.light-mode .badge-expense { color: #991b1b !important; background: rgba(185, 28, 28, 0.12) !important; border-color: rgba(185, 28, 28, 0.36) !important; }
+  :root.light-mode .type-income, :root.light-mode .badge-income { color: #166534 !important; background: rgba(21, 128, 61, 0.12) !important; border-color: rgba(21, 128, 61, 0.36) !important; }
+  :root.light-mode .type-transfer, :root.light-mode .badge-transfer { color: #1e40af !important; background: rgba(29, 78, 216, 0.12) !important; border-color: rgba(29, 78, 216, 0.36) !important; }
+  :root.light-mode .status-settled { color: #166534 !important; background: rgba(21, 128, 61, 0.13) !important; border-color: rgba(21, 128, 61, 0.36) !important; }
+  :root.light-mode .status-partial { color: #92400e !important; background: rgba(180, 83, 9, 0.13) !important; border-color: rgba(180, 83, 9, 0.36) !important; }
+  :root.light-mode .status-pending { color: #991b1b !important; background: rgba(185, 28, 28, 0.13) !important; border-color: rgba(185, 28, 28, 0.36) !important; }
+  :root.light-mode .mode-pill, :root.light-mode .pay-mode-pill, :root.light-mode .table-chip { color: #1f2937; background: rgba(17, 24, 39, 0.07); border-color: rgba(17, 24, 39, 0.18); }
+  :root.light-mode .btn-outline { color: #111827; border-color: #c4c9d0; background: #ffffff; }
+  :root.light-mode .btn-outline:hover { background: #eceef1; }
+  :root.light-mode th { color: #1f2937; background: #e1e4e8; }
+  :root.light-mode .setting-hint, :root.light-mode .card-sub, :root.light-mode .kpi-sub, :root.light-mode .text-muted { color: #4b5563 !important; }
+  :root.light-mode .nav-item { color: #374151; }
+  :root.light-mode .nav-item.active { color: var(--brand-accent); background: rgba(71, 90, 230, 0.10); }
+  :root.light-mode .sub-tab-btn { color: #374151; }
+  :root.light-mode .sub-tab-btn.active { color: var(--brand-accent); border-color: var(--brand-accent); }
+  :root.light-mode .topbar, :root.light-mode .sidebar, :root.light-mode .mobile-bottom-nav { background: #f2f3f5; border-color: #d0d5dd; }
 
   /* ---------------- QUEUED / UNSYNCED OFFLINE ROW HIGHLIGHTING ---------------- */
   .omb-row-queued {
@@ -1103,6 +1105,171 @@ html.omb-boot-locked .top-bar { visibility: hidden !important; }
     border-color: var(--brand-accent);
     background: rgba(0, 145, 255, 0.12);
   }
+
+  /* ---------------- v1.41 SETTINGS SUB-TABS, FIELD VALIDATION, SPLITS & VOICE MOBILE ---------------- */
+  .settings-subtabs {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--surface-border);
+  }
+  .settings-subtab-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 13px;
+    border-radius: 99px;
+    border: 1px solid var(--surface-border);
+    background: var(--bg-main);
+    color: var(--text-secondary);
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .settings-subtab-btn:hover {
+    color: var(--text-primary);
+    border-color: var(--brand-accent);
+  }
+  .settings-subtab-btn.active {
+    background: var(--brand-accent);
+    border-color: var(--brand-accent);
+    color: #ffffff;
+  }
+  .settings-pane { display: none; }
+  .settings-pane.active { display: block; }
+  .settings-pane-stack { display: flex; flex-direction: column; gap: 16px; }
+  .omb-field-invalid {
+    border-color: var(--brand-danger) !important;
+    box-shadow: 0 0 0 2px rgba(218, 54, 51, 0.28) !important;
+  }
+  .split-gc-stack, .split-paid-stack {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    white-space: normal;
+  }
+  .voice-mic-row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    background: var(--bg-main);
+    border: 1px solid var(--surface-border);
+    border-radius: 12px;
+    padding: 12px 14px;
+    margin-bottom: 12px;
+  }
+  .voice-queue-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 8px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .voice-queue-actions {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .voice-staged-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: var(--surface-light);
+    border: 1px solid var(--surface-border);
+    font-size: 0.78rem;
+    flex-wrap: wrap;
+  }
+  .voice-staged-fields {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 1;
+    min-width: 0;
+    flex-wrap: wrap;
+  }
+  .voice-staged-btns {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    flex-shrink: 0;
+  }
+  .voice-footer-actions {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  @media (max-width: 768px) {
+    .settings-subtabs {
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      padding-bottom: 4px;
+    }
+    .settings-subtab-btn { flex-shrink: 0; }
+    .voice-mic-row {
+      flex-direction: column;
+      align-items: stretch;
+      text-align: center;
+      gap: 10px;
+    }
+    .voice-mic-row #voiceRecordBtn {
+      margin: 0 auto;
+    }
+    .voice-mic-row .voice-add-next-btn {
+      width: 100%;
+      justify-content: center;
+    }
+    .voice-queue-actions {
+      width: 100%;
+    }
+    .voice-queue-actions button {
+      flex: 1 1 auto;
+      justify-content: center;
+      white-space: normal;
+      text-align: center;
+    }
+    .voice-staged-item {
+      flex-direction: column;
+      align-items: stretch;
+    }
+    .voice-staged-fields {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 6px;
+      width: 100%;
+    }
+    .voice-staged-fields .voice-inp-cat,
+    .voice-staged-fields .voice-inp-notes {
+      grid-column: 1 / -1;
+      width: 100% !important;
+      min-width: 0 !important;
+      box-sizing: border-box;
+    }
+    .voice-staged-fields .voice-inp-amt {
+      width: 100% !important;
+      box-sizing: border-box;
+    }
+    .voice-staged-btns {
+      width: 100%;
+      justify-content: flex-end;
+    }
+    .voice-footer-actions {
+      flex-direction: column;
+    }
+    .voice-footer-actions button {
+      width: 100%;
+      flex: none !important;
+    }
+  }
+
   .settings-bento-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2113,7 +2280,7 @@ window.addEventListener('error', function(ev) {
           </div>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
             <button class="btn-primary btn-sm" onclick="openVoiceModal()"><i class="fa-solid fa-microphone"></i> + Add Voice Entries</button>
-            <button class="btn-outline btn-sm" onclick="addBlankStagingEntry()"><i class="fa-solid fa-plus"></i> + Add Blank Row</button>
+            <button class="btn-outline btn-sm" onclick="addBlankStagingEntry()"><i class="fa-solid fa-plus"></i> Add Blank Row</button>
             <button class="btn-outline btn-sm" onclick="openStatementModal()"><i class="fa-solid fa-file-invoice"></i> + Statement</button>
           </div>
         </div>
@@ -2356,7 +2523,7 @@ window.addEventListener('error', function(ev) {
             <p style="margin:0; font-size:0.84rem; color:var(--text-secondary);">Split bills with friends or groups (Equal, %, Exact), log directional <code>RECEIVED_BACK</code> / <code>PAID_BACK</code> settlements into your Vaults, and switch cleanly between All Splits, By Friend, and By Group.</p>
           </div>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <button class="btn-primary btn-sm" onclick="openSplitModal()"><i class="fa-solid fa-plus"></i> + Add Split Expense</button>
+            <button class="btn-primary btn-sm" onclick="openSplitModal()"><i class="fa-solid fa-plus"></i> Add Split Expense</button>
             <button class="btn-outline btn-sm" onclick="copyActiveSplitsWhatsApp()" title="Copy WhatsApp / plain-text summary for the active view" aria-label="Copy WhatsApp / plain-text summary for the active view"><i class="fa-regular fa-copy"></i> Copy Text Summary</button>
             <button class="btn-outline btn-sm" onclick="exportSplitsPdf()" title="Export active Splits view (PDF)" aria-label="Export active Splits view (PDF)"><i class="fa-solid fa-file-pdf" style="color:var(--brand-danger)"></i> PDF</button>
             <button class="btn-outline btn-sm" onclick="exportSplitsExcel()" title="Export active Splits view (Excel)" aria-label="Export active Splits view (Excel)"><i class="fa-solid fa-file-excel" style="color:var(--brand-success)"></i> .XLSX</button>
@@ -2558,7 +2725,7 @@ window.addEventListener('error', function(ev) {
         <div class="card-header-flex" style="margin-bottom:0;">
           <div>
             <h3 style="margin:0; font-size:1.05rem;"><i class="fa-solid fa-gear" style="color:var(--brand-accent)"></i> Settings &amp; Preferences</h3>
-            <div style="font-size:0.76rem; color:var(--text-secondary); margin-top:2px;">Press <code>/</code> anytime to filter settings by keyword (e.g. Currency, PIN, Archive, Locale, Splits).</div>
+            <div style="font-size:0.76rem; color:var(--text-secondary); margin-top:2px;">Press <code>/</code> anytime to search across all settings (e.g. Currency, PIN, Archive, Locale, Splits).</div>
           </div>
           <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
             <div class="regex-search-group">
@@ -2569,13 +2736,31 @@ window.addEventListener('error', function(ev) {
             <span id="settingsSearchCount" style="font-size:0.74rem; color:var(--text-secondary); font-weight:600;"></span>
           </div>
         </div>
+        <div class="settings-subtabs" id="settingsSubtabs" role="tablist" aria-label="Settings sections">
+          <button type="button" class="settings-subtab-btn active" data-settings-tab="cloud" onclick="switchSettingsSubTab('cloud')"><i class="fa-solid fa-cloud"></i> Cloud &amp; Sync</button>
+          <button type="button" class="settings-subtab-btn" data-settings-tab="general" onclick="switchSettingsSubTab('general')"><i class="fa-solid fa-sliders"></i> General &amp; Appearance</button>
+          <button type="button" class="settings-subtab-btn" data-settings-tab="security" onclick="switchSettingsSubTab('security')"><i class="fa-solid fa-shield-halved"></i> Security &amp; Diagnostics</button>
+          <button type="button" class="settings-subtab-btn" data-settings-tab="lists" onclick="switchSettingsSubTab('lists')"><i class="fa-solid fa-tags"></i> Lists &amp; Friends</button>
+          <button type="button" class="settings-subtab-btn" data-settings-tab="exports" onclick="switchSettingsSubTab('exports')"><i class="fa-solid fa-file-export"></i> Exports &amp; Archiving</button>
+        </div>
       </div>
-      <div class="settings-bento-grid">
-        <div class="card" id="pwaSyncCard" style="display:none; margin-bottom:0; border-color:rgba(14,165,233,0.4);">
+
+      <div class="settings-pane active" data-settings-pane="cloud">
+        <div class="settings-pane-stack">
+        <div class="card" id="pwaSyncCard" style="margin-bottom:0; border-color:rgba(14,165,233,0.4);">
           <h3 class="settings-section-title"><i class="fa-solid fa-mobile-screen-button" style="color:var(--brand-accent)"></i> Mobile App (PWA) &amp; Google Sheets Sync</h3>
           <div class="setting-hint" style="margin-top:-4px;">Sign in with your Google Account to store your ledger privately in your own Google Sheet. Updates pushed to GitHub install automatically on Android, iOS, and Desktop.</div>
           <div id="pwaStatusRow" style="background:var(--bg-main); border:1px solid var(--surface-border); border-radius:8px; padding:10px 12px; margin-bottom:10px; font-size:0.82rem; color:var(--text-secondary);">
             Status: <strong id="pwaStatusText" style="color:var(--text-primary);">Local Mode (Not connected)</strong>
+          </div>
+                    <div id="pwaScopeBadge" style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; background:rgba(46,160,67,0.10); border:1px solid rgba(46,160,67,0.32); border-radius:8px; padding:8px 12px; margin-bottom:10px; font-size:0.77rem;">
+            <span><i class="fa-solid fa-shield-halved" style="color:var(--brand-success);"></i> <strong id="pwaScopeText">Privacy Mode: Restricted to OpenMoneybook Sheets only (drive.file)</strong></span>
+            <button type="button" class="btn-outline btn-sm" id="btnPwaLegacyOptIn" onclick="pwaAuthorizeLegacyScopeAction()" style="font-size:0.72rem; padding:4px 9px;"><i class="fa-solid fa-key"></i> Authorize Existing Sheet</button>
+          </div>
+          <div id="pwaLegacyScopeBox" style="display:none; background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.4); border-radius:8px; padding:10px 12px; margin-bottom:12px; font-size:0.78rem; line-height:1.45;">
+            <strong style="color:var(--brand-warn);"><i class="fa-solid fa-lock"></i> Existing Sheet Permission Needed</strong>
+            <div style="margin:4px 0 8px 0; color:var(--text-primary);">Your current sign-in uses strict least-privilege mode (<code>drive.file</code>), which only allows access to Sheets created by OpenMoneybook. To link a pre-existing Apps Script Sheet, click below to grant Sheets access, or sign in normally to create a fresh private Sheet.</div>
+            <button type="button" class="btn-primary btn-sm" onclick="pwaAuthorizeLegacyScopeAction()"><i class="fa-solid fa-unlock-keyhole"></i> Authorize Existing Sheet Access</button>
           </div>
           <div id="pwaLinkedSheetBox" style="display:none; background:var(--surface-elevated); border:1px solid var(--surface-border); border-radius:8px; padding:10px 12px; margin-bottom:12px; font-size:0.78rem;">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
@@ -2612,8 +2797,21 @@ window.addEventListener('error', function(ev) {
               </div>
               <div class="setting-hint" style="margin-bottom:0;">For permanent deployment across all users, set <code>GOOGLE_CLIENT_ID</code> in <code>pwa-config.js</code> on GitHub.</div>
             </div>
+            <div class="form-row" style="margin-top:10px; margin-bottom:0;">
+              <label for="pwaRedirectUriInput">Android APK OAuth Redirect URI (GitHub Pages Callback)</label>
+              <div style="display:flex; gap:8px;">
+                <input type="text" id="pwaRedirectUriInput" placeholder="https://username.github.io/repo/oauth-callback.html">
+                <button type="button" class="btn-outline btn-sm" onclick="pwaSaveRedirectUriAction()" style="white-space:nowrap;">Save URI</button>
+              </div>
+              <div class="setting-hint" style="margin-bottom:0;">Add this exact URL under <strong>Authorized redirect URIs</strong> in Google Cloud Console so Android APK sign-in completes via Chrome.</div>
+            </div>
           </details>
         </div>
+        </div>
+      </div>
+
+      <div class="settings-pane" data-settings-pane="general">
+        <div class="settings-pane-stack">
         <div class="card" id="settingsConnectionCard" style="margin-bottom:0;">
           <h3 class="settings-section-title"><i class="fa-solid fa-sliders" style="color:var(--brand-accent)"></i> General Preferences, Currency &amp; Database</h3>
           <div class="setting-hint" style="margin-top:-4px;">Personalize your display name, currency format, and accent color. Dropdown settings save immediately; manual fields activate the Save button when modified.</div>
@@ -2697,7 +2895,11 @@ window.addEventListener('error', function(ev) {
             <a id="dbLinkBtn" href="https://docs.google.com/spreadsheets/" target="_blank" rel="noopener noreferrer" class="btn-outline btn-sm" style="text-decoration:none; opacity:0.3; pointer-events:none; width:100%; background:var(--surface-light); text-align:center; box-sizing:border-box;"><i class="fa-solid fa-arrow-up-right-from-square"></i> Open Core Database</a>
           </div>
         </div>
+        </div>
+      </div>
 
+      <div class="settings-pane" data-settings-pane="security">
+        <div class="settings-pane-stack">
         <div class="card" style="margin-bottom:0;">
           <h3 class="settings-section-title"><i class="fa-solid fa-shield-halved" style="color:var(--brand-success)"></i> Security, Privacy &amp; Analytics Rules</h3>
           <div style="background:var(--bg-main); border:1px solid var(--surface-border); border-radius:8px; padding:12px; margin-bottom:10px;">
@@ -2766,7 +2968,70 @@ window.addEventListener('error', function(ev) {
             <div id="setupDoctorGrid" style="font-size:0.78rem; color:var(--text-secondary); display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:6px;"></div>
           </div>
         </div>
+      <div class="card" id="dataHealthCard" style="margin-bottom:0;">
+        <div class="card-header-flex" style="margin-bottom:8px;">
+          <div>
+            <h3 class="settings-section-title" style="margin:0;"><i class="fa-solid fa-heart-pulse" style="color:var(--brand-success)"></i> Data Health Check &amp; Integrity Audit</h3>
+            <div style="font-size:0.78rem; color:var(--text-secondary); margin-top:2px;">Scans your data for duplicate or orphaned IDs, invalid dates, formula-like text, unlinked loans, balance anomalies, and archive status.</div>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn-outline btn-sm" onclick="openFirstRunSetupModal(true)"><i class="fa-solid fa-globe" style="color:var(--brand-accent)"></i> Region Setup Wizard</button>
+            <button type="button" class="btn-primary btn-sm" id="btnRunHealthCheck" onclick="runDataHealthCheck()"><i class="fa-solid fa-stethoscope"></i> Run Health Check</button>
+          </div>
+        </div>
+        <div id="dataHealthResults" style="font-size:0.8rem; color:var(--text-secondary); background:var(--bg-main); border:1px solid var(--surface-border); border-radius:8px; padding:12px;">
+          Click <strong>Run Health Check</strong> anytime (especially after imports or updates) to verify data integrity.
+        </div>
+      </div>
+        </div>
+      </div>
 
+      <div class="settings-pane" data-settings-pane="lists">
+        <div class="settings-pane-stack">
+        <div class="card" style="margin-bottom:0;">
+          <h3 class="settings-section-title"><i class="fa-solid fa-users" style="color:var(--brand-warn)"></i> Manage Friends &amp; Split Groups</h3>
+          <div class="setting-hint" style="margin-top:-4px;">Maintain the friends and groups you split bills with. Click the <strong>pencil icon</strong> on any chip to rename it everywhere across Splits and Transactions in one synchronized update.</div>
+          <div class="input-with-button" style="margin-bottom:8px;">
+            <input type="text" id="newPersonInput" placeholder="Add friend name (e.g. Alex, Sam)...">
+            <button onclick="addSplitPerson()">+ Friend</button>
+          </div>
+          <div class="chip-container" id="chipPeopleContainer" style="margin-top:0; margin-bottom:12px;"></div>
+
+          <div style="border-top:1px solid var(--surface-border); padding-top:10px;">
+            <label style="font-size:0.76rem; color:var(--text-secondary); font-weight:700; display:block; margin-bottom:6px;">Create Group (Select 2+ Members)</label>
+            <div style="display:flex; gap:6px; margin-bottom:8px;">
+              <input type="text" id="newGroupNameInput" placeholder="Group name (e.g. Roommates, Road Trip)..." style="flex:1; padding:8px 10px; border-radius:8px; background:var(--bg-main); border:1px solid var(--surface-border); color:var(--text-primary); font-size:0.84rem;">
+              <button class="btn-primary btn-sm" onclick="addSplitGroup()">+ Save Group</button>
+            </div>
+            <div id="newGroupMembersPick" style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px;"></div>
+            <div class="chip-container" id="chipGroupsContainer" style="margin-top:6px;"></div>
+          </div>
+        </div>
+      <div class="settings-bento-3" style="margin-top:0;">
+        <div class="card" style="margin-bottom:0;">
+          <h3 class="settings-section-title">Manage Categories</h3>
+          <div class="setting-hint" style="margin-top:-4px;">Dropdown categories for expenses, income, budgets, loans, and splits. Click the pencil icon to cascading-rename a category across all sheets.</div>
+          <div class="input-with-button"><input type="text" id="newCatInput" placeholder="New category..."><button onclick="addArrayItem('Categories', 'newCatInput')">+ Add</button></div>
+          <div class="chip-container" id="chipCatContainer"></div>
+        </div>
+        <div class="card" style="margin-bottom:0;">
+          <h3 class="settings-section-title">Manage Payment Modes</h3>
+          <div class="setting-hint" style="margin-top:-4px;">Payment instruments (Bank Transfer, Credit Card, Debit Card, Instant Pay, Cash, Digital Wallet). Pencil icon renames across all historical records.</div>
+          <div class="input-with-button"><input type="text" id="newModeInput" placeholder="New payment mode..."><button onclick="addArrayItem('PayModes', 'newModeInput')">+ Add</button></div>
+          <div class="chip-container" id="chipModeContainer"></div>
+        </div>
+        <div class="card" style="margin-bottom:0;">
+          <h3 class="settings-section-title">Manage Tags</h3>
+          <div class="setting-hint" style="margin-top:-4px;">Optional cross-cutting labels for filtering (e.g. Work, Family, Essential, Subscription, Travel). Pencil icon updates every tagged record.</div>
+          <div class="input-with-button"><input type="text" id="newTagInput" placeholder="New tag..."><button onclick="addArrayItem('Tags', 'newTagInput')">+ Add</button></div>
+          <div class="chip-container" id="chipTagContainer"></div>
+        </div>
+      </div>
+        </div>
+      </div>
+
+      <div class="settings-pane" data-settings-pane="exports">
+        <div class="settings-pane-stack">
         <div class="card" style="margin-bottom:0;">
           <h3 class="settings-section-title"><i class="fa-solid fa-file-export" style="color:var(--brand-purple)"></i> Export Column Preferences (PDF &amp; Excel)</h3>
           <div class="setting-hint" style="margin-top:-4px;">Choose whether PDF and Excel exports include every column automatically, use your saved column checklist below, or ask you to pick columns before each export.</div>
@@ -2795,68 +3060,7 @@ window.addEventListener('error', function(ev) {
             <div id="settingsExportSplitTablesBox" style="display:flex; flex-wrap:wrap; gap:8px; padding:10px; background:var(--bg-main); border:1px solid var(--surface-border); border-radius:8px;"></div>
           </div>
         </div>
-
-        <div class="card" style="margin-bottom:0;">
-          <h3 class="settings-section-title"><i class="fa-solid fa-users" style="color:var(--brand-warn)"></i> Manage Friends &amp; Split Groups</h3>
-          <div class="setting-hint" style="margin-top:-4px;">Maintain the friends and groups you split bills with. Click the <strong>pencil icon</strong> on any chip to rename it everywhere across Splits and Transactions in one synchronized update.</div>
-          <div class="input-with-button" style="margin-bottom:8px;">
-            <input type="text" id="newPersonInput" placeholder="Add friend name (e.g. Alex, Sam)...">
-            <button onclick="addSplitPerson()">+ Friend</button>
-          </div>
-          <div class="chip-container" id="chipPeopleContainer" style="margin-top:0; margin-bottom:12px;"></div>
-
-          <div style="border-top:1px solid var(--surface-border); padding-top:10px;">
-            <label style="font-size:0.76rem; color:var(--text-secondary); font-weight:700; display:block; margin-bottom:6px;">Create Group (Select 2+ Members)</label>
-            <div style="display:flex; gap:6px; margin-bottom:8px;">
-              <input type="text" id="newGroupNameInput" placeholder="Group name (e.g. Roommates, Road Trip)..." style="flex:1; padding:8px 10px; border-radius:8px; background:var(--bg-main); border:1px solid var(--surface-border); color:var(--text-primary); font-size:0.84rem;">
-              <button class="btn-primary btn-sm" onclick="addSplitGroup()">+ Save Group</button>
-            </div>
-            <div id="newGroupMembersPick" style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px;"></div>
-            <div class="chip-container" id="chipGroupsContainer" style="margin-top:6px;"></div>
-          </div>
-        </div>
-      </div>
-
-      <div class="settings-bento-3">
-        <div class="card" style="margin-bottom:0;">
-          <h3 class="settings-section-title">Manage Categories</h3>
-          <div class="setting-hint" style="margin-top:-4px;">Dropdown categories for expenses, income, budgets, loans, and splits. Click the pencil icon to cascading-rename a category across all sheets.</div>
-          <div class="input-with-button"><input type="text" id="newCatInput" placeholder="New category..."><button onclick="addArrayItem('Categories', 'newCatInput')">+ Add</button></div>
-          <div class="chip-container" id="chipCatContainer"></div>
-        </div>
-        <div class="card" style="margin-bottom:0;">
-          <h3 class="settings-section-title">Manage Payment Modes</h3>
-          <div class="setting-hint" style="margin-top:-4px;">Payment instruments (Bank Transfer, Credit Card, Debit Card, Instant Pay, Cash, Digital Wallet). Pencil icon renames across all historical records.</div>
-          <div class="input-with-button"><input type="text" id="newModeInput" placeholder="New payment mode..."><button onclick="addArrayItem('PayModes', 'newModeInput')">+ Add</button></div>
-          <div class="chip-container" id="chipModeContainer"></div>
-        </div>
-        <div class="card" style="margin-bottom:0;">
-          <h3 class="settings-section-title">Manage Tags</h3>
-          <div class="setting-hint" style="margin-top:-4px;">Optional cross-cutting labels for filtering (e.g. Work, Family, Essential, Subscription, Travel). Pencil icon updates every tagged record.</div>
-          <div class="input-with-button"><input type="text" id="newTagInput" placeholder="New tag..."><button onclick="addArrayItem('Tags', 'newTagInput')">+ Add</button></div>
-          <div class="chip-container" id="chipTagContainer"></div>
-        </div>
-      </div>
-
-      <!-- In-App Data Health Check (Self-Hoster Verification Suite) -->
-      <div class="card" id="dataHealthCard" style="margin-top:16px;">
-        <div class="card-header-flex" style="margin-bottom:8px;">
-          <div>
-            <h3 class="settings-section-title" style="margin:0;"><i class="fa-solid fa-heart-pulse" style="color:var(--brand-success)"></i> Data Health Check &amp; Integrity Audit</h3>
-            <div style="font-size:0.78rem; color:var(--text-secondary); margin-top:2px;">Scans your data for duplicate or orphaned IDs, invalid dates, formula-like text, unlinked loans, balance anomalies, and archive status.</div>
-          </div>
-          <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <button type="button" class="btn-outline btn-sm" onclick="openFirstRunSetupModal(true)"><i class="fa-solid fa-globe" style="color:var(--brand-accent)"></i> Region Setup Wizard</button>
-            <button type="button" class="btn-primary btn-sm" id="btnRunHealthCheck" onclick="runDataHealthCheck()"><i class="fa-solid fa-stethoscope"></i> Run Health Check</button>
-          </div>
-        </div>
-        <div id="dataHealthResults" style="font-size:0.8rem; color:var(--text-secondary); background:var(--bg-main); border:1px solid var(--surface-border); border-radius:8px; padding:12px;">
-          Click <strong>Run Health Check</strong> anytime (especially after imports or updates) to verify data integrity.
-        </div>
-      </div>
-
-      <!-- Yearly Transaction Archive (Moved from Help to Settings with live start-to-end preview) -->
-      <div class="card" style="margin-top:16px;">
+      <div class="card" style="margin-bottom:0;">
         <h3 class="settings-section-title"><i class="fa-solid fa-box-archive" style="color:var(--brand-warn)"></i> Move Past Years to Yearly Archive (Keep App Fast)</h3>
         <p style="font-size:0.82rem; color:var(--text-secondary); margin:0 0 10px 0; line-height:1.55;">
           Each past year is stored in its own separate read-only Google Sheet tab named <code>Archived_Transactions_YYYY</code> (for example, archiving pre-2024 data creates separate tabs for <code>2020</code>, <code>2021</code>, <code>2022</code>, and <code>2023</code>). You can still browse any archived year anytime from the Ledger year switcher.
@@ -2868,6 +3072,8 @@ window.addEventListener('error', function(ev) {
         </div>
         <div id="archiveLivePreview" style="font-size:0.79rem; color:var(--text-secondary); background:var(--bg-main); border:1px solid var(--surface-border); border-radius:8px; padding:10px 12px; line-height:1.55;">
           Select a cutoff year above to preview exact start-to-end dates moved vs. kept.
+        </div>
+      </div>
         </div>
       </div>
     </div>
@@ -3179,7 +3385,7 @@ window.addEventListener('error', function(ev) {
       <i class="fa-solid fa-circle-info" style="color:var(--brand-warn)"></i> <strong>Google Apps Script Sandbox:</strong> Google's Web App iframe blocks direct browser microphone prompts. <strong>Tap the transcript box below and press your keyboard's mic</strong> (Gboard mic on Android, iOS dictation, or <code>Win + H</code> on Windows) — your speech is parsed live!
     </div>
 
-    <div style="display:flex; align-items:center; gap:16px; background:var(--bg-main); border:1px solid var(--surface-border); border-radius:12px; padding:12px 16px; margin-bottom:12px;">
+    <div class="voice-mic-row">
       <button id="voiceRecordBtn" onclick="toggleVoiceRecording()" style="width:56px; height:56px; border-radius:50%; background:rgba(0,145,255,0.12); color:var(--brand-accent); border:2px solid var(--brand-accent); font-size:1.45rem; cursor:pointer; transition:all 0.3s; display:flex; align-items:center; justify-content:center; flex-shrink:0;">
         <i class="fa-solid fa-microphone" id="voiceRecordIcon"></i>
       </button>
@@ -3187,11 +3393,11 @@ window.addEventListener('error', function(ev) {
         <div id="voiceStatusText" style="font-size:0.84rem; font-weight:700; color:var(--text-primary);">
           Tap microphone to start speaking
         </div>
-        <div style="font-size:0.74rem; color:var(--text-secondary); margin-top:2px;">
+        <div style="font-size:0.74rem; color:var(--text-secondary); margin-top:2px; line-height:1.4;">
           Say e.g. <em>"Spent 450 for coffee via Instant Pay next Groceries 1200 from HDFC"</em>
         </div>
       </div>
-      <button class="btn-primary btn-sm" onclick="saveVoiceToPendingReview(true)" title="Add current transcript to Review Queue and clear for next voice entry" aria-label="Add current transcript to Review Queue and clear for next voice entry">
+      <button class="btn-primary btn-sm voice-add-next-btn" onclick="saveVoiceToPendingReview(true)" title="Add current transcript to Review Queue and clear for next voice entry" aria-label="Add current transcript to Review Queue and clear for next voice entry">
         <i class="fa-solid fa-plus"></i> Add &amp; Next
       </button>
     </div>
@@ -3225,15 +3431,15 @@ window.addEventListener('error', function(ev) {
 
     <!-- Multi-Entry Staged Queue List inside Voice Modal -->
     <div style="background:var(--bg-main); border:1px solid var(--surface-border); border-radius:10px; padding:12px; margin-bottom:14px;">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; flex-wrap:wrap; gap:6px;">
+      <div class="voice-queue-header">
         <span style="font-size:0.75rem; font-weight:700; color:var(--brand-warn); text-transform:uppercase; letter-spacing:0.7px;">
           <i class="fa-solid fa-layer-group"></i> Staged Entries in Review Tab (<span id="voiceModalQueueCount">2</span>)
         </span>
-        <div style="display:flex; gap:6px;">
-          <button class="btn-outline btn-sm" style="padding:3px 8px; font-size:0.72rem;" onclick="closeVoiceModal(); switchTab('review', el('navItemReview'));">
+        <div class="voice-queue-actions">
+          <button class="btn-outline btn-sm" style="padding:4px 8px; font-size:0.72rem;" onclick="closeVoiceModal(); switchTab('review', el('navItemReview'));">
             <i class="fa-solid fa-up-right-from-square"></i> Open Full Review Tab
           </button>
-          <button class="btn-primary btn-sm" style="padding:3px 8px; font-size:0.72rem; background:var(--brand-success);" onclick="approveAllStagingEntries()">
+          <button class="btn-primary btn-sm" style="padding:4px 8px; font-size:0.72rem; background:var(--brand-success);" onclick="approveAllStagingEntries()">
             <i class="fa-solid fa-check-double"></i> Save All to Table
           </button>
         </div>
@@ -3241,8 +3447,8 @@ window.addEventListener('error', function(ev) {
       <div id="voiceModalQueueList" style="max-height:180px; overflow-y:auto; display:flex; flex-direction:column; gap:8px;"></div>
     </div>
 
-    <div style="display:flex; gap:8px; flex-wrap:wrap;">
-      <button class="btn-primary" style="flex:1; padding:12px;" onclick="saveVoiceToPendingReview(true)"><i class="fa-solid fa-plus"></i> + Add Entry &amp; Continue</button>
+    <div class="voice-footer-actions">
+      <button class="btn-primary" style="flex:1; padding:12px;" onclick="saveVoiceToPendingReview(true)"><i class="fa-solid fa-plus"></i> Add Entry &amp; Continue</button>
       <button class="btn-outline" style="flex:1; padding:12px;" onclick="saveVoiceToPendingReview(false)"><i class="fa-solid fa-inbox"></i> Save to Review Sheet</button>
       <button class="btn-outline" style="flex:1; padding:12px;" onclick="approveVoiceImmediately()"><i class="fa-solid fa-check-double" style="color:var(--brand-success)"></i> Approve &amp; Log Now</button>
     </div>
@@ -4114,7 +4320,29 @@ function renderRebalancingMetrics() {
 // ---------- DOM HELPERS & GLOBAL STATE ----------
 const el = (id) => document.getElementById(id);
 const val = (id) => el(id) ? el(id).value : '';
-const setVal = (id, v) => { if(el(id)) el(id).value = v; };
+const setVal = (id, v) => {
+  const node = el(id);
+  if (!node) return;
+  const strVal = (v === null || v === undefined) ? '' : String(v);
+  if (node.tagName === 'SELECT' && strVal !== '') {
+    const exists = Array.from(node.options).some(o => o.value === strVal);
+    if (!exists) {
+      const opt = document.createElement('option');
+      opt.value = strVal;
+      opt.textContent = strVal;
+      node.appendChild(opt);
+    }
+  }
+  node.value = strVal;
+  node.classList.remove('omb-field-invalid');
+  if (node.parentNode && node.parentNode.classList && node.parentNode.classList.contains('omb-ctrl-wrap')) {
+    const trig = node.parentNode.querySelector('.omb-select-trigger, .omb-picker-trigger');
+    if (trig) trig.classList.remove('omb-field-invalid');
+  }
+  if (typeof window.syncAllModernControls === 'function' && node._ombEnhanced) {
+    try { node.dispatchEvent(new Event('omb-sync')); } catch (e) {}
+  }
+};
 const setText = (id, v) => { if(el(id)) el(id).textContent = v; };
 const setHtml = (id, v) => { if(el(id)) el(id).innerHTML = v; };
 
@@ -6036,8 +6264,8 @@ function renderReviewTab() {
         <h4 style="margin:0 0 6px 0; color:var(--text-primary); font-size:1.1rem;">No Pending Entries in Review Tab</h4>
         <p style="font-size:0.84rem; margin:0 0 18px 0;">Use the Voice option to dictate multiple entries, scan a receipt, or add a blank draft row.</p>
         <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap;">
-          <button class="btn-primary btn-sm" onclick="openVoiceModal()"><i class="fa-solid fa-microphone"></i> + Dictate Multiple Voice Entries</button>
-          <button class="btn-outline btn-sm" onclick="addBlankStagingEntry()"><i class="fa-solid fa-plus"></i> + Add Blank Draft Row</button>
+          <button class="btn-primary btn-sm" onclick="openVoiceModal()"><i class="fa-solid fa-microphone"></i> Dictate Multiple Voice Entries</button>
+          <button class="btn-outline btn-sm" onclick="addBlankStagingEntry()"><i class="fa-solid fa-plus"></i> Add Blank Draft Row</button>
         </div>
       </div>
     `;
@@ -6464,16 +6692,16 @@ function renderVoiceModalQueue() {
   }
 
   listEl.innerHTML = pending.map((item, idx) => `
-    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:8px 10px; border-radius:8px; background:var(--surface-light); border:1px solid var(--surface-border); font-size:0.78rem; flex-wrap:wrap;">
-      <div style="display:flex; align-items:center; gap:6px; flex:1; min-width:180px;">
+    <div class="voice-staged-item">
+      <div class="voice-staged-fields">
         <span class="table-chip" style="font-size:0.65rem; padding:2px 6px; color:${item.Type==='INCOME'?'var(--brand-success)':(item.Type==='EXPENSE'?'var(--brand-danger)':'var(--brand-accent)')}">${escapeHtml(item.Type)}</span>
-        <input type="number" class="stg-field-inp" data-stg-idx="${idx}" data-stg-field="Amount" value="${item.Amount || 0}" step="1" style="width:82px; padding:4px 6px; border-radius:5px; background:var(--bg-main); border:1px solid var(--surface-border); color:var(--text-primary); font-weight:700; font-size:0.8rem;">
-        <input type="text" class="stg-field-inp" data-stg-idx="${idx}" data-stg-field="Category" value="${safeAttr(item.Category || '')}" style="width:95px; padding:4px 6px; border-radius:5px; background:var(--bg-main); border:1px solid var(--surface-border); color:var(--text-primary); font-size:0.76rem;">
-        <input type="text" class="stg-field-inp" data-stg-idx="${idx}" data-stg-field="Notes" value="${safeAttr(item.Notes || '')}" placeholder="Notes..." style="flex:1; min-width:80px; padding:4px 6px; border-radius:5px; background:var(--bg-main); border:1px solid var(--surface-border); color:var(--text-primary); font-size:0.76rem;">
+        <input type="number" class="stg-field-inp voice-inp-amt" data-stg-idx="${idx}" data-stg-field="Amount" value="${item.Amount || 0}" step="1" style="width:82px; padding:4px 6px; border-radius:5px; background:var(--bg-main); border:1px solid var(--surface-border); color:var(--text-primary); font-weight:700; font-size:0.8rem;">
+        <input type="text" class="stg-field-inp voice-inp-cat" data-stg-idx="${idx}" data-stg-field="Category" value="${safeAttr(item.Category || '')}" style="width:105px; padding:4px 6px; border-radius:5px; background:var(--bg-main); border:1px solid var(--surface-border); color:var(--text-primary); font-size:0.76rem;">
+        <input type="text" class="stg-field-inp voice-inp-notes" data-stg-idx="${idx}" data-stg-field="Notes" value="${safeAttr(item.Notes || '')}" placeholder="Notes..." style="flex:1; min-width:80px; padding:4px 6px; border-radius:5px; background:var(--bg-main); border:1px solid var(--surface-border); color:var(--text-primary); font-size:0.76rem;">
       </div>
-      <div style="display:flex; gap:5px; align-items:center;">
-        <button class="btn-primary btn-sm" style="padding:4px 8px; font-size:0.7rem; background:var(--brand-success);" data-action="stg-approve" data-id="${idx}" title="Save to Actual Table" aria-label="Save to Actual Table"><i class="fa-solid fa-check"></i> Save</button>
-        <button class="btn-outline btn-sm" style="padding:4px 8px; font-size:0.7rem; color:var(--brand-danger);" data-action="stg-discard" data-id="${idx}" title="Remove" aria-label="Remove"><i class="fa-solid fa-trash"></i></button>
+      <div class="voice-staged-btns">
+        <button class="btn-primary btn-sm" style="padding:4px 10px; font-size:0.72rem; background:var(--brand-success);" data-action="stg-approve" data-id="${idx}" title="Save to Actual Table" aria-label="Save to Actual Table"><i class="fa-solid fa-check"></i> Save</button>
+        <button class="btn-outline btn-sm" style="padding:4px 8px; font-size:0.72rem; color:var(--brand-danger);" data-action="stg-discard" data-id="${idx}" title="Remove" aria-label="Remove"><i class="fa-solid fa-trash"></i></button>
       </div>
     </div>
   `).join('');
@@ -6919,25 +7147,61 @@ function applyBranding() {
   applyAppBrandingIdentity(null, null, null);
   const icon = el('themeIcon');
   const metaTheme = el('metaThemeColor');
-  if (configMap.ThemeMode === 'light') { 
+  const appleBar = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
+  const isLight = configMap.ThemeMode === 'light';
+  const barColor = isLight ? '#e6e8eb' : '#0b0f19';
+  if (isLight) {
     document.documentElement.classList.add('light-mode');
     if (typeof refreshUI === 'function') setTimeout(() => refreshUI(), 0);
-    if(icon) icon.className = 'fa-solid fa-sun'; 
-    if(metaTheme) metaTheme.content = '#f6f8fa';
-  } else { 
+    if (icon) icon.className = 'fa-solid fa-sun';
+    if (metaTheme) metaTheme.content = barColor;
+    if (appleBar) appleBar.content = 'default';
+  } else {
     document.documentElement.classList.remove('light-mode');
     if (typeof refreshUI === 'function') setTimeout(() => refreshUI(), 0);
-    if(icon) icon.className = 'fa-solid fa-moon'; 
-    if(metaTheme) metaTheme.content = '#0b0f19';
+    if (icon) icon.className = 'fa-solid fa-moon';
+    if (metaTheme) metaTheme.content = barColor;
+    if (appleBar) appleBar.content = 'black-translucent';
   }
+  try {
+    if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.OpenMoneybookWidget && typeof window.Capacitor.Plugins.OpenMoneybookWidget.setStatusBarTheme === 'function') {
+      window.Capacitor.Plugins.OpenMoneybookWidget.setStatusBarTheme({ light: isLight, color: barColor });
+    }
+  } catch (e) {}
+}
+
+let _activeSettingsSubTab = 'cloud';
+function switchSettingsSubTab(paneKey) {
+  _activeSettingsSubTab = paneKey || 'cloud';
+  const tab = el('tab-settings');
+  if (!tab) return;
+  const searchInp = el('settingsSearch');
+  if (searchInp && searchInp.value) {
+    searchInp.value = '';
+    const cnt = el('settingsSearchCount');
+    if (cnt) cnt.textContent = '';
+  }
+  tab.querySelectorAll('.settings-subtab-btn').forEach(b => {
+    b.classList.toggle('active', b.getAttribute('data-settings-tab') === _activeSettingsSubTab);
+  });
+  tab.querySelectorAll('.settings-pane').forEach(p => {
+    const isAct = p.getAttribute('data-settings-pane') === _activeSettingsSubTab;
+    p.classList.toggle('active', isAct);
+    p.style.display = '';
+  });
+  tab.querySelectorAll('.settings-pane .card').forEach(c => {
+    c.style.display = '';
+  });
 }
 
 function openConnectionSettings(ev) {
   if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
   const settingsNav = document.querySelector('.nav-item[data-tab="settings"]');
   switchTab('settings', settingsNav);
+  const useCloud = (location.protocol === 'http:' || location.protocol === 'https:') && Boolean(window.OpenMoneybookPWA);
+  switchSettingsSubTab(useCloud ? 'cloud' : 'general');
   setTimeout(() => {
-    const card = el('settingsConnectionCard') || el('dbLinkBtn');
+    const card = useCloud ? (el('pwaSyncCard') || el('settingsConnectionCard')) : (el('settingsConnectionCard') || el('dbLinkBtn'));
     if (card && typeof card.scrollIntoView === 'function') {
       card.scrollIntoView({ behavior: 'smooth', block: 'center' });
       const prevShadow = card.style.boxShadow;
@@ -10849,12 +11113,50 @@ function handleTxnTypeChange() {
 // ---------- UNIFIED RECORD SUBMIT (WITH DUPLICATE BLOCKING & CASCADING ACCOUNT RENAME) ----------
 function submitRecord(schema, modalId) {
   let isValid = true;
-  document.querySelectorAll(`#${modalId} input[required], #${modalId} select[required]`).forEach(elem => {
-    if (elem.offsetParent === null) return;
-    if (!elem.value) { isValid = false; elem.style.borderColor = 'var(--brand-danger)'; }
-    else { elem.style.borderColor = 'var(--surface-border)'; }
+  const missingLabels = [];
+  let firstInvalidTarget = null;
+  document.querySelectorAll(`#${modalId} input[required], #${modalId} select[required], #${modalId} textarea[required]`).forEach(elem => {
+    const wrap = elem.closest('.omb-ctrl-wrap');
+    const visualTarget = wrap ? (wrap.querySelector('.omb-select-trigger, .omb-picker-trigger') || elem) : elem;
+    const row = elem.closest('.form-row, .form-group, div');
+    const isHidden = (visualTarget.offsetParent === null) || (row && window.getComputedStyle(row).display === 'none');
+    if (isHidden) {
+      elem.classList.remove('omb-field-invalid');
+      if (visualTarget !== elem) visualTarget.classList.remove('omb-field-invalid');
+      return;
+    }
+    const v = String(elem.value || '').trim();
+    if (!v) {
+      isValid = false;
+      elem.classList.add('omb-field-invalid');
+      if (visualTarget !== elem) visualTarget.classList.add('omb-field-invalid');
+      if (!firstInvalidTarget) firstInvalidTarget = visualTarget;
+      const lbl = elem.id ? document.querySelector(`label[for="${elem.id}"]`) : null;
+      const lblText = (lbl ? lbl.textContent : (elem.getAttribute('aria-label') || elem.placeholder || elem.id || 'Required field')).replace(/\s*\*\s*$/, '').trim();
+      if (lblText && !missingLabels.includes(lblText)) missingLabels.push(lblText);
+      const clearInvalid = () => {
+        if (String(elem.value || '').trim()) {
+          elem.classList.remove('omb-field-invalid');
+          if (visualTarget !== elem) visualTarget.classList.remove('omb-field-invalid');
+        }
+      };
+      elem.addEventListener('input', clearInvalid, { once: true });
+      elem.addEventListener('change', clearInvalid, { once: true });
+    } else {
+      elem.classList.remove('omb-field-invalid');
+      if (visualTarget !== elem) visualTarget.classList.remove('omb-field-invalid');
+    }
   });
-  if (!isValid) { showToast('Please complete required fields', false); return; }
+  if (!isValid) {
+    if (firstInvalidTarget && typeof firstInvalidTarget.scrollIntoView === 'function') {
+      try { firstInvalidTarget.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
+    }
+    const msg = missingLabels.length
+      ? `Please complete required fields: ${missingLabels.slice(0, 4).join(', ')}`
+      : 'Please complete required fields';
+    showToast(msg, false);
+    return;
+  }
 
   const currentEdit = editContext;
 
@@ -11753,8 +12055,8 @@ function renderSplitsTab() {
     const lentAmt = st.payer === 'You' ? Math.max(0, safeNum(s.TotalAmount, 0) - safeNum(s.YourShare, 0)) : 0;
     const borrowedAmt = st.payer !== 'You' ? safeNum(s.YourShare, 0) : 0;
     const paidByCellHtml = st.payer === 'You'
-      ? `<span class="table-chip" style="font-size:0.74rem; background:rgba(46,160,67,0.14); color:var(--brand-success); font-weight:700;">${escapeHtml(selfLbl)} lent ${formatINR(lentAmt)}</span>`
-      : `<strong>${escapeHtml(st.payer)}</strong> <span class="table-chip" style="font-size:0.7rem; background:rgba(218,54,51,0.14); color:var(--brand-danger); margin-left:4px;">${escapeHtml(selfLbl)} borrowed ${formatINR(borrowedAmt)}</span>`;
+      ? `<div class="split-paid-stack"><span class="table-chip" style="font-size:0.73rem; background:rgba(46,160,67,0.14); color:var(--brand-success); font-weight:700; white-space:normal;">${escapeHtml(selfLbl)} lent ${formatINR(lentAmt)}</span></div>`
+      : `<div class="split-paid-stack"><strong style="font-size:0.8rem;">${escapeHtml(st.payer)} paid</strong><span class="table-chip" style="font-size:0.71rem; background:rgba(218,54,51,0.14); color:var(--brand-danger); font-weight:700; white-space:normal;">${borrowedAmt > 0 ? `${escapeHtml(selfLbl)} borrowed ${formatINR(borrowedAmt)}` : `${escapeHtml(selfLbl)} share ₹0`}</span></div>`;
 
     const statusPills = Object.entries(st.parts).filter(([k]) => k !== st.payer).map(([k, v]) => {
       const displayPerson = k === 'You' ? selfLbl : k;
@@ -11772,8 +12074,8 @@ function renderSplitsTab() {
 
     return `<tr data-amt="${safeNum(s.TotalAmount, 0)}">
       <td data-sort="${parseLocalDate(s.Date).getTime()}" style="font-size:0.8rem; color:var(--text-secondary);">${dtFmt}${agingHtml}</td>
-      <td>${s.GroupName ? `<span class="table-chip" style="${getChipStyle(s.GroupName)}">${escapeHtml(s.GroupName)}</span>` : '<span style="color:var(--text-secondary);font-size:0.78rem;">Individual</span>'} <span class="table-chip" style="${getChipStyle(s.Category || 'Miscellaneous')}; font-size:0.68rem;">${escapeHtml(s.Category || 'Misc')}</span></td>
-      <td>${paidByCellHtml}</td>
+      <td style="white-space:normal; overflow:visible; text-overflow:clip;"><div class="split-gc-stack">${s.GroupName ? `<span class="table-chip" style="${getChipStyle(s.GroupName)}">${escapeHtml(s.GroupName)}</span>` : '<span style="color:var(--text-secondary);font-size:0.76rem;font-weight:600;">Individual</span>'}<span class="table-chip" style="${getChipStyle(s.Category || 'Miscellaneous')}; font-size:0.68rem;">${escapeHtml(s.Category || 'Misc')}</span></div></td>
+      <td style="min-width:170px; max-width:none; white-space:normal; overflow:visible; text-overflow:clip;">${paidByCellHtml}</td>
       <td style="min-width:190px; max-width:290px; white-space:normal;">${chips}</td>
       <td data-sort="${safeNum(s.TotalAmount, 0)}" style="font-weight:700;">${formatINRPrecise(s.TotalAmount)}</td>
       <td data-sort="${safeNum(s.YourShare, 0)}" style="color:var(--brand-accent); font-weight:700;">${formatINRPrecise(s.YourShare)}</td>
@@ -15550,7 +15852,7 @@ function saveLoanLinkMigrations() {
 // ============================================================================
 const DEFAULT_APP_NAME = 'OpenMoneybook';
 const DEFAULT_APP_SUBTITLE = 'Personal Finance & Freedom';
-const DEFAULT_APP_VERSION = '1.40';
+const DEFAULT_APP_VERSION = '1.41';
 let APP_BRAND_NAME = '__APP_NAME__';
 let APP_BRAND_SUBTITLE = '__APP_SUBTITLE__';
 let APP_RELEASE_VERSION = 'v__APP_VERSION__';
@@ -15647,7 +15949,7 @@ function renderSetupDoctor() {
   const accessWarn = gas && sys.deploymentAccessWarning === true;
   const items = [
     { k: 'App & Version', v: `${getAppName()} v${getAppVersion()} (Schema v${(db && db._schemaVersion) || '2.21'})`, ok: true },
-    { k: 'Environment', v: gas ? (sys.spreadsheetBound === false ? 'Apps Script (Standalone)' : 'Apps Script (Sheet-Bound)') : 'Local Interactive Sandbox', ok: true },
+    { k: 'Environment', v: gas ? (sys.pwaMode ? (window.Capacitor ? 'Android App (Direct Google Sheets)' : 'PWA Web App (Direct Google Sheets)') : (sys.spreadsheetBound === false ? 'Apps Script (Standalone)' : 'Apps Script (Sheet-Bound)')) : 'Local Interactive Sandbox', ok: true },
     { k: 'Access Identity', v: !gas ? 'Local preview' : (accessWarn ? 'Email blank — verify "Only myself"' : 'Owner email verified'), ok: !accessWarn },
     { k: 'Pending Journals', v: pendingCount === 0 ? 'None (Clean)' : `${pendingCount} unfinished — Resume above`, ok: pendingCount === 0 },
     { k: 'Browser Cache', v: configMap.SharedDeviceMode === 'true' ? 'Disabled (Shared Device Mode)' : (configMap.AuthEnabled === 'true' ? 'Disabled (Privacy Cover ON)' : 'Enabled for fast startup'), ok: true }
@@ -15775,15 +16077,27 @@ function filterSettingsCards(query) {
   const q = String(query || '').trim().toLowerCase();
   const tab = el('tab-settings');
   if (!tab) return;
-  const cards = Array.from(tab.querySelectorAll('.card')).slice(1); // skip the top search card
+  const panes = Array.from(tab.querySelectorAll('.settings-pane'));
+  const cards = Array.from(tab.querySelectorAll('.settings-pane .card'));
+  if (!q) {
+    panes.forEach(p => {
+      p.style.display = '';
+      p.classList.toggle('active', p.getAttribute('data-settings-pane') === _activeSettingsSubTab);
+    });
+    cards.forEach(c => { c.style.display = ''; });
+    const cnt = el('settingsSearchCount');
+    if (cnt) cnt.textContent = '';
+    return;
+  }
   let visible = 0;
+  panes.forEach(p => { p.style.display = 'block'; });
   cards.forEach(c => {
-    const match = !q || (c.textContent || '').toLowerCase().includes(q);
+    const match = (c.textContent || '').toLowerCase().includes(q);
     c.style.display = match ? '' : 'none';
     if (match) visible++;
   });
   const cnt = el('settingsSearchCount');
-  if (cnt) cnt.textContent = q ? `${visible} of ${cards.length} sections` : '';
+  if (cnt) cnt.textContent = `${visible} of ${cards.length} sections`;
 }
 
 function formatFriendlyError(err, context) {
@@ -16505,9 +16819,24 @@ window.addEventListener('beforeunload', (e) => {
     const linkedTitle = document.getElementById('pwaLinkedSheetTitle');
     const linkedId = document.getElementById('pwaLinkedSheetId');
     const cidInput = document.getElementById('pwaClientIdInput');
+    const redirInput = document.getElementById('pwaRedirectUriInput');
+    const scopeText = document.getElementById('pwaScopeText');
+    const legacyBtn = document.getElementById('btnPwaLegacyOptIn');
     if (!pwa) return;
     const st = pwa.getAuthStatus();
     if (cidInput && !cidInput.value && pwa.getClientId()) cidInput.value = pwa.getClientId();
+    if (redirInput && !redirInput.value && typeof pwa.getOAuthRedirectUri === 'function') {
+      const rUri = pwa.getOAuthRedirectUri();
+      if (rUri) redirInput.value = rUri;
+    }
+    if (scopeText) {
+      scopeText.textContent = st.legacySheetsScope
+        ? 'Existing Sheet Access Enabled (Sheets read/write + drive.file)'
+        : 'Privacy Mode: Restricted to OpenMoneybook Sheets only (drive.file)';
+    }
+    if (legacyBtn) {
+      legacyBtn.style.display = st.legacySheetsScope ? 'none' : 'inline-flex';
+    }
     const hasSheet = Boolean(st.spreadsheetId);
     if (linkedBox) linkedBox.style.display = hasSheet ? 'block' : 'none';
     if (linkedTitle) linkedTitle.textContent = st.spreadsheetTitle || 'OpenMoneybook Ledger';
@@ -16657,8 +16986,44 @@ window.addEventListener('beforeunload', (e) => {
       if (typeof backgroundSync === 'function') backgroundSync(false);
       if (typeof showToast === 'function') showToast('Linked existing Google Sheet and synced!');
     } catch (err) {
+      const msg = (err && err.message) ? err.message : String(err);
+      if ((err && err.code === 'EXISTING_SHEET_SCOPE_REQUIRED') || msg.includes('EXISTING_SHEET_SCOPE_REQUIRED') || msg.includes('Authorize Existing Sheet')) {
+        const box = document.getElementById('pwaLegacyScopeBox');
+        if (box) {
+          box.style.display = 'block';
+          try { box.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
+        }
+      }
+      if (typeof showToast === 'function') showToast(msg, false);
+    }
+  };
+
+  window.pwaAuthorizeLegacyScopeAction = async function () {
+    if (!window.OpenMoneybookPWA || typeof window.OpenMoneybookPWA.signInWithLegacySheetsScope !== 'function') return;
+    try {
+      if (typeof showToast === 'function') showToast('Opening Google authorization for existing Sheet access...');
+      await window.OpenMoneybookPWA.signInWithLegacySheetsScope();
+      const box = document.getElementById('pwaLegacyScopeBox');
+      if (box) box.style.display = 'none';
+      const inp = document.getElementById('pwaExistingSheetInput');
+      if (inp && inp.value.trim()) {
+        await window.OpenMoneybookPWA.linkSpreadsheetById(inp.value.trim());
+        inp.value = '';
+      }
+      window.refreshPwaSettingsUi();
+      if (typeof backgroundSync === 'function') backgroundSync(false);
+      if (typeof showToast === 'function') showToast('Existing Sheet access authorized and synced!');
+    } catch (err) {
       if (typeof showToast === 'function') showToast(err && err.message ? err.message : String(err), false);
     }
+  };
+
+  window.pwaSaveRedirectUriAction = function () {
+    if (!window.OpenMoneybookPWA || typeof window.OpenMoneybookPWA.setOAuthRedirectUri !== 'function') return;
+    const inp = document.getElementById('pwaRedirectUriInput');
+    window.OpenMoneybookPWA.setOAuthRedirectUri(inp ? inp.value.trim() : '');
+    window.refreshPwaSettingsUi();
+    if (typeof showToast === 'function') showToast('OAuth Redirect URI saved locally.');
   };
 
   window.pwaSaveClientIdAction = function () {
@@ -17104,7 +17469,7 @@ window.addEventListener('beforeunload', (e) => {
     _activePopover = { backdrop, panel, anchorEl: triggerBtn, isSheet: isMobile };
     positionPopover(panel, triggerBtn, isMobile);
     pushSentinelState('dropdown');
-    if (sel.options.length > 5) setTimeout(() => { try { searchInput.focus({ preventScroll: true }); } catch (e) {} }, 20);
+    try { searchInput.focus({ preventScroll: true }); } catch (e) { try { searchInput.focus(); } catch (e2) {} }
   }
 
   function enhanceSelect(sel) {
@@ -17126,6 +17491,7 @@ window.addEventListener('beforeunload', (e) => {
     sel._ombTrigger = btn;
 
     sel.addEventListener('change', () => syncModernSelect(sel));
+    sel.addEventListener('omb-sync', () => syncModernSelect(sel));
     const mo = new MutationObserver(() => syncModernSelect(sel));
     mo.observe(sel, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'style'] });
     syncModernSelect(sel);
@@ -17630,10 +17996,20 @@ window.addEventListener('beforeunload', (e) => {
   // =========================================================================
   let _pendingQuickDeepLinkUrl = '';
   function handleQuickDeepLink(urlStr) {
-    const s = String(urlStr || '').toLowerCase();
-    if (!s.includes('quick/expense') && !s.includes('quick=expense') && !s.includes('quick/income') && !s.includes('quick=income') && !s.includes('quick/split') && !s.includes('quick=split')) {
+    const raw = String(urlStr || '');
+    const s = raw.toLowerCase();
+    if (s.startsWith('openmoneybook://oauth') || s.includes('://oauth?') || s.includes('://oauth#')) {
+      if (window.OpenMoneybookPWA && typeof window.OpenMoneybookPWA.handleNativeOAuthCallback === 'function') {
+        window.OpenMoneybookPWA.handleNativeOAuthCallback(raw);
+      }
       return;
     }
+    const isQuick = s.includes('quick/expense') || s.includes('quick=expense')
+      || s.includes('quick/income') || s.includes('quick=income')
+      || s.includes('quick/transfer') || s.includes('quick=transfer')
+      || s.includes('quick/voice') || s.includes('quick=voice')
+      || s.includes('quick/split') || s.includes('quick=split');
+    if (!isQuick) return;
     if (typeof isAppLocked !== 'undefined' && isAppLocked) {
       _pendingQuickDeepLinkUrl = urlStr;
       return;
@@ -17646,6 +18022,13 @@ window.addEventListener('beforeunload', (e) => {
       if (typeof window.openModal === 'function') window.openModal('txnModal');
       const tSel = document.getElementById('tType');
       if (tSel) { tSel.value = 'INCOME'; tSel.dispatchEvent(new Event('change')); }
+    } else if (s.includes('quick/transfer') || s.includes('quick=transfer')) {
+      if (typeof window.openModal === 'function') window.openModal('txnModal');
+      const tSel = document.getElementById('tType');
+      if (tSel) { tSel.value = 'TRANSFER'; tSel.dispatchEvent(new Event('change')); }
+    } else if (s.includes('quick/voice') || s.includes('quick=voice')) {
+      if (typeof window.openVoiceModal === 'function') window.openVoiceModal();
+      else if (typeof window.openModal === 'function') window.openModal('voiceModal');
     } else if (s.includes('quick/split') || s.includes('quick=split')) {
       if (typeof window.openSplitModal === 'function') window.openSplitModal();
       else if (typeof window.openModal === 'function') window.openModal('splitModal');

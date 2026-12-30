@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Inject OpenMoneybook pure-Java Android widget, deep links, and Capacitor plugin."""
+"""Inject OpenMoneybook pure-Java Android widgets (Summary 4x2 + Quick-Add 4x1), OAuth/Quick deep links, and Capacitor plugin."""
 import os
 
 MF_PATH = "android/app/src/main/AndroidManifest.xml"
@@ -11,19 +11,31 @@ DEEP_LINK_XML = """
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="openmoneybook" android:host="quick" />
+                <data android:scheme="openmoneybook" android:host="oauth" />
             </intent-filter>"""
 
-WIDGET_RECEIVER_XML = """
+WIDGET_RECEIVERS_XML = """
         <receiver
             android:name=".OpenMoneybookWidgetProvider"
             android:exported="true"
-            android:label="OpenMoneybook Quick Summary">
+            android:label="OpenMoneybook Financial Summary (4x2)">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/openmoneybook_widget_info" />
+        </receiver>
+        <receiver
+            android:name=".OpenMoneybookQuickAddWidgetProvider"
+            android:exported="true"
+            android:label="OpenMoneybook Quick Add Bar (4x1)">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/openmoneybook_quick_add_widget_info" />
         </receiver>"""
 
 
@@ -37,7 +49,7 @@ def main():
     if 'android:scheme="openmoneybook"' not in mf:
         mf = mf.replace("</activity>", DEEP_LINK_XML + "\n        </activity>", 1)
     if "OpenMoneybookWidgetProvider" not in mf:
-        mf = mf.replace("</application>", WIDGET_RECEIVER_XML + "\n    </application>", 1)
+        mf = mf.replace("</application>", WIDGET_RECEIVERS_XML + "\n    </application>", 1)
 
     with open(MF_PATH, "w", encoding="utf-8") as f:
         f.write(mf)
@@ -66,7 +78,7 @@ def main():
             with open(MA_PATH, "w", encoding="utf-8") as f:
                 f.write(ma)
 
-    print("Injected OpenMoneybook Android widget, deep links, and plugin successfully.")
+    print("Injected OpenMoneybook Android widgets (4x2 + 4x1), OAuth/Quick deep links, and plugin successfully.")
 
 
 if __name__ == "__main__":
