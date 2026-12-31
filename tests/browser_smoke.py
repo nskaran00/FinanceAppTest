@@ -14,6 +14,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 with open(os.path.join(ROOT, "Index.html"), "r", encoding="utf-8") as f:
     raw_html = f.read()
 
+expected_version = re.search(r'const APP_VERSION = "([0-9.]+)"', open(os.path.join(ROOT, "Code.gs")).read()).group(1)
+
 offline_html = re.sub(r'<link[^>]+href=["\']https?://[^"\']+["\'][^>]*>', '', raw_html)
 offline_html = re.sub(r'<script[^>]+src=["\']https?://[^"\']+["\'][^>]*>\s*</script>', '', offline_html)
 
@@ -27,9 +29,18 @@ opts.add_argument("--window-size=1440,900")
 driver = webdriver.Chrome(options=opts)
 try:
     driver.get("about:blank")
+    # Keep the offline harness deterministic and exercise the release UI.
+    driver.execute_script("""
+      const original = window.fetch;
+      window.fetch = (url,opts) => url === 'https://api.github.com/repos/nskaran00/FinanceAppTest/releases/latest'
+        ? Promise.resolve({ok:true,json:async()=>({tag_name:'v99.10'})}) : original(url,opts);
+    """)
     fid = driver.execute_cdp_cmd("Page.getFrameTree", {})["frameTree"]["frame"]["id"]
     driver.execute_cdp_cmd("Page.setDocumentContent", {"frameId": fid, "html": offline_html})
     time.sleep(1.4)
+    assert driver.find_element(By.ID, "publishedReleaseLink").get_attribute("href") == "https://github.com/nskaran00/FinanceAppTest/releases/tag/v99.10"
+    driver.execute_script("document.getElementById('dismissRelease').click()")
+    assert driver.execute_script("return document.getElementById('publishedRelease').hidden")
     res = driver.execute_script("""
       const bootErr = getComputedStyle(document.getElementById('bootErrorBanner')).display !== 'none';
       const version = document.getElementById('appVersionBadge')?.textContent?.trim();
@@ -64,7 +75,7 @@ try:
     """)
     print("RENAME MODAL SMOKE:", json.dumps(rename_res, indent=2))
     assert rename_res.get("foundBtn") and rename_res.get("openOk") and rename_res.get("closedOk") and rename_res.get("stackedOk")
-    assert not res["bootErr"] and res["version"] == "v1.44"
+    assert not res["bootErr"] and res["version"] == "v" + expected_version
     # NEW-01 Regression Gate: Press Enter on #navItemSplits & verify zero SEVERE console errors
     nav_el = driver.find_element(By.ID, "navItemSplits")
     driver.execute_script("arguments[0].focus();", nav_el)
@@ -197,7 +208,7 @@ try:
     assert v141_res["catPreserved"] is True, f"setVal historical value failed: {v141_res}"
     assert v141_res["hasInvalidClass"] is True, f"Required field highlight failed: {v141_res}"
     assert v141_res["voiceOverflow"] <= 2, f"Voice modal horizontal overflow on mobile: {v141_res}"
-    assert v141_res["ver"] == "1.44", f"Expected version 1.41, got {v141_res}"
+    assert v141_res["ver"] == expected_version, f"Expected version {expected_version}, got {v141_res}"
 
 
     # v1.44 End-to-End Lifecycle Smoke Checks (Linked Cache Persistence, Offline Banner, Fresh-Sheet Onboarding, Always-Visible Currency Lock, PWA Mic Notice)
@@ -361,6 +372,85 @@ try:
     assert v144_res["visibleAfterConfirmClose"] is True, f"FAB stayed hidden after closeConfirm: {v144_res}"
     assert v144_res["visibleAfterEscape"] is True, f"FAB stayed hidden after Escape: {v144_res}"
     assert v144_res["chartOfflineThrew"] is False, f"refreshUI threw when Chart is undefined: {v144_res}"
+
+    # Real DOM with synthetic Sheet responses. Never request a user workbook.
+    driver.execute_cdp_cmd("Emulation.setDeviceMetricsOverride", {"width":320,"height":568,"deviceScaleFactor":1,"mobile":True})
+    privacy = driver.execute_async_script("""
+      const done = arguments[0];
+      (async () => {
+        switchTab('settings');
+        switchSettingsSubTab('general');
+        document.querySelector('#accentPalette button[title="Jade"]').click();
+        const picked = el('cfgColor').value === '#078259' && document.querySelectorAll('#accentPalette [aria-pressed=true]').length === 1;
+        let responseBook = 'other';
+        window.OpenMoneybookPWA = {getAuthStatus:()=>({connected:true,spreadsheetId:'active'})};
+        window.google = {script:{run:{
+          __isPwaBridge:true,
+          withSuccessHandler(cb){ this.ok=cb; return this; },
+          withFailureHandler(){ return this; },
+          getApplicationState(){ this.ok(JSON.stringify({
+            _sysInfo:{dbUrl:'https://docs.google.com/spreadsheets/d/'+responseBook+'/edit'},
+            Config:[{SettingKey:'AuthEnabled',SettingValue:false}]
+          })); }
+        }}};
+        configMap.AuthEnabled='true';
+        configMap.AuthPassphraseHash='pbkdf2$test';
+        checkAppSecurityState();
+        el('lockHelp').open=true;
+        const cover=el('appLockScreen');
+        const layout=cover.scrollWidth<=cover.clientWidth && getComputedStyle(cover).overflowY==='auto';
+        const linked=el('recoverySheet').href==='https://docs.google.com/spreadsheets/d/active/edit';
+        await recheckPrivacy();
+        const rejected=isAppLocked && getComputedStyle(cover).display==='flex';
+        responseBook='active';
+        await recheckPrivacy();
+        done({picked,layout,linked,rejected,unlocked:!isAppLocked && getComputedStyle(cover).display==='none'});
+      })().catch(err=>done({error:String(err)}));
+    """)
+    print("PRIVACY & ACCENT:",privacy)
+    assert "error" not in privacy and all(privacy.values())
+
+    # Use a local origin for actual IndexedDB persistence, with a synthetic bridge.
+    from pathlib import Path
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    class EmptyOrigin(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html")
+            self.end_headers()
+            self.wfile.write(b"<html></html>")
+
+    origin = ThreadingHTTPServer(("127.0.0.1", 0), EmptyOrigin)
+    threading.Thread(target=origin.serve_forever, daemon=True).start()
+    driver.get("http://127.0.0.1:%d/" % origin.server_port)
+    bridge = Path(ROOT, "sheets-api.js").read_text()
+    driver.execute_script("""
+      localStorage.setItem('omb_offline_outbox_v1',JSON.stringify([{qid:'legacy',method:'insertRecord',args:[]}]));
+    """)
+    driver.execute_script(bridge)
+    result = driver.execute_async_script("""
+      const done=arguments[0];
+      const h=OpenMoneybookPWA.__testHooks;
+      h.state.spreadsheetId='book';
+      Promise.all(['a','b'].map(id=>h.queueOfflineOp('insertRecord',['Transactions',{TransactionID:id}])))
+        .then(()=>done(h.loadOutbox().length)).catch(err=>done(String(err)));
+    """)
+    assert result == 3, result
+    driver.refresh()
+    driver.execute_script(bridge)
+    result = driver.execute_async_script("""
+      const done=arguments[0], app=OpenMoneybookPWA, h=app.__testHooks;
+      h.state.spreadsheetId='book';
+      const inserted=[];
+      h.rpc.insertRecord=async(name,row)=>inserted.push(row.TransactionID);
+      app.flushOfflineQueue().then(()=>done([inserted,app.getUnboundCount(),app.getOfflineQueueCount()])).catch(err=>done(String(err)));
+    """)
+    origin.shutdown()
+    origin.server_close()
+    assert result == [['a','b'],1,0],result
+    print("INDEXEDDB RESTART & FIFO:",result)
 
     print("ALL BROWSER SMOKE ASSERTIONS PASSED (4 VIEWPORTS)!")
 finally:

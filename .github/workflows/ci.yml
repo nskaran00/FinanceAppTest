@@ -14,6 +14,7 @@ jobs:
           python-version: "3.11"
       - name: Run Regression Suite (UTC, America/Los_Angeles, Asia/Kolkata)
         run: |
+          node --test tests/queue_recovery.js
           TZ=UTC node tests/run_tests.js
           TZ=America/Los_Angeles node tests/run_tests.js
           TZ=Asia/Kolkata node tests/run_tests.js
