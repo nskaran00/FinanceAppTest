@@ -1,11 +1,11 @@
 /*
- * OpenMoneybook Service Worker (v1.45) — True Offline-First + Fast Auto-Update
+ * OpenMoneybook Service Worker (v1.46) — True Offline-First + Fast Auto-Update
  * -------------------------------------------------------------------------
  * Uses resilient per-asset pre-caching (Promise.allSettled), skipWaiting()
- * for immediate activation, and a 2.5s network timeout fallback so opening
+ * for user-approved updates, and a 2.5s network timeout fallback so opening
  * the app offline or on flaky rural networks NEVER hangs.
  */
-const APP_VERSION = '1.45';
+const APP_VERSION = '1.46';
 const BUILD_STAMP = '__BUILD_SHA__';
 const CACHE_NAME = 'openmoneybook-shell-' + APP_VERSION + '-' + BUILD_STAMP;
 const CDN_CACHE_NAME = 'openmoneybook-cdn-v2';
@@ -54,7 +54,7 @@ function fetchWithTimeout(req, ms) {
 }
 
 self.addEventListener('install', (event) => {
-  self.skipWaiting();
+  if (!self.registration.active) self.skipWaiting();
   event.waitUntil(
     (async () => {
       const shellCache = await caches.open(CACHE_NAME);
@@ -105,7 +105,7 @@ self.addEventListener('fetch', (event) => {
   let url;
   try { url = new URL(req.url); } catch (e) { return; }
 
-  if (NEVER_INTERCEPT_HOSTS.has(url.hostname)) {
+  if (url.hostname === 'api.github.com' || NEVER_INTERCEPT_HOSTS.has(url.hostname)) {
     return;
   }
 

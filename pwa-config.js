@@ -1,5 +1,5 @@
 /*
- * OpenMoneybook PWA & Native Desktop/Mobile Configuration (v1.45)
+ * OpenMoneybook PWA & Native Desktop/Mobile Configuration (v1.46)
  * -------------------------------------------------------------------------
  * Pre-configured with your Google Cloud OAuth 2.0 Web Client ID.
  * On web hosts/forks, OAUTH_REDIRECT_URI automatically resolves to the current
@@ -24,6 +24,6 @@
     // Existing-sheet access (spreadsheets scope) is requested only when linking a pre-existing Sheet.
     SCOPES: 'https://www.googleapis.com/auth/drive.file openid email profile',
     LEGACY_SHEETS_SCOPE: 'https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.file openid email profile',
-    APP_VERSION: '1.45'
+    APP_VERSION: '1.46'
   };
 })();

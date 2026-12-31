@@ -607,7 +607,7 @@
       GOOGLE_CLIENT_ID: '',
       DEFAULT_SPREADSHEET_NAME: 'OpenMoneybook Ledger',
       SCOPES: 'https://www.googleapis.com/auth/drive.file openid email profile', LEGACY_SHEETS_SCOPE: 'https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.file openid email profile',
-      APP_VERSION: '1.44'
+      APP_VERSION: '1.46'
     };
   }
 
@@ -907,6 +907,7 @@
     if (opts && opts.body && !headers['Content-Type']) {
       headers['Content-Type'] = 'application/json';
     }
+    if ((writingBook && state.spreadsheetId !== writingBook) || (replayBook && state.spreadsheetId !== replayBook)) throw new Error('Workbook changed during sync');
     const res = await fetch(url, Object.assign({}, opts || {}, { headers }));
     if (res.status === 401) {
       state.accessToken = '';
@@ -968,15 +969,17 @@
     return state.sheetIdMap[sheetName];
   }
 
-  async function findOrCreateSpreadsheet() {
+  async function findOrCreateSpreadsheet(allowCreate = false) {
     // OM-017: Fail CLOSED when a spreadsheetId is already linked.
     // Never silently create a new blank spreadsheet on transient network/401/403/429/5xx errors.
     if (state.spreadsheetId) {
+      const requestedBook = state.spreadsheetId;
       try {
         const meta = await apiFetch(
           'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(state.spreadsheetId) + '?fields=spreadsheetId,properties(title,timeZone),sheets(properties(sheetId,title))',
           { method: 'GET' }
         );
+        if (requestedBook !== state.spreadsheetId || meta.spreadsheetId !== requestedBook) throw new Error('Workbook changed while loading');
         updateSheetIdMap(meta);
         setSpreadsheetId(meta.spreadsheetId, meta.properties && meta.properties.title);
         await ensureAllSheets(meta);
@@ -993,29 +996,14 @@
       }
     }
 
+    if (!allowCreate) throw new Error('No linked workbook. Connect Google Sheets first.');
     const targetName = getConfig().DEFAULT_SPREADSHEET_NAME || 'OpenMoneybook Ledger';
-    const q = encodeURIComponent("name='" + targetName.replace(/'/g, "\\'") + "' and mimeType='application/vnd.google-apps.spreadsheet' and trashed=false");
-    const list = await apiFetch(
-      'https://www.googleapis.com/drive/v3/files?q=' + q + '&fields=files(id,name)&orderBy=modifiedTime%20desc&pageSize=5',
-      { method: 'GET' }
-    );
-    if (list && Array.isArray(list.files) && list.files.length > 0) {
-      const foundId = list.files[0].id;
-      const meta = await apiFetch(
-        'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(foundId) + '?fields=spreadsheetId,properties(title,timeZone),sheets(properties(sheetId,title))',
-        { method: 'GET' }
-      );
-      updateSheetIdMap(meta);
-      setSpreadsheetId(meta.spreadsheetId, meta.properties && meta.properties.title);
-      await ensureAllSheets(meta);
-      return meta;
-    }
-
     const sheetDefs = Object.keys(DEFAULT_HEADERS).map((title) => ({ properties: { title } }));
     const created = await apiFetch('https://sheets.googleapis.com/v4/spreadsheets', {
       method: 'POST',
       body: JSON.stringify({ properties: { title: targetName }, sheets: sheetDefs })
     });
+    if (state.spreadsheetId) throw new Error('Workbook changed during creation');
     updateSheetIdMap(created);
     setSpreadsheetId(created.spreadsheetId, targetName);
     const valueData = Object.keys(DEFAULT_HEADERS).map((name) => ({
@@ -1148,6 +1136,18 @@
   }
 
   // Targeted single-row update (never touches other rows!)
+  async function verifyRowPosition(sheetName, headers, row, index, idColumn) {
+    const latest = await readSheetRaw(sheetName);
+    const id = headers.indexOf(idColumn);
+    const version = headers.indexOf('UpdatedAt');
+    const current = latest.rows[index];
+    if (id < 0 || !current || JSON.stringify(headers) !== JSON.stringify(latest.headers) ||
+        current[id] !== row[id] || (version >= 0 && current[version] !== row[version]) ||
+        latest.rows.filter(entry => entry[id] === row[id]).length !== 1) {
+      throw new Error('STALE_WRITE: Row changed or moved. Refresh before trying again.');
+    }
+  }
+
   async function updateSingleRowRaw(sheetName, rowNumber1Based, headers, rowValues, serverFormulaCols) {
     const hasFormulas = Boolean(serverFormulaCols && Object.keys(serverFormulaCols).length > 0);
     const sanitizedRow = headers.map((h, idx) => sanitizeCell(rowValues[idx], Boolean(hasFormulas && serverFormulaCols[h])));
@@ -1211,7 +1211,13 @@
   }
 
   function enqueue(fn) {
-    const next = state.writeQueue.then(fn, fn);
+    const origin = state.spreadsheetId;
+    const run = async () => {
+      if (state.spreadsheetId !== origin) throw new Error('Workbook changed before write');
+      writingBook = origin;
+      try { return await fn(); } finally { writingBook = ''; }
+    };
+    const next = state.writeQueue.then(run, run);
     state.writeQueue = next.catch(() => {});
     return next;
   }
@@ -1305,6 +1311,7 @@
         '/values:batchGet?' + rangesParam + '&valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=FORMATTED_STRING',
         { method: 'GET' }
       );
+      if (meta.spreadsheetId !== state.spreadsheetId) throw new Error('Workbook changed while loading');
       const archivedYears = extractArchivedYearsFromMeta(meta);
 
       const cfg = getConfig();
@@ -1312,7 +1319,7 @@
         _compact: true,
         _appName: (typeof global.DEFAULT_APP_NAME === 'string' && global.DEFAULT_APP_NAME) || 'OpenMoneybook',
         _appSubtitle: (typeof global.DEFAULT_APP_SUBTITLE === 'string' && global.DEFAULT_APP_SUBTITLE) || 'Personal Finance & Freedom',
-        _appVersion: cfg.APP_VERSION || '1.41',
+        _appVersion: cfg.APP_VERSION || '1.46',
         _schemaVersion: '2.21',
         sheets: {},
         _sysInfo: {
@@ -1547,6 +1554,7 @@
         const prevNeighborNext = (rowIdx + 1 < rows.length) ? rows[rowIdx + 1].slice() : null;
         const prevNeighborPrev = (rowIdx - 1 >= 0) ? rows[rowIdx - 1].slice() : null;
 
+        await verifyRowPosition(sheetName, headers, rows[rowIdx], rowIdx, idColumnName);
         // Targeted single-row PUT (zero full-sheet clear!)
         await updateSingleRowRaw(sheetName, rowIdx + 2, headers, objToRow(headers, finalObj), serverFormulaCols);
 
@@ -1559,6 +1567,7 @@
           post.rows.forEach((r, idx) => {
             if (String(r[postIdIdx]) === target) matchingIndices.push(idx);
           });
+          if (!matchingIndices.length) throw new Error('STALE_WRITE: Target missing after write.');
           if (matchingIndices.length > 1) {
             // Our PUT landed on a shifted neighbor row! Repair using append + deleteDimension (never clobbering).
             const staleIdx = matchingIndices.find((idx) => postUpdIdx < 0 || String(post.rows[idx][postUpdIdx]) !== nowIso);
@@ -1566,6 +1575,10 @@
             const missingNeighbor = [prevNeighborNext, prevNeighborPrev].find(
               (nb) => nb && String(nb[idIdx] || '') && !postIds.has(String(nb[idIdx]))
             );
+            if (!missingNeighbor || matchingIndices.length !== 2 || staleIdx === undefined ||
+                JSON.stringify(post.rows[staleIdx]) !== JSON.stringify(rows[rowIdx])) {
+              throw new Error('STALE_WRITE: Ambiguous row change. Inspect the Sheet before retrying.');
+            }
             if (missingNeighbor) {
               await appendRowsRaw(sheetName, [missingNeighbor]);
             }
@@ -1589,6 +1602,7 @@
         if (expectedUpdatedAt && updIdx >= 0 && String(rows[rowIdx][updIdx] || '') && String(rows[rowIdx][updIdx]) !== String(expectedUpdatedAt)) {
           throw new Error('STALE_WRITE: Record was modified on another device.');
         }
+        await verifyRowPosition(sheetName, headers, rows[rowIdx], rowIdx, idColumnName);
         try {
           await deleteRowsRaw(sheetName, [rowIdx]);
         } catch (delErr) {
@@ -1597,6 +1611,7 @@
             const vIdIdx = verify.headers.indexOf(idColumnName);
             const stillIdx = vIdIdx >= 0 ? verify.rows.findIndex((r) => String(r[vIdIdx]) === target) : -1;
             if (stillIdx >= 0) {
+              await verifyRowPosition(sheetName, headers, rows[rowIdx], stillIdx, idColumnName);
               await deleteRowsRaw(sheetName, [stillIdx]);
             }
           } else {
@@ -2458,7 +2473,11 @@
   let _flushingOutbox = false;
   let _outboxMem = [];
   let _deadLetterMem = [];
-  let _idbReady = false;
+  let writingBook = '', replayBook = '';
+  const belongs = item => Boolean(state.spreadsheetId && item.spreadsheetId === state.spreadsheetId &&
+    (!item.accountEmail || item.accountEmail === state.email));
+  const activeQueue = () => loadOutbox().filter(belongs);
+  const activeFailures = () => loadDeadLetter().filter(belongs);
 
   if (typeof navigator !== 'undefined' && navigator.storage && typeof navigator.storage.persist === 'function') {
     try { navigator.storage.persist().catch(() => {}); } catch (e) {}
@@ -2479,92 +2498,101 @@
     });
   }
 
-  async function idbGet(key) {
-    const db = await openOfflineDb();
-    if (!db) return undefined;
-    return new Promise((resolve) => {
-      try {
-        const tx = db.transaction(IDB_STORE, 'readonly');
-        const req = tx.objectStore(IDB_STORE).get(key);
-        req.onsuccess = () => resolve(req.result);
-        req.onerror = () => resolve(undefined);
-      } catch (e) { resolve(undefined); }
-    });
-  }
-
-  async function idbSet(key, val) {
-    const db = await openOfflineDb();
-    if (!db) return false;
-    return new Promise((resolve, reject) => {
-      try {
-        const tx = db.transaction(IDB_STORE, 'readwrite');
-        tx.objectStore(IDB_STORE).put(val, key);
-        tx.oncomplete = () => resolve(true);
-        tx.onerror = () => reject(tx.error || new Error('IndexedDB write failed'));
-      } catch (e) { reject(e); }
-    });
-  }
-
   function readLsArray(key) {
     try {
       if (typeof localStorage === 'undefined') return [];
       const raw = localStorage.getItem(key);
       const parsed = raw ? JSON.parse(raw) : [];
-      return Array.isArray(parsed) ? parsed : [];
-    } catch (e) { return []; }
+      if (Array.isArray(parsed)) return parsed;
+    } catch (e) { /* Preserve unreadable legacy data for recovery. */ }
+    throw new Error('STORAGE_UNREADABLE: Could not load offline operations.');
   }
 
-  // Hydrate initial memory mirror synchronously from localStorage, then upgrade from IndexedDB
-  _outboxMem = readLsArray(STORAGE_KEYS.OUTBOX_FALLBACK);
-  _deadLetterMem = readLsArray(STORAGE_KEYS.DEAD_LETTER_FALLBACK);
-  // Migrate legacy v1 outbox key if present
-  if (_outboxMem.length === 0 && typeof localStorage !== 'undefined') {
-    const legacy = readLsArray('omb_offline_outbox_v1');
-    if (legacy.length > 0) {
-      _outboxMem = legacy;
-      try { localStorage.removeItem('omb_offline_outbox_v1'); } catch (e) {}
-    }
-  }
-  openOfflineDb().then(async (db) => {
-    if (!db) return;
-    _idbReady = true;
-    const savedOut = await idbGet('outbox');
-    const savedDead = await idbGet('deadletter');
-    if (Array.isArray(savedOut) && savedOut.length > _outboxMem.length) _outboxMem = savedOut;
-    if (Array.isArray(savedDead) && savedDead.length > _deadLetterMem.length) _deadLetterMem = savedDead;
+  // Commit pending and failed operations together. Never publish a tentative write.
+  const snapshotKey = 'omb_queue_v3';
+  function loadOutbox() { return _outboxMem.slice(); }
+  function loadDeadLetter() { return _deadLetterMem.slice(); }
+  function publish(snapshot) {
+    _outboxMem = snapshot.pending;
+    _deadLetterMem = snapshot.failed;
     notifyQueueChanged();
-  }).catch(() => {});
-
-  function loadOutbox() {
-    return _outboxMem.slice();
   }
-
-  function loadDeadLetter() {
-    return _deadLetterMem.slice();
+  function localSnapshot() {
+    const raw = typeof localStorage !== 'undefined' && localStorage.getItem(snapshotKey);
+    if (raw) return JSON.parse(raw);
+    return {pending: readLsArray(STORAGE_KEYS.OUTBOX_FALLBACK).concat(readLsArray('omb_offline_outbox_v1')),
+      failed: readLsArray(STORAGE_KEYS.DEAD_LETTER_FALLBACK)};
   }
-
-  function persistQueuesOrThrow(nextOutbox, nextDeadLetter) {
-    let lsErr = null;
-    if (typeof localStorage !== 'undefined') {
+  function migrate(local, pending = [], failed = []) {
+    const seen = new Set();
+    function unique(item) {
+      if (!item.qid) return true;
+      const identity = JSON.stringify([item.spreadsheetId || '', item.accountEmail || '', item.qid]);
+      if (seen.has(identity)) return false;
+      seen.add(identity);
+      return true;
+    }
+    // Records seen only in an old mirror may already have committed. Hold for review.
+    const held = failed.concat(local.failed).filter(unique);
+    const live = local.pending.filter(unique);
+    held.push(...pending.filter(unique).map(item => ({...item, lastError:'Unconfirmed legacy copy'})));
+    return {pending:live, failed:held};
+  }
+  function commitQueue(change) {
+    if (typeof indexedDB === 'undefined') {
+      const snapshot = change(migrate(localSnapshot()));
+      try { localStorage.setItem(snapshotKey, JSON.stringify(snapshot)); }
+      catch (e) { throw new Error('STORAGE_QUOTA_EXCEEDED: Offline changes could not be saved.'); }
       try {
-        localStorage.setItem(STORAGE_KEYS.OUTBOX_FALLBACK, JSON.stringify(nextOutbox));
-        localStorage.setItem(STORAGE_KEYS.DEAD_LETTER_FALLBACK, JSON.stringify(nextDeadLetter));
-      } catch (e) {
-        lsErr = e;
+        for (const key of [STORAGE_KEYS.OUTBOX_FALLBACK,STORAGE_KEYS.DEAD_LETTER_FALLBACK,'omb_offline_outbox_v1']) localStorage.removeItem(key);
+      } catch (e) {}
+      publish(snapshot);
+      return;
+    }
+    return queueDb.then(db => new Promise((resolve,reject) => {
+      if (!db) return reject(new Error('STORAGE_UNAVAILABLE: Offline database unavailable'));
+      const tx = db.transaction(IDB_STORE,'readwrite');
+      const store = tx.objectStore(IDB_STORE);
+      const current = store.get(snapshotKey);
+      let snapshot;
+      function apply(previous) {
+        try {
+          snapshot = change(previous);
+          store.put(snapshot,snapshotKey);
+          store.delete('outbox');
+          store.delete('deadletter');
+        } catch (err) { tx.abort(); reject(err); }
       }
-    }
-    _outboxMem = nextOutbox.slice();
-    _deadLetterMem = nextDeadLetter.slice();
-    if (_idbReady) {
-      idbSet('outbox', _outboxMem).catch((e) => {
-        if (typeof global.showToast === 'function') global.showToast('Storage full! Export your queued offline backup immediately.', true);
-      });
-      idbSet('deadletter', _deadLetterMem).catch(() => {});
-    } else if (lsErr) {
-      // Never swallow QuotaExceededError silently when IndexedDB isn't available!
-      throw new Error('STORAGE_QUOTA_EXCEEDED: Local offline storage is full. Please export a backup or sync online before adding more offline entries.');
-    }
-    notifyQueueChanged();
+      current.onsuccess = () => {
+        if (current.result) return apply(current.result);
+        const out = store.get('outbox'), dead = store.get('deadletter');
+        dead.onsuccess = () => {
+          try { apply(migrate(localSnapshot(),out.result,dead.result)); }
+          catch (error) { tx.abort(); reject(error); }
+        };
+      };
+      tx.onabort = () => reject(tx.error || new Error('STORAGE_WRITE_FAILED'));
+      tx.oncomplete = () => {
+        publish(snapshot);
+        try {
+          for (const key of [snapshotKey, STORAGE_KEYS.OUTBOX_FALLBACK, STORAGE_KEYS.DEAD_LETTER_FALLBACK,'omb_offline_outbox_v1'])
+            localStorage.removeItem(key);
+        } catch (e) {}
+        resolve();
+      };
+    }));
+  }
+  function persistQueuesOrThrow(pending, failed) {
+    return commitQueue(() => ({pending,failed}));
+  }
+  const queueDb = openOfflineDb();
+  let hydration;
+  let queueUnavailable = false;
+  if (typeof indexedDB !== 'undefined') {
+    hydration = commitQueue(snapshot => snapshot);
+    hydration.catch(() => { queueUnavailable = true; notifyQueueChanged(); });
+  } else {
+    try { publish(migrate(localSnapshot())); } catch (e) { queueUnavailable = true; }
   }
 
   function extractAffectedIds(methodName, args) {
@@ -2602,10 +2630,9 @@
   }
 
   function queueOfflineOp(methodName, args) {
-    const list = loadOutbox();
     const tok = makeVersionToken();
     const item = {
-      qid: 'Q-' + Date.now() + '-' + Math.floor(Math.random() * 100000),
+      qid: 'Q-' + tok,
       queuedAt: tok,
       spreadsheetId: state.spreadsheetId || '',
       accountEmail: state.email || '',
@@ -2614,14 +2641,14 @@
       recordIds: extractAffectedIds(methodName, args),
       retries: 0
     };
-    list.push(item);
-    persistQueuesOrThrow(list, loadDeadLetter());
-    return JSON.stringify({ status: 'queued', queued: true, offlineQueued: true, qid: item.qid, updatedAt: tok });
+    const saved = commitQueue(({pending,failed}) => ({pending:pending.concat(item),failed}));
+    const receipt = () => JSON.stringify({ status: 'queued', queued: true, offlineQueued: true, qid: item.qid, updatedAt: tok });
+    return saved ? saved.then(receipt) : receipt();
   }
 
   function getQueuedRecordIdsSet() {
     const s = new Set();
-    loadOutbox().forEach((item) => {
+    activeQueue().forEach((item) => {
       if (Array.isArray(item.recordIds)) item.recordIds.forEach((id) => s.add(String(id)));
     });
     return s;
@@ -2648,25 +2675,40 @@
   }
 
   async function flushOfflineQueue() {
-    if (_flushingOutbox) return { flushed: 0, remaining: loadOutbox().length, failed: loadDeadLetter().length };
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) return { flushed: 0, remaining: loadOutbox().length, failed: loadDeadLetter().length };
-    if (loadOutbox().length === 0) return { flushed: 0, remaining: 0, failed: loadDeadLetter().length };
-    if (!state.spreadsheetId) return { flushed: 0, remaining: loadOutbox().length, failed: loadDeadLetter().length };
+    const book = state.spreadsheetId;
+    if (typeof navigator !== 'undefined' && navigator.locks?.request && book) {
+      return navigator.locks.request('omb-sync-' + book, async () => {
+        if (typeof indexedDB !== 'undefined') await commitQueue(snapshot => snapshot);
+        else publish(migrate(localSnapshot()));
+        return drainOfflineQueue(book);
+      });
+    }
+    return drainOfflineQueue(book);
+  }
 
+  async function drainOfflineQueue(book) {
+    if (hydration) await hydration;
+    if (book !== state.spreadsheetId) throw new Error('Workbook changed during sync');
+    if (_flushingOutbox) return { flushed: 0, remaining: activeQueue().length, failed: activeFailures().length };
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return { flushed: 0, remaining: activeQueue().length, failed: activeFailures().length };
+    if (activeQueue().length === 0) return { flushed: 0, remaining: 0, failed: activeFailures().length };
+    if (!state.spreadsheetId) return { flushed: 0, remaining: activeQueue().length, failed: activeFailures().length };
+
+    replayBook = book;
     _flushingOutbox = true;
     let flushed = 0;
     try {
-      while (true) {
+      while (state.spreadsheetId === book) {
         const current = loadOutbox();
         // F07: Only flush operations bound to the active spreadsheetId (prevent cross-workbook replay!)
-        const activeIdx = current.findIndex((item) => !item.spreadsheetId || item.spreadsheetId === state.spreadsheetId);
+        const activeIdx = current.findIndex(belongs);
         if (activeIdx < 0) break;
         const head = current[activeIdx];
-        if (!rpc[head.method]) {
-          const live = loadOutbox().filter((x) => x.qid !== head.qid);
-          persistQueuesOrThrow(live, loadDeadLetter());
-          continue;
+        if (!Object.prototype.hasOwnProperty.call(rpc,head.method) || !head.qid) {
+          return {flushed, remaining:activeQueue().length, error:'Unknown queued operation. Export a backup for review.'};
         }
+        const remove = pending => pending.filter(x => x.qid !== head.qid || x.spreadsheetId !== book ||
+          x.accountEmail !== head.accountEmail);
         try {
           const callArgs = (head.args || []).slice();
           if (head.method === 'insertRecord' || head.method === 'insertBatchRecords' || head.method === 'createSplitWithOptionalTransaction') {
@@ -2674,8 +2716,7 @@
           }
           await rpc[head.method].apply(null, callArgs);
           // F06: Re-read LIVE outbox and remove only the completed qid so mid-flush queued entries survive!
-          const liveAfter = loadOutbox().filter((x) => x.qid !== head.qid);
-          persistQueuesOrThrow(liveAfter, loadDeadLetter());
+          await commitQueue(({pending,failed}) => ({pending:remove(pending),failed}));
           flushed += 1;
         } catch (err) {
           if (isPermanentClientError(err)) {
@@ -2684,21 +2725,19 @@
               failedAt: new Date().toISOString(),
               lastError: err && err.message ? err.message : String(err)
             });
-            const liveAfter = loadOutbox().filter((x) => x.qid !== head.qid);
-            const dead = loadDeadLetter();
-            dead.push(bad);
-            persistQueuesOrThrow(liveAfter, dead);
+            await commitQueue(({pending,failed}) => ({pending:remove(pending),failed:failed.concat(bad)}));
             continue;
           }
           // Transient / network / 401 auth error: pause flushing without dropping items
-          return { flushed, remaining: loadOutbox().length, failed: loadDeadLetter().length, error: err && err.message ? err.message : String(err), authExpired: Boolean(err && err.code === 'AUTH_EXPIRED') };
+          return { flushed, remaining: activeQueue().length, failed: activeFailures().length, error: err && err.message ? err.message : String(err), authExpired: Boolean(err && err.code === 'AUTH_EXPIRED') };
         }
       }
     } finally {
+      replayBook = '';
       _flushingOutbox = false;
       notifyQueueChanged();
     }
-    return { flushed, remaining: loadOutbox().length, failed: loadDeadLetter().length };
+    return { flushed, remaining: activeQueue().length, failed: activeFailures().length };
   }
 
   if (typeof global.addEventListener === 'function') {
@@ -2723,12 +2762,13 @@
       withFailureHandler(fn) { return createRunner(successCb, fn); }
     };
     Object.keys(rpc).forEach((name) => {
-      runner[name] = function (...args) {
+      runner[name] = async function (...args) {
+        const originBook = state.spreadsheetId;
         const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
         const noValidTok = !state.accessToken || (state.tokenExpiresAt && Date.now() >= state.tokenExpiresAt - 15000);
         if (!READ_ONLY_RPCS.has(name) && (isOffline || noValidTok)) {
           try {
-            const qRes = queueOfflineOp(name, args);
+            const qRes = await queueOfflineOp(name, args);
             if (typeof successCb === 'function') setTimeout(() => successCb(qRes), 0);
           } catch (qErr) {
             if (typeof failureCb === 'function') setTimeout(() => failureCb(qErr), 0);
@@ -2738,8 +2778,11 @@
         Promise.resolve()
           .then(async () => {
             // OM-005: Strict FIFO — never let an online mutation overtake pending offline outbox entries!
-            if (!READ_ONLY_RPCS.has(name) && loadOutbox().length > 0) {
+            if (hydration && !READ_ONLY_RPCS.has(name)) await hydration;
+            if (originBook !== state.spreadsheetId) throw new Error('Workbook changed');
+            if (!READ_ONLY_RPCS.has(name) && activeQueue().length > 0) {
               const flushRes = await flushOfflineQueue();
+              if (originBook !== state.spreadsheetId) throw new Error("Workbook changed");
               if (flushRes && flushRes.remaining > 0) {
                 return queueOfflineOp(name, args);
               }
@@ -2747,10 +2790,10 @@
             return rpc[name].apply(null, args);
           })
           .then((res) => { if (typeof successCb === 'function') successCb(res); })
-          .catch((err) => {
-            if (!READ_ONLY_RPCS.has(name) && isLikelyNetworkError(err)) {
+          .catch(async (err) => {
+            if (originBook === state.spreadsheetId && !READ_ONLY_RPCS.has(name) && isLikelyNetworkError(err)) {
               try {
-                const qRes = queueOfflineOp(name, args);
+                const qRes = await queueOfflineOp(name, args);
                 if (typeof successCb === 'function') successCb(qRes);
               } catch (qErr) {
                 if (typeof failureCb === 'function') failureCb(qErr);
@@ -2793,26 +2836,26 @@
       try { localStorage.removeItem('omb_offline_outbox_v1'); } catch (e) {}
       try { localStorage.removeItem('omb_pwa_legacy_scope'); } catch (e) {}
     }
-    if (_idbReady) {
-      idbSet('outbox', []).catch(() => {});
-      idbSet('deadletter', []).catch(() => {});
-    }
+    const cleared = persistQueuesOrThrow([], []);
     uninstallBridge();
     notifyQueueChanged();
+    return cleared;
   }
 
   global.OpenMoneybookPWA = {
     isPwaMode: () => true,
     isConnected: () => Boolean(state.accessToken && state.spreadsheetId && global.google && global.google.script && global.google.script.run && global.google.script.run.__isPwaBridge),
-    getOfflineQueue: loadOutbox,
-    getOfflineQueueCount: () => loadOutbox().length,
-    getFailedQueue: loadDeadLetter,
-    clearFailedQueue: () => persistQueuesOrThrow(loadOutbox(), []),
-    retryFailedQueue: () => {
-      const dead = loadDeadLetter();
-      if (dead.length === 0) return flushOfflineQueue();
-      const merged = loadOutbox().concat(dead.map((d) => { const c = Object.assign({}, d); delete c.failedAt; delete c.lastError; return c; }));
-      persistQueuesOrThrow(merged, []);
+    getOfflineQueue: activeQueue,
+    getOfflineQueueCount: () => activeQueue().length,
+    getFailedQueue: activeFailures,
+    isQueueUnavailable: () => queueUnavailable,
+    getUnboundCount: () => loadOutbox().concat(loadDeadLetter()).filter(x => !x.spreadsheetId).length,
+    clearFailedQueue: () => commitQueue(({pending,failed}) => ({pending,failed:failed.filter(x=>!belongs(x))})),
+    retryFailedQueue: async () => {
+      await commitQueue(({pending,failed}) => ({
+        pending: pending.concat(failed.filter(belongs).map(({failedAt,lastError,...item})=>item)),
+        failed: failed.filter(x=>!belongs(x))
+      }));
       return flushOfflineQueue();
     },
     getQueuedRecordIds: getQueuedRecordIdsSet,
@@ -2820,9 +2863,9 @@
     flushOfflineQueue,
     exportQueuedBackup: () => JSON.stringify({
       exportedAt: new Date().toISOString(),
-      appVersion: getConfig().APP_VERSION || '1.44',
-      queuedOperations: loadOutbox(),
-      failedOperations: loadDeadLetter()
+      appVersion: getConfig().APP_VERSION || '1.46',
+      queuedOperations: activeQueue(),
+      failedOperations: activeFailures()
     }, null, 2),
     getClientId,
     setClientId,
@@ -2903,9 +2946,11 @@
       return global.OpenMoneybookPWA.getAuthStatus();
     },
     async signIn(interactive = true) {
+      const priorBook = state.spreadsheetId;
       await requestAccessToken(interactive);
       await fetchUserEmail();
-      await findOrCreateSpreadsheet();
+      if (priorBook !== state.spreadsheetId) throw new Error('Workbook changed during sign-in');
+      await findOrCreateSpreadsheet(!priorBook);
       if (state.linkMode !== 'existing') setLinkMode('fresh');
       installBridge();
       try { await flushOfflineQueue(); } catch (e) {}

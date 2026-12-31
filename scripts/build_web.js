@@ -25,7 +25,7 @@ const pick = (name, fallback) => {
 
 const appName = pick('APP_NAME', 'OpenMoneybook');
 const appSubtitle = pick('APP_SUBTITLE', 'Personal Finance & Freedom');
-const appVersion = pick('APP_VERSION', '1.44');
+const appVersion = pick('APP_VERSION', '1.46');
 
 const cspPolicy = [
   "default-src 'self'",
@@ -33,7 +33,7 @@ const cspPolicy = [
   "style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://fonts.googleapis.com",
   "font-src 'self' data: https://cdnjs.cloudflare.com https://fonts.gstatic.com",
   "img-src 'self' data: blob: https://lh3.googleusercontent.com",
-  "connect-src 'self' http://127.0.0.1:* https://sheets.googleapis.com https://www.googleapis.com https://accounts.google.com https://oauth2.googleapis.com https://cdnjs.cloudflare.com https://cdn.sheetjs.com",
+  "connect-src 'self' https://api.github.com http://127.0.0.1:* https://sheets.googleapis.com https://www.googleapis.com https://accounts.google.com https://oauth2.googleapis.com https://cdnjs.cloudflare.com https://cdn.sheetjs.com",
   "worker-src 'self' blob: https://cdnjs.cloudflare.com",
   "frame-src https://accounts.google.com https://docs.google.com",
   "object-src 'none'",
