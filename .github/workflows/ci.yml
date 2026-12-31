@@ -21,7 +21,7 @@ jobs:
       - name: Shell & JS Syntax Checks + Web Bundle Smoke
         run: |
           bash -n pin_sri.sh
-          node -e 'const fs=require("fs"); ["Code.gs","pwa-config.js","sheets-api.js","sw.js","scripts/build_web.js"].forEach(f=>{ new Function(fs.readFileSync(f,"utf8").replace(/^#!.*\n/,"")); });'
+          node -e 'const fs=require("fs"); ["Code.gs","pwa-config.js","sheets-api.js","sw.js","scripts/build_web.js"].forEach(f=>{ new Function(fs.readFileSync(f,"utf8").replace(/^#![^\r\n]*\r?\n/,"")); });'
           node scripts/build_web.js _site_ci ci_test
           test -f _site_ci/index.html && grep -q "Content-Security-Policy" _site_ci/index.html
           ! grep -q "__APP_NAME__" _site_ci/index.html

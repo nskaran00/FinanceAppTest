@@ -29,7 +29,7 @@ jobs:
 
       - name: Verify Code.gs, pwa-config.js, sheets-api.js, sw.js, and build script syntax
         run: |
-          node -e 'const fs=require("fs"); ["Code.gs","pwa-config.js","sheets-api.js","sw.js","scripts/build_web.js"].forEach(f=>{ new Function(fs.readFileSync(f,"utf8").replace(/^#!.*\n/,"")); console.log("Syntax OK:", f); });'
+          node -e 'const fs=require("fs"); ["Code.gs","pwa-config.js","sheets-api.js","sw.js","scripts/build_web.js"].forEach(f=>{ new Function(fs.readFileSync(f,"utf8").replace(/^#![^\r\n]*\r?\n/,"")); console.log("Syntax OK:", f); });'
           bash -n pin_sri.sh
 
       - name: Run 3-Timezone Automated Test Matrix
