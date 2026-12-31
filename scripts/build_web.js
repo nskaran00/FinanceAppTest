@@ -2,7 +2,7 @@
 'use strict';
 
 /**
- * Shared PWA & Capacitor Android Web Bundle Assembler (v1.42)
+ * Shared PWA & Capacitor Android Web Bundle Assembler (v1.43)
  * Usage: node scripts/build_web.js <output_dir> [build_sha]
  * - Reads APP_NAME, APP_SUBTITLE, APP_VERSION from Code.gs (single source of truth).
  * - Stamps APP_VERSION into both index.html and pwa-config.js.
@@ -24,7 +24,7 @@ const pick = (name, fallback) => {
 
 const appName = pick('APP_NAME', 'OpenMoneybook');
 const appSubtitle = pick('APP_SUBTITLE', 'Personal Finance & Freedom');
-const appVersion = pick('APP_VERSION', '1.42');
+const appVersion = pick('APP_VERSION', '1.43');
 
 const cspPolicy = [
   "default-src 'self'",

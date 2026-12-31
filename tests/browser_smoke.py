@@ -64,7 +64,7 @@ try:
     """)
     print("RENAME MODAL SMOKE:", json.dumps(rename_res, indent=2))
     assert rename_res.get("foundBtn") and rename_res.get("openOk") and rename_res.get("closedOk") and rename_res.get("stackedOk")
-    assert not res["bootErr"] and res["version"] == "v1.42"
+    assert not res["bootErr"] and res["version"] == "v1.43"
     # NEW-01 Regression Gate: Press Enter on #navItemSplits & verify zero SEVERE console errors
     nav_el = driver.find_element(By.ID, "navItemSplits")
     driver.execute_script("arguments[0].focus();", nav_el)
@@ -197,10 +197,10 @@ try:
     assert v141_res["catPreserved"] is True, f"setVal historical value failed: {v141_res}"
     assert v141_res["hasInvalidClass"] is True, f"Required field highlight failed: {v141_res}"
     assert v141_res["voiceOverflow"] <= 2, f"Voice modal horizontal overflow on mobile: {v141_res}"
-    assert v141_res["ver"] == "1.42", f"Expected version 1.41, got {v141_res}"
+    assert v141_res["ver"] == "1.43", f"Expected version 1.41, got {v141_res}"
 
 
-    # v1.42 End-to-End Lifecycle Smoke Checks (Linked Cache Persistence, Offline Banner, Fresh-Sheet Onboarding, Always-Visible Currency Lock, PWA Mic Notice)
+    # v1.43 End-to-End Lifecycle Smoke Checks (Linked Cache Persistence, Offline Banner, Fresh-Sheet Onboarding, Always-Visible Currency Lock, PWA Mic Notice)
     v142_res = driver.execute_script('''
       // 1. Always-visible Base Currency Lock (Unlocked when empty, Locked when data exists)
       switchTab('settings');
@@ -258,13 +258,68 @@ try:
 
       return { lockWrapVisibleEmpty, lockTextEmpty, lockWrapVisibleData, lockTextData, gasNoticeDisplayPwa, onboardReset, loadedRealTxn, badgeAfterPaused };
     ''')
-    print("v1.42 LIFECYCLE SMOKE:", json.dumps(v142_res))
+    print("v1.43 LIFECYCLE SMOKE:", json.dumps(v142_res))
     assert v142_res["lockWrapVisibleEmpty"] is True and "Unlocked" in v142_res["lockTextEmpty"], f"Empty currency lock failed: {v142_res}"
     assert v142_res["lockWrapVisibleData"] is True and "Locked" in v142_res["lockTextData"], f"Data currency lock failed: {v142_res}"
     assert v142_res["gasNoticeDisplayPwa"] == "none", f"Voice GAS notice wrongly shown in PWA mode: {v142_res}"
     assert v142_res["onboardReset"] is True, f"OnboardingDone did not reset on fresh Sheet: {v142_res}"
     assert v142_res["loadedRealTxn"] is True, f"Linked Sheet fell back to sandbox instead of real cached data: {v142_res}"
     assert "Reconnect" in v142_res["badgeAfterPaused"] or "Offline" in v142_res["badgeAfterPaused"], f"Unexpected badge: {v142_res}"
+
+
+    # v1.43 Mutually Exclusive Cloud & Sync Options + Setup Doctor Cache Smoke
+    v143_res = driver.execute_script('''
+      // 1. Setup Doctor shows offline cache enabled even when AuthEnabled=true (Privacy Screen Cover)
+      configMap.AuthEnabled = 'true';
+      configMap.SharedDeviceMode = 'false';
+      renderSetupDoctor();
+      const docGridText = document.getElementById('setupDoctorGrid').textContent;
+      const cacheEnabledWithPrivacyCover = docGridText.includes('Enabled for offline');
+      configMap.AuthEnabled = 'false';
+
+      // 2. Mutually exclusive Option 1 vs Option 2 in Settings -> Cloud & Sync
+      window.OpenMoneybookPWA = {
+        getAuthStatus: () => ({ connected: true, linked: true, linkMode: 'fresh', legacySheetsScope: false, email: 'a@b.com', spreadsheetId: 'sheet_opt1', spreadsheetTitle: 'Fresh Sheet', spreadsheetUrl: 'https://docs.google.com/spreadsheets/d/sheet_opt1/edit', clientIdConfigured: true }),
+        getClientId: () => '123.apps.googleusercontent.com',
+        getOAuthRedirectUri: () => 'https://nskaran00.github.io/FinanceAppTest/oauth-callback.html',
+        getOfflineQueueCount: () => 0,
+        getQueuedRecordIds: () => new Set()
+      };
+      refreshPwaSettingsUi();
+      const opt1ActiveOpt2Disabled = (
+        document.getElementById('pwaOpt1Badge').style.display !== 'none' &&
+        document.getElementById('pwaOpt2Card').style.opacity === '0.45' &&
+        document.getElementById('pwaExistingSheetInput').disabled === true &&
+        document.getElementById('btnPwaLinkExisting').disabled === true
+      );
+
+      window.OpenMoneybookPWA.getAuthStatus = () => ({ connected: false, linked: true, linkMode: 'existing', legacySheetsScope: true, email: 'a@b.com', spreadsheetId: 'sheet_opt2', spreadsheetTitle: 'Existing Sheet', spreadsheetUrl: 'https://docs.google.com/spreadsheets/d/sheet_opt2/edit', clientIdConfigured: true });
+      refreshPwaSettingsUi();
+      const opt2ActiveOpt1Disabled = (
+        document.getElementById('pwaOpt2Badge').style.display !== 'none' &&
+        document.getElementById('pwaOpt1Card').style.opacity === '0.45' &&
+        document.getElementById('btnPwaSignIn').disabled === true &&
+        document.getElementById('btnPwaReconnectBar').style.display !== 'none'
+      );
+
+      window.OpenMoneybookPWA.getAuthStatus = () => ({ connected: false, linked: false, linkMode: '', legacySheetsScope: false, email: '', spreadsheetId: '', spreadsheetTitle: '', spreadsheetUrl: '', clientIdConfigured: true });
+      refreshPwaSettingsUi();
+      const bothEnabledUnlinked = (
+        document.getElementById('pwaOpt1Card').style.opacity === '1' &&
+        document.getElementById('pwaOpt2Card').style.opacity === '1' &&
+        document.getElementById('btnPwaSignIn').disabled === false &&
+        document.getElementById('pwaExistingSheetInput').disabled === false
+      );
+
+      delete window.google;
+      delete window.OpenMoneybookPWA;
+      return { cacheEnabledWithPrivacyCover, opt1ActiveOpt2Disabled, opt2ActiveOpt1Disabled, bothEnabledUnlinked };
+    ''')
+    print("v1.43 SMOKE:", json.dumps(v143_res))
+    assert v143_res["cacheEnabledWithPrivacyCover"] is True, f"Setup Doctor wrongly says cache disabled with Privacy Cover: {v143_res}"
+    assert v143_res["opt1ActiveOpt2Disabled"] is True, f"Option 1 active did not disable Option 2: {v143_res}"
+    assert v143_res["opt2ActiveOpt1Disabled"] is True, f"Option 2 active did not disable Option 1: {v143_res}"
+    assert v143_res["bothEnabledUnlinked"] is True, f"Unlinking did not re-enable both options: {v143_res}"
 
     print("ALL BROWSER SMOKE ASSERTIONS PASSED (4 VIEWPORTS)!")
 finally:

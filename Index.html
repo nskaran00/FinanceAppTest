@@ -2764,31 +2764,40 @@ window.addEventListener('error', function(ev) {
                 <code id="pwaLinkedSheetId" style="font-size:0.74rem; color:var(--brand-accent); word-break:break-all;"></code>
               </div>
               <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                <button type="button" class="btn-primary btn-sm" id="btnPwaReconnectBar" onclick="pwaReconnectAction()" style="display:none;"><i class="fa-solid fa-rotate"></i> Reconnect</button>
+                <button type="button" class="btn-outline btn-sm" id="btnPwaSignOut" onclick="openPwaDisconnectModal()" style="display:none;"><i class="fa-solid fa-pause"></i> Pause Sync</button>
                 <button type="button" class="btn-outline btn-sm" onclick="pwaCopySheetLinkAction()"><i class="fa-regular fa-copy"></i> Copy Sheet URL</button>
                 <a class="btn-outline btn-sm" id="btnPwaOpenSheet" href="#" target="_blank" rel="noopener" style="display:none; text-decoration:none;"><i class="fa-solid fa-table"></i> Open Sheet</a>
+                <button type="button" class="btn-outline btn-sm" id="btnPwaUnlinkSheet" onclick="openPwaUnlinkModal()" style="display:none; border-color:rgba(218,54,51,0.5); color:var(--brand-danger);"><i class="fa-solid fa-link-slash"></i> Unlink Sheet</button>
               </div>
             </div>
           </div>
 
           <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:12px; margin-bottom:12px;">
-            <div style="background:var(--bg-main); border:1px solid var(--surface-border); border-radius:10px; padding:12px;">
-              <div style="font-weight:700; font-size:0.84rem; color:var(--text-primary); margin-bottom:4px;"><i class="fa-solid fa-sparkles" style="color:var(--brand-accent)"></i> Option 1: Start Fresh (Auto-Managed Private Sheet)</div>
+            <div id="pwaOpt1Card" style="background:var(--bg-main); border:1px solid var(--surface-border); border-radius:10px; padding:12px; transition:opacity 0.2s ease;">
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; margin-bottom:4px;">
+                <div style="font-weight:700; font-size:0.84rem; color:var(--text-primary);"><i class="fa-solid fa-sparkles" style="color:var(--brand-accent)"></i> Option 1: Start Fresh (Auto-Managed Private Sheet)</div>
+                <span id="pwaOpt1Badge" style="display:none; font-size:0.68rem; font-weight:700; padding:2px 7px; border-radius:99px; background:rgba(46,160,67,0.16); color:var(--brand-success); white-space:nowrap;">Active</span>
+              </div>
               <div style="font-size:0.76rem; color:var(--text-secondary); line-height:1.45; margin-bottom:10px;">Creates a brand-new Google Sheet managed by OpenMoneybook (or reconnects your existing auto-managed Sheet). Uses strict <code>drive.file</code> permission — Google blocks this app from seeing any other Drive files.</div>
               <div style="display:flex; flex-wrap:wrap; gap:8px;">
                 <button type="button" class="btn-primary btn-sm" id="btnPwaSignIn" onclick="pwaSignInAction()"><i class="fa-brands fa-google"></i> Connect Google Sheets</button>
-                <button type="button" class="btn-outline btn-sm" id="btnPwaSignOut" onclick="openPwaDisconnectModal()" style="display:none;"><i class="fa-solid fa-pause"></i> Pause Sync</button>
                 <button type="button" class="btn-outline btn-sm" id="btnPwaInstallSettings" onclick="triggerPwaInstall()"><i class="fa-solid fa-download"></i> Install App</button>
-                <button type="button" class="btn-outline btn-sm" id="btnPwaUnlinkSheet" onclick="openPwaUnlinkModal()" style="display:none; border-color:rgba(218,54,51,0.5); color:var(--brand-danger);"><i class="fa-solid fa-link-slash"></i> Unlink Sheet</button>
               </div>
+              <div id="pwaOpt1LockNote" style="display:none; margin-top:8px; font-size:0.72rem; color:var(--text-secondary); font-style:italic;">Unlink your active Sheet above first to switch to Option 1.</div>
             </div>
 
-            <div style="background:var(--bg-main); border:1px solid var(--surface-border); border-radius:10px; padding:12px;">
-              <div style="font-weight:700; font-size:0.84rem; color:var(--text-primary); margin-bottom:4px;"><i class="fa-solid fa-link" style="color:var(--brand-success)"></i> Option 2: Link an Existing Sheet (Apps Script / Other Device)</div>
+            <div id="pwaOpt2Card" style="background:var(--bg-main); border:1px solid var(--surface-border); border-radius:10px; padding:12px; transition:opacity 0.2s ease;">
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; margin-bottom:4px;">
+                <div style="font-weight:700; font-size:0.84rem; color:var(--text-primary);"><i class="fa-solid fa-link" style="color:var(--brand-success)"></i> Option 2: Link an Existing Sheet (Apps Script / Other Device)</div>
+                <span id="pwaOpt2Badge" style="display:none; font-size:0.68rem; font-weight:700; padding:2px 7px; border-radius:99px; background:rgba(46,160,67,0.16); color:var(--brand-success); white-space:nowrap;">Active</span>
+              </div>
               <div style="font-size:0.76rem; color:var(--text-secondary); line-height:1.45; margin-bottom:8px;">Already have an OpenMoneybook Sheet from Google Apps Script or another device? Paste its URL or ID below. Extra Sheets authorization is requested <strong>only</strong> if Google blocks access (<code>403</code>) to that pre-existing file.</div>
               <div style="display:flex; gap:8px;">
                 <input type="text" id="pwaExistingSheetInput" aria-label="Existing Google Sheet URL or ID" placeholder="https://docs.google.com/spreadsheets/d/... or Sheet ID">
-                <button type="button" class="btn-outline btn-sm" onclick="pwaLinkExistingSheetAction()" style="white-space:nowrap;">Link Sheet</button>
+                <button type="button" id="btnPwaLinkExisting" class="btn-outline btn-sm" onclick="pwaLinkExistingSheetAction()" style="white-space:nowrap;">Link Sheet</button>
               </div>
+              <div id="pwaOpt2LockNote" style="display:none; margin-top:8px; font-size:0.72rem; color:var(--text-secondary); font-style:italic;">Unlink your active Sheet above first to link a different existing Sheet.</div>
               <div id="pwaLegacyScopeBox" style="display:none; background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.4); border-radius:8px; padding:9px 10px; margin-top:8px; font-size:0.76rem; line-height:1.45;">
                 <strong style="color:var(--brand-warn);"><i class="fa-solid fa-lock"></i> One-Time Authorization Needed for Existing Sheet</strong>
                 <div style="margin:4px 0 8px 0; color:var(--text-primary);">Because this Sheet was created outside this PWA/APK, strict <code>drive.file</code> cannot open it. Click below to authorize Google Sheets read/write access and link this Sheet automatically.</div>
@@ -2797,7 +2806,7 @@ window.addEventListener('error', function(ev) {
             </div>
           </div>
 
-          <div class="setting-hint" style="margin-top:0; margin-bottom:8px;"><strong>Using both options?</strong> Nothing is ever deleted or merged. This device simply syncs with whichever Sheet you connected most recently; any other Sheet stays safely untouched in your Google Drive.</div>
+          <div class="setting-hint" style="margin-top:0; margin-bottom:8px;"><strong>Switching modes later?</strong> Only one connection mode is active at a time. Click <strong>Unlink Sheet</strong> above to re-enable both options; your Google Drive files are never deleted.</div>
 
           <details style="margin-top:8px;">
             <summary style="cursor:pointer; font-size:0.78rem; color:var(--text-secondary); font-weight:600;">Advanced: Override Google Cloud OAuth Client ID &amp; Redirect URI</summary>
@@ -10312,7 +10321,7 @@ function hydrateApplicationPayload(rawObj) {
 function saveLiveCache(stateObj) {
   if (!isGasEnv() || isAppLocked) return;
   try {
-    if (String(configMap.AuthEnabled) === 'true' || String(configMap.SharedDeviceMode) === 'true') {
+    if (String(configMap.SharedDeviceMode) === 'true') {
       localStorage.removeItem(LIVE_CACHE_KEY);
       return;
     }
@@ -10434,6 +10443,36 @@ function backgroundSync(isInitial = false, onComplete = null) {
   }
 
   if (isPwaBridge && pwaAuth && !pwaAuth.connected) {
+    if (isInitial && !window.__ombSilentReconnectTried && window.OpenMoneybookPWA && typeof window.OpenMoneybookPWA.trySilentReconnect === 'function') {
+      window.__ombSilentReconnectTried = true;
+      if (badge) {
+        badge.textContent = "Reconnecting Google Sheets...";
+        badge.style.background = "rgba(0, 145, 255, 0.15)";
+        badge.style.color = "var(--brand-accent)";
+        badge.style.borderColor = "rgba(0, 145, 255, 0.3)";
+      }
+      window.OpenMoneybookPWA.trySilentReconnect().then((res) => {
+        if (res && res.ok) {
+          if (typeof window.refreshPwaSettingsUi === 'function') window.refreshPwaSettingsUi();
+          backgroundSync(false, onComplete);
+        } else {
+          if (badge) {
+            badge.textContent = "Linked — Tap to Reconnect";
+            badge.style.background = "rgba(245, 158, 11, 0.18)";
+            badge.style.color = "var(--brand-warn)";
+            badge.style.borderColor = "rgba(245, 158, 11, 0.42)";
+          }
+          if (btn) btn.classList.remove('spin-anim');
+          if (typeof window.refreshPwaSettingsUi === 'function') window.refreshPwaSettingsUi();
+          if (typeof window.refreshOfflineQueueUi === 'function') window.refreshOfflineQueueUi();
+          if (typeof onComplete === 'function') try { onComplete(true); } catch (e) {}
+        }
+      }).catch(() => {
+        if (btn) btn.classList.remove('spin-anim');
+        if (typeof onComplete === 'function') try { onComplete(true); } catch (e) {}
+      });
+      return;
+    }
     if (badge) {
       badge.textContent = "Linked — Tap to Reconnect";
       badge.style.background = "rgba(245, 158, 11, 0.18)";
@@ -10647,6 +10686,9 @@ function toggleSharedDeviceMode(enable) {
   if (el('cfgSharedDeviceMode')) el('cfgSharedDeviceMode').checked = !!enable;
   if (enable) {
     try { localStorage.removeItem(LIVE_CACHE_KEY); } catch (e) {}
+  }
+  if (window.OpenMoneybookPWA && typeof window.OpenMoneybookPWA.setSharedDeviceMode === 'function') {
+    window.OpenMoneybookPWA.setSharedDeviceMode(Boolean(enable));
   }
   updateConfigPayload(false);
   renderSetupDoctor();
@@ -14958,6 +15000,7 @@ function _drainGasWriteQueue() {
 function gasRun(methodName, argsArr, onSuccess) {
   if (!isGasEnv()) return;
   _writeGeneration++;
+  if (typeof db === 'object' && db) saveLiveCache(db);
   setSyncStatus('saving');
   _gasWriteQueue.push({
     methodName,
@@ -14965,6 +15008,9 @@ function gasRun(methodName, argsArr, onSuccess) {
     onSuccess
   });
   _drainGasWriteQueue();
+  if (typeof window.refreshOfflineQueueUi === 'function') {
+    setTimeout(window.refreshOfflineQueueUi, 80);
+  }
 }
 
 // ---------- 4. HARDENED PBKDF2-ONLY PRIVACY SCREEN + CUSTOM 30s+ IDLE TIMER ----------
@@ -15970,7 +16016,7 @@ function saveLoanLinkMigrations() {
 // ============================================================================
 const DEFAULT_APP_NAME = 'OpenMoneybook';
 const DEFAULT_APP_SUBTITLE = 'Personal Finance & Freedom';
-const DEFAULT_APP_VERSION = '1.42';
+const DEFAULT_APP_VERSION = '1.43';
 let APP_BRAND_NAME = '__APP_NAME__';
 let APP_BRAND_SUBTITLE = '__APP_SUBTITLE__';
 let APP_RELEASE_VERSION = 'v__APP_VERSION__';
@@ -16070,7 +16116,7 @@ function renderSetupDoctor() {
     { k: 'Environment', v: gas ? (sys.pwaMode ? (window.Capacitor ? 'Android App (Direct Google Sheets)' : 'PWA Web App (Direct Google Sheets)') : (sys.spreadsheetBound === false ? 'Apps Script (Standalone)' : 'Apps Script (Sheet-Bound)')) : 'Local Interactive Sandbox', ok: true },
     { k: 'Access Identity', v: !gas ? 'Local preview' : (accessWarn ? 'Email blank — verify "Only myself"' : 'Owner email verified'), ok: !accessWarn },
     { k: 'Pending Journals', v: pendingCount === 0 ? 'None (Clean)' : `${pendingCount} unfinished — Resume above`, ok: pendingCount === 0 },
-    { k: 'Browser Cache', v: configMap.SharedDeviceMode === 'true' ? 'Disabled (Shared Device Mode)' : (configMap.AuthEnabled === 'true' ? 'Disabled (Privacy Cover ON)' : 'Enabled for fast startup'), ok: true }
+    { k: 'Browser Cache', v: configMap.SharedDeviceMode === 'true' ? 'Disabled (Shared Device Mode)' : 'Enabled for offline & fast startup', ok: true }
   ];
   grid.innerHTML = items.map(it => `<div style="padding:6px 8px; border-radius:6px; background:var(--surface-light); border:1px solid var(--surface-border);"><div style="font-size:0.68rem; text-transform:uppercase; letter-spacing:0.4px; color:var(--text-secondary);">${escapeHtml(it.k)}</div><div style="font-weight:700; color:${it.ok ? 'var(--text-primary)' : 'var(--brand-warn)'}; margin-top:2px;">${escapeHtml(it.v)}</div></div>`).join('');
   if (chip) {
@@ -16963,18 +17009,91 @@ window.addEventListener('beforeunload', (e) => {
     if (btnOpen && st.spreadsheetUrl) { btnOpen.href = st.spreadsheetUrl; btnOpen.style.display = 'inline-flex'; }
     else if (btnOpen) { btnOpen.style.display = 'none'; }
 
+    const btnReconnectBar = document.getElementById('btnPwaReconnectBar');
+    const opt1Card = document.getElementById('pwaOpt1Card');
+    const opt2Card = document.getElementById('pwaOpt2Card');
+    const opt1Badge = document.getElementById('pwaOpt1Badge');
+    const opt2Badge = document.getElementById('pwaOpt2Badge');
+    const opt1Lock = document.getElementById('pwaOpt1LockNote');
+    const opt2Lock = document.getElementById('pwaOpt2LockNote');
+    const existingInp = document.getElementById('pwaExistingSheetInput');
+    const btnLinkExisting = document.getElementById('btnPwaLinkExisting');
+    const activeMode = hasSheet ? (st.linkMode === 'existing' ? 'existing' : 'fresh') : '';
+
     if (st.connected) {
       if (stText) stText.textContent = 'Connected (' + (st.email || 'Google Account') + ') — ' + (st.spreadsheetTitle || 'OpenMoneybook Ledger');
       if (btnIn) btnIn.innerHTML = '<i class="fa-solid fa-rotate"></i> Reconnect';
       if (btnOut) btnOut.style.display = 'inline-flex';
+      if (btnReconnectBar) btnReconnectBar.style.display = 'none';
     } else if (hasSheet) {
       if (stText) stText.textContent = 'Sync Paused / Offline — Linked to ' + (st.spreadsheetTitle || 'your Google Sheet') + ' (cached locally)';
       if (btnIn) btnIn.innerHTML = '<i class="fa-solid fa-rotate"></i> Reconnect Google Sheets';
       if (btnOut) btnOut.style.display = 'none';
+      if (btnReconnectBar) btnReconnectBar.style.display = 'inline-flex';
     } else {
       if (stText) stText.textContent = st.clientIdConfigured ? 'Ready to sign in with Google' : 'Local Mode — Set Google Cloud OAuth Client ID to enable cloud sync';
       if (btnIn) btnIn.innerHTML = '<i class="fa-brands fa-google"></i> Connect Google Sheets';
       if (btnOut) btnOut.style.display = 'none';
+      if (btnReconnectBar) btnReconnectBar.style.display = 'none';
+    }
+
+    // v1.43: Mutually exclusive Option 1 vs Option 2 once a Sheet is linked
+    if (opt1Card && opt2Card) {
+      if (!activeMode) {
+        opt1Card.style.opacity = '1';
+        opt1Card.style.borderColor = 'var(--surface-border)';
+        opt2Card.style.opacity = '1';
+        opt2Card.style.borderColor = 'var(--surface-border)';
+        if (opt1Badge) opt1Badge.style.display = 'none';
+        if (opt2Badge) opt2Badge.style.display = 'none';
+        if (opt1Lock) opt1Lock.style.display = 'none';
+        if (opt2Lock) opt2Lock.style.display = 'none';
+        if (btnIn) btnIn.disabled = false;
+        if (existingInp) existingInp.disabled = false;
+        if (btnLinkExisting) btnLinkExisting.disabled = false;
+      } else if (activeMode === 'fresh') {
+        opt1Card.style.opacity = '1';
+        opt1Card.style.borderColor = 'rgba(46,160,67,0.45)';
+        opt2Card.style.opacity = '0.45';
+        opt2Card.style.borderColor = 'var(--surface-border)';
+        if (opt1Badge) opt1Badge.style.display = 'inline-block';
+        if (opt2Badge) opt2Badge.style.display = 'none';
+        if (opt1Lock) opt1Lock.style.display = 'none';
+        if (opt2Lock) opt2Lock.style.display = 'block';
+        if (btnIn) btnIn.disabled = false;
+        if (existingInp) existingInp.disabled = true;
+        if (btnLinkExisting) btnLinkExisting.disabled = true;
+      } else {
+        opt1Card.style.opacity = '0.45';
+        opt1Card.style.borderColor = 'var(--surface-border)';
+        opt2Card.style.opacity = '1';
+        opt2Card.style.borderColor = 'rgba(46,160,67,0.45)';
+        if (opt1Badge) opt1Badge.style.display = 'none';
+        if (opt2Badge) opt2Badge.style.display = 'inline-block';
+        if (opt1Lock) opt1Lock.style.display = 'block';
+        if (opt2Lock) opt2Lock.style.display = 'none';
+        if (btnIn) btnIn.disabled = true;
+        if (existingInp) existingInp.disabled = true;
+        if (btnLinkExisting) btnLinkExisting.disabled = true;
+      }
+    }
+  };
+
+  window.pwaReconnectAction = async function () {
+    if (!window.OpenMoneybookPWA) return;
+    try {
+      const st = window.OpenMoneybookPWA.getAuthStatus();
+      if (typeof showToast === 'function') showToast('Reconnecting to your Google Sheet...');
+      if (st && st.legacySheetsScope && typeof window.OpenMoneybookPWA.signInWithLegacySheetsScope === 'function') {
+        await window.OpenMoneybookPWA.signInWithLegacySheetsScope();
+      } else {
+        await window.OpenMoneybookPWA.signIn(true);
+      }
+      window.refreshPwaSettingsUi();
+      if (typeof backgroundSync === 'function') backgroundSync(false);
+      if (typeof showToast === 'function') showToast('Reconnected to your Google Sheet!');
+    } catch (err) {
+      if (typeof showToast === 'function') showToast(err && err.message ? err.message : String(err), false);
     }
   };
 
@@ -17191,10 +17310,20 @@ window.addEventListener('beforeunload', (e) => {
     window.addEventListener('online', () => {
       if (typeof window.refreshOfflineQueueUi === 'function') window.refreshOfflineQueueUi();
       const pwa = window.OpenMoneybookPWA;
-      if (pwa && typeof pwa.getOfflineQueueCount === 'function' && pwa.getOfflineQueueCount() > 0 && pwa.getAuthStatus().connected) {
-        if (typeof window.ombManualFlushOfflineQueue === 'function') window.ombManualFlushOfflineQueue();
-      } else if (pwa && pwa.getAuthStatus().connected) {
-        if (typeof backgroundSync === 'function') backgroundSync(false);
+      if (!pwa) return;
+      const st = pwa.getAuthStatus();
+      if (st.connected) {
+        if (typeof pwa.getOfflineQueueCount === 'function' && pwa.getOfflineQueueCount() > 0) {
+          if (typeof window.ombManualFlushOfflineQueue === 'function') window.ombManualFlushOfflineQueue();
+        } else if (typeof backgroundSync === 'function') {
+          backgroundSync(false);
+        }
+      } else if (st.linked && typeof pwa.trySilentReconnect === 'function') {
+        pwa.trySilentReconnect().then((r) => {
+          window.refreshPwaSettingsUi();
+          if (typeof window.refreshOfflineQueueUi === 'function') window.refreshOfflineQueueUi();
+          if (r && r.ok && typeof backgroundSync === 'function') backgroundSync(false);
+        }).catch(() => {});
       }
     });
 

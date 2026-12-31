@@ -1,11 +1,11 @@
 /*
- * OpenMoneybook Service Worker (v1.42) — True Offline-First + Auto-Update
+ * OpenMoneybook Service Worker (v1.43) — True Offline-First + Fast Auto-Update
  * -------------------------------------------------------------------------
- * Uses resilient per-asset pre-caching (Promise.allSettled) so a single
- * transient network hiccup NEVER prevents offline startup in remote areas.
- * GitHub Actions stamps __BUILD_SHA__ on every push to `main`.
+ * Uses resilient per-asset pre-caching (Promise.allSettled), skipWaiting()
+ * for immediate activation, and a 2.5s network timeout fallback so opening
+ * the app offline or on flaky rural networks NEVER hangs.
  */
-const APP_VERSION = '1.39';
+const APP_VERSION = '1.43';
 const BUILD_STAMP = '__BUILD_SHA__';
 const CACHE_NAME = 'openmoneybook-shell-' + APP_VERSION + '-' + BUILD_STAMP;
 const CDN_CACHE_NAME = 'openmoneybook-cdn-v2';
@@ -16,6 +16,7 @@ const CORE_ASSETS = [
   './manifest.json',
   './pwa-config.js',
   './sheets-api.js',
+  './oauth-callback.html',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-maskable-512.png'
@@ -43,7 +44,17 @@ const NEVER_INTERCEPT_HOSTS = new Set([
   'script.googleusercontent.com'
 ]);
 
+function fetchWithTimeout(req, ms) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('SW_NET_TIMEOUT')), ms);
+    fetch(req)
+      .then((res) => { clearTimeout(timer); resolve(res); })
+      .catch((err) => { clearTimeout(timer); reject(err); });
+  });
+}
+
 self.addEventListener('install', (event) => {
+  self.skipWaiting();
   event.waitUntil(
     (async () => {
       const shellCache = await caches.open(CACHE_NAME);
@@ -94,17 +105,14 @@ self.addEventListener('fetch', (event) => {
   let url;
   try { url = new URL(req.url); } catch (e) { return; }
 
-  // Never intercept Google OAuth, Sheets API, Drive API, or Apps Script API traffic
-  // (Allows fonts.googleapis.com and fonts.gstatic.com to be cached cleanly for offline mode)
   if (NEVER_INTERCEPT_HOSTS.has(url.hostname)) {
     return;
   }
 
-  // Navigation requests (opening installed PWA offline or refreshing):
-  // Network-First with immediate fallback to cached ./index.html
+  // Navigation requests: Network-First with 2.5s timeout + instant cached ./index.html fallback
   if (req.mode === 'navigate') {
     event.respondWith(
-      fetch(req)
+      fetchWithTimeout(req, 2500)
         .then((res) => {
           if (res && res.status === 200) {
             const copy = res.clone();
@@ -120,10 +128,10 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Same-origin static assets: Network-First with instant cache fallback (never return index.html for .js/.css!)
+  // Same-origin static assets: Network-First with 2.5s timeout + instant cache fallback
   if (url.origin === self.location.origin) {
     event.respondWith(
-      fetch(req)
+      fetchWithTimeout(req, 2500)
         .then((res) => {
           if (res && res.status === 200) {
             const copy = res.clone();

@@ -37,6 +37,10 @@
     SHEET_ID: 'omb_pwa_sheet_id',
     EMAIL: 'omb_pwa_user_email',
     SHEET_TITLE: 'omb_pwa_sheet_title',
+    LINK_MODE: 'omb_pwa_link_mode',
+    TOKEN: 'omb_pwa_tok',
+    TOKEN_EXP: 'omb_pwa_tok_exp',
+    OAUTH_NONCE: 'omb_oauth_nonce',
     OUTBOX_FALLBACK: 'omb_offline_outbox_v2',
     DEAD_LETTER_FALLBACK: 'omb_offline_deadletter_v1'
   };
@@ -454,16 +458,85 @@
     email: (typeof localStorage !== 'undefined' && localStorage.getItem(STORAGE_KEYS.EMAIL)) || '',
     spreadsheetId: (typeof localStorage !== 'undefined' && localStorage.getItem(STORAGE_KEYS.SHEET_ID)) || '',
     spreadsheetTitle: (typeof localStorage !== 'undefined' && localStorage.getItem(STORAGE_KEYS.SHEET_TITLE)) || '',
+    linkMode: (typeof localStorage !== 'undefined' && localStorage.getItem(STORAGE_KEYS.LINK_MODE)) || '',
     writeQueue: Promise.resolve(),
     sheetIdMap: {}
   };
+
+  function isSharedDeviceModeActive() {
+    try {
+      return typeof localStorage !== 'undefined' && localStorage.getItem('omb_shared_device_mode') === 'true';
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function persistToken(tok, exp) {
+    try {
+      if (typeof sessionStorage !== 'undefined') {
+        sessionStorage.setItem(STORAGE_KEYS.TOKEN, tok);
+        sessionStorage.setItem(STORAGE_KEYS.TOKEN_EXP, String(exp));
+      }
+    } catch (e) {}
+    try {
+      if (typeof localStorage !== 'undefined' && !isSharedDeviceModeActive()) {
+        localStorage.setItem(STORAGE_KEYS.TOKEN, tok);
+        localStorage.setItem(STORAGE_KEYS.TOKEN_EXP, String(exp));
+      }
+    } catch (e) {}
+  }
+
+  function clearPersistedToken() {
+    try {
+      if (typeof sessionStorage !== 'undefined') {
+        sessionStorage.removeItem(STORAGE_KEYS.TOKEN);
+        sessionStorage.removeItem(STORAGE_KEYS.TOKEN_EXP);
+      }
+    } catch (e) {}
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.removeItem(STORAGE_KEYS.TOKEN);
+        localStorage.removeItem(STORAGE_KEYS.TOKEN_EXP);
+      }
+    } catch (e) {}
+  }
+
+  function persistOAuthNonce(nonce) {
+    try { if (typeof sessionStorage !== 'undefined') sessionStorage.setItem(STORAGE_KEYS.OAUTH_NONCE, nonce); } catch (e) {}
+    try { if (typeof localStorage !== 'undefined') localStorage.setItem(STORAGE_KEYS.OAUTH_NONCE, nonce); } catch (e) {}
+  }
+
+  function readOAuthNonce() {
+    let val = '';
+    try { if (typeof sessionStorage !== 'undefined') val = sessionStorage.getItem(STORAGE_KEYS.OAUTH_NONCE) || ''; } catch (e) {}
+    if (!val) {
+      try { if (typeof localStorage !== 'undefined') val = localStorage.getItem(STORAGE_KEYS.OAUTH_NONCE) || ''; } catch (e) {}
+    }
+    return val;
+  }
+
+  function clearOAuthNonce() {
+    try { if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem(STORAGE_KEYS.OAUTH_NONCE); } catch (e) {}
+    try { if (typeof localStorage !== 'undefined') localStorage.removeItem(STORAGE_KEYS.OAUTH_NONCE); } catch (e) {}
+  }
+
+  function setLinkMode(mode) {
+    const clean = (mode === 'fresh' || mode === 'existing') ? mode : '';
+    state.linkMode = clean;
+    try {
+      if (typeof localStorage !== 'undefined') {
+        if (clean) localStorage.setItem(STORAGE_KEYS.LINK_MODE, clean);
+        else localStorage.removeItem(STORAGE_KEYS.LINK_MODE);
+      }
+    } catch (e) {}
+  }
 
   function getConfig() {
     return global.OPENMONEYBOOK_PWA_CONFIG || {
       GOOGLE_CLIENT_ID: '',
       DEFAULT_SPREADSHEET_NAME: 'OpenMoneybook Ledger',
       SCOPES: 'https://www.googleapis.com/auth/drive.file openid email profile', LEGACY_SHEETS_SCOPE: 'https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.file openid email profile',
-      APP_VERSION: '1.39'
+      APP_VERSION: '1.43'
     };
   }
 
@@ -600,7 +673,7 @@
       }
       const nonce = makeOAuthNonce();
       _nativeOAuthState = nonce;
-      try { if (typeof sessionStorage !== 'undefined') sessionStorage.setItem('omb_oauth_nonce', nonce); } catch (e) {}
+      persistOAuthNonce(nonce);
       const authUrl = 'https://accounts.google.com/o/oauth2/v2/auth'
         + '?client_id=' + encodeURIComponent(clientId)
         + '&redirect_uri=' + encodeURIComponent(redirectUri)
@@ -608,6 +681,7 @@
         + '&scope=' + encodeURIComponent(scopeStr)
         + '&include_granted_scopes=true'
         + '&state=' + encodeURIComponent(nonce)
+        + (state.email ? ('&login_hint=' + encodeURIComponent(state.email)) : '')
         + (interactive ? '&prompt=select_account' : '');
 
       return new Promise((resolve, reject) => {
@@ -645,19 +719,16 @@
           }
           state.accessToken = resp.access_token;
           state.tokenExpiresAt = Date.now() + (Number(resp.expires_in || 3600) * 1000);
-          try {
-            if (typeof sessionStorage !== 'undefined') {
-              sessionStorage.setItem('omb_pwa_tok', state.accessToken);
-              sessionStorage.setItem('omb_pwa_tok_exp', String(state.tokenExpiresAt));
-            }
-          } catch (e) {}
+          persistToken(state.accessToken, state.tokenExpiresAt);
           resolve(state.accessToken);
         },
         error_callback: (err) => {
           reject(new Error('Google Sign-In popup blocked or closed: ' + (err && err.type ? err.type : 'cancelled')));
         }
       });
-      state.tokenClient.requestAccessToken({ prompt: interactive ? 'select_account' : '' });
+      const reqOpts = { prompt: interactive ? 'select_account' : '' };
+      if (!interactive && state.email) reqOpts.hint = state.email;
+      state.tokenClient.requestAccessToken(reqOpts);
     });
   }
 
@@ -669,7 +740,7 @@
       const rawParams = hIdx >= 0 ? str.slice(hIdx + 1) : (qIdx >= 0 ? str.slice(qIdx + 1) : '');
       const params = new URLSearchParams(rawParams);
       const err = params.get('error');
-      const expectedNonce = _nativeOAuthState || (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('omb_oauth_nonce') : '') || '';
+      const expectedNonce = _nativeOAuthState || readOAuthNonce() || '';
       const gotState = params.get('state') || '';
       if (expectedNonce && gotState !== expectedNonce) {
         const mismatchErr = new Error('OAuth state verification failed. Please retry Google Sign-In.');
@@ -686,14 +757,9 @@
       if (!token) return { ok: false, error: 'Missing access_token in OAuth callback.' };
       state.accessToken = token;
       state.tokenExpiresAt = Date.now() + (exp * 1000);
-      try {
-        if (typeof sessionStorage !== 'undefined') {
-          sessionStorage.setItem('omb_pwa_tok', state.accessToken);
-          sessionStorage.setItem('omb_pwa_tok_exp', String(state.tokenExpiresAt));
-        }
-      } catch (e) {}
+      persistToken(state.accessToken, state.tokenExpiresAt);
       _nativeOAuthState = '';
-      try { if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem('omb_oauth_nonce'); } catch (e) {}
+      clearOAuthNonce();
       if (_pendingNativeOAuth) {
         const p = _pendingNativeOAuth;
         _pendingNativeOAuth = null;
@@ -725,7 +791,7 @@
     if (res.status === 401) {
       state.accessToken = '';
       state.tokenExpiresAt = 0;
-      try { if (typeof sessionStorage !== 'undefined') { sessionStorage.removeItem('omb_pwa_tok'); sessionStorage.removeItem('omb_pwa_tok_exp'); } } catch (e) {}
+      clearPersistedToken();
       try {
         if (typeof global.onPwaAuthExpired === 'function') global.onPwaAuthExpired();
       } catch (e) {}
@@ -2413,13 +2479,16 @@
     state.tokenExpiresAt = 0;
     state.email = '';
     state.spreadsheetId = '';
-    try { if (typeof sessionStorage !== 'undefined') { sessionStorage.removeItem('omb_pwa_tok'); sessionStorage.removeItem('omb_pwa_tok_exp'); } } catch (e) {}
+    state.linkMode = '';
+    clearPersistedToken();
+    clearOAuthNonce();
     state.spreadsheetTitle = '';
     _outboxMem = [];
     _deadLetterMem = [];
     if (typeof localStorage !== 'undefined') {
       Object.values(STORAGE_KEYS).forEach((k) => { try { localStorage.removeItem(k); } catch (e) {} });
       try { localStorage.removeItem('omb_offline_outbox_v1'); } catch (e) {}
+      try { localStorage.removeItem('omb_pwa_legacy_scope'); } catch (e) {}
     }
     if (_idbReady) {
       idbSet('outbox', []).catch(() => {});
@@ -2448,7 +2517,7 @@
     flushOfflineQueue,
     exportQueuedBackup: () => JSON.stringify({
       exportedAt: new Date().toISOString(),
-      appVersion: getConfig().APP_VERSION || '1.42',
+      appVersion: getConfig().APP_VERSION || '1.43',
       queuedOperations: loadOutbox(),
       failedOperations: loadDeadLetter()
     }, null, 2),
@@ -2459,22 +2528,68 @@
     getAuthStatus: () => ({
       connected: Boolean(state.accessToken && state.spreadsheetId && (!state.tokenExpiresAt || Date.now() < state.tokenExpiresAt - 15000)),
       linked: Boolean(state.spreadsheetId),
+      linkMode: state.linkMode || (state.spreadsheetId ? (_useLegacySheetsScope ? 'existing' : 'fresh') : ''),
       legacySheetsScope: Boolean(_useLegacySheetsScope),
       email: state.email || '',
       spreadsheetId: state.spreadsheetId || '',
       spreadsheetTitle: state.spreadsheetTitle || '',
       spreadsheetUrl: state.spreadsheetId ? ('https://docs.google.com/spreadsheets/d/' + state.spreadsheetId + '/edit') : '',
-      clientIdConfigured: Boolean(getClientId())
+      clientIdConfigured: Boolean(getClientId()),
+      tokenExpiresAt: state.tokenExpiresAt || 0,
+      isNativeApp: isNativeCapacitorApp()
     }),
     handleNativeOAuthCallback,
     getOAuthRedirectUri,
     setOAuthRedirectUri,
     isLegacyScopeEnabled: () => Boolean(_useLegacySheetsScope),
+    setSharedDeviceMode(enabled) {
+      try {
+        if (typeof localStorage !== 'undefined') {
+          if (enabled) {
+            localStorage.setItem('omb_shared_device_mode', 'true');
+            localStorage.removeItem(STORAGE_KEYS.TOKEN);
+            localStorage.removeItem(STORAGE_KEYS.TOKEN_EXP);
+          } else {
+            localStorage.removeItem('omb_shared_device_mode');
+            if (state.accessToken && state.tokenExpiresAt && Date.now() < state.tokenExpiresAt - 30000) {
+              localStorage.setItem(STORAGE_KEYS.TOKEN, state.accessToken);
+              localStorage.setItem(STORAGE_KEYS.TOKEN_EXP, String(state.tokenExpiresAt));
+            }
+          }
+        }
+      } catch (e) {}
+    },
+    async trySilentReconnect() {
+      if (!state.spreadsheetId) return { ok: false, reason: 'not_linked' };
+      if (state.accessToken && (!state.tokenExpiresAt || Date.now() < state.tokenExpiresAt - 30000)) {
+        installBridge();
+        return { ok: true, alreadyConnected: true, status: global.OpenMoneybookPWA.getAuthStatus() };
+      }
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        return { ok: false, reason: 'offline' };
+      }
+      if (isNativeCapacitorApp()) {
+        return { ok: false, reason: 'native_requires_tap' };
+      }
+      if (!getClientId()) return { ok: false, reason: 'no_client_id' };
+      try {
+        await Promise.race([
+          requestAccessToken(false),
+          new Promise((_, rej) => setTimeout(() => rej(new Error('SILENT_RECONNECT_TIMEOUT')), 8000))
+        ]);
+        installBridge();
+        try { await flushOfflineQueue(); } catch (e) {}
+        return { ok: true, refreshed: true, status: global.OpenMoneybookPWA.getAuthStatus() };
+      } catch (e) {
+        return { ok: false, reason: 'interactive_required', error: e && e.message ? e.message : String(e) };
+      }
+    },
     async signInWithLegacySheetsScope() {
       _useLegacySheetsScope = true;
       try { if (typeof localStorage !== 'undefined') localStorage.setItem('omb_pwa_legacy_scope', '1'); } catch (e) {}
       state.accessToken = '';
       state.tokenExpiresAt = 0;
+      clearPersistedToken();
       await requestAccessToken(true, true);
       await fetchUserEmail();
       if (state.spreadsheetId) {
@@ -2488,7 +2603,9 @@
       await requestAccessToken(interactive);
       await fetchUserEmail();
       await findOrCreateSpreadsheet();
+      if (state.linkMode !== 'existing') setLinkMode('fresh');
       installBridge();
+      try { await flushOfflineQueue(); } catch (e) {}
       return global.OpenMoneybookPWA.getAuthStatus();
     },
     async linkSpreadsheetById(rawInput) {
@@ -2512,13 +2629,17 @@
         throw e;
       }
       setSpreadsheetId(meta.spreadsheetId, meta.properties && meta.properties.title);
+      setLinkMode('existing');
       updateSheetIdMap(meta);
       await ensureAllSheets(meta);
       installBridge();
+      try { await flushOfflineQueue(); } catch (e) {}
       return global.OpenMoneybookPWA.getAuthStatus();
     },
     unlinkSpreadsheet() {
       setSpreadsheetId('', '');
+      setLinkMode('');
+      uninstallBridge();
       return global.OpenMoneybookPWA.getAuthStatus();
     },
     signOut() {
@@ -2529,7 +2650,7 @@
       if (typeof localStorage !== 'undefined') {
         try { localStorage.removeItem(STORAGE_KEYS.EMAIL); } catch (e) {}
       }
-      try { if (typeof sessionStorage !== 'undefined') { sessionStorage.removeItem('omb_pwa_tok'); sessionStorage.removeItem('omb_pwa_tok_exp'); } } catch (e) {}
+      clearPersistedToken();
       if (!state.spreadsheetId) uninstallBridge();
       if (tok && global.google && global.google.accounts && global.google.accounts.oauth2) {
         try { global.google.accounts.oauth2.revoke(tok, () => {}); } catch (e) {}
@@ -2551,15 +2672,24 @@
     }
   };
 
-  // v1.42: Restore valid in-session token and mount offline-capable bridge immediately when a Sheet is linked
+  // v1.43: Restore valid persisted token from localStorage (survives app close/reopen) with sessionStorage fallback,
+  // and mount offline-capable bridge immediately whenever a Sheet is linked.
   try {
-    if (typeof sessionStorage !== 'undefined') {
-      const savedTok = sessionStorage.getItem('omb_pwa_tok') || '';
-      const savedExp = Number(sessionStorage.getItem('omb_pwa_tok_exp') || 0);
-      if (savedTok && savedExp && Date.now() < savedExp - 30000) {
-        state.accessToken = savedTok;
-        state.tokenExpiresAt = savedExp;
-      }
+    let savedTok = '';
+    let savedExp = 0;
+    if (typeof localStorage !== 'undefined' && !isSharedDeviceModeActive()) {
+      savedTok = localStorage.getItem(STORAGE_KEYS.TOKEN) || '';
+      savedExp = Number(localStorage.getItem(STORAGE_KEYS.TOKEN_EXP) || 0);
+    }
+    if (!savedTok && typeof sessionStorage !== 'undefined') {
+      savedTok = sessionStorage.getItem(STORAGE_KEYS.TOKEN) || '';
+      savedExp = Number(sessionStorage.getItem(STORAGE_KEYS.TOKEN_EXP) || 0);
+    }
+    if (savedTok && savedExp && Date.now() < savedExp - 30000) {
+      state.accessToken = savedTok;
+      state.tokenExpiresAt = savedExp;
+    } else if (savedTok && savedExp && Date.now() >= savedExp - 30000) {
+      clearPersistedToken();
     }
   } catch (e) {}
   if (state.spreadsheetId) {
