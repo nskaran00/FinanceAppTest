@@ -1,0 +1,94 @@
+name: Build OpenMoneybook Windows Installer
+
+on:
+  push:
+    branches:
+      - "main"
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Set up Rust (for Tauri Windows build)
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Read APP_VERSION from Code.gs
+        id: ver
+        shell: bash
+        run: |
+          APP_VER=$(node -e 'const m=require("fs").readFileSync("Code.gs","utf8").match(/const\s+APP_VERSION\s*=\s*"([^"]+)"/); console.log(m?m[1]:"1.41");')
+          SEM_VER=$(node -e 'const p=process.argv[1].split("."); while(p.length<3) p.push("0"); console.log(p.slice(0,3).join("."));' "$APP_VER")
+          echo "app_version=$APP_VER" >> "$GITHUB_OUTPUT"
+          echo "sem_version=$SEM_VER" >> "$GITHUB_OUTPUT"
+          echo "Detected OpenMoneybook v$APP_VER (Windows SemVer: $SEM_VER)"
+
+      - name: Assemble Web Bundle
+        shell: bash
+        run: |
+          npm install
+          npm run build:www
+
+      - name: Initialize Tauri Windows Wrapper & App Icon
+        shell: bash
+        run: |
+          npm install --no-save @tauri-apps/cli@^2
+          npx tauri init \
+            --ci \
+            --app-name "OpenMoneybook" \
+            --window-title "OpenMoneybook" \
+            --frontend-dist "../www" \
+            --dev-url "http://localhost:8080" \
+            --before-dev-command "" \
+            --before-build-command ""
+
+          node -e '
+            const fs = require("fs");
+            const conf = JSON.parse(fs.readFileSync("src-tauri/tauri.conf.json", "utf8"));
+            conf.version = "${{ steps.ver.outputs.sem_version }}";
+            conf.identifier = "org.openmoneybook.desktop";
+            conf.app.windows[0].width = 1200;
+            conf.app.windows[0].height = 800;
+            fs.writeFileSync("src-tauri/tauri.conf.json", JSON.stringify(conf, null, 2));
+          '
+
+          npx tauri icon icons/icon-512.png
+
+      - name: Build Windows Installer
+        shell: bash
+        run: npx tauri build
+
+      - name: Collect & Rename Windows Installers
+        shell: bash
+        run: |
+          mkdir -p release-files
+          VER="${{ steps.ver.outputs.app_version }}"
+          cp src-tauri/target/release/bundle/nsis/*-setup.exe "release-files/OpenMoneybook-v${VER}-Windows-Setup.exe" || true
+          cp src-tauri/target/release/bundle/msi/*.msi "release-files/OpenMoneybook-v${VER}-Windows.msi" || true
+          ls -lh release-files/
+
+      - name: Upload Windows Installer Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: OpenMoneybook-v${{ steps.ver.outputs.app_version }}-Windows-Installers
+          path: release-files/*
+
+      - name: Attach Installers to GitHub Release (on version tag push)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release-files/*
