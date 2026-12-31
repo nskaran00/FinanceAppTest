@@ -10,8 +10,8 @@ const vm = require('vm');
 const assert = require('assert');
 
 const ROOT = path.resolve(__dirname, '..');
-const codeGs = fs.readFileSync(path.join(ROOT, 'Code.gs'), 'utf8');
-const indexHtml = fs.readFileSync(path.join(ROOT, 'Index.html'), 'utf8');
+const codeGs = fs.readFileSync(path.join(ROOT, 'Code.gs'), 'utf8').replace(/\r\n/g, '\n');
+const indexHtml = fs.readFileSync(path.join(ROOT, 'Index.html'), 'utf8').replace(/\r\n/g, '\n');
 
 // Extract main <script> from Index.html
 const scripts = [...indexHtml.matchAll(/<script(?![^>]*src=)[^>]*>([\s\S]*?)<\/script>/g)].map(m => m[1]);
