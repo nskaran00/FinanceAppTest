@@ -25,7 +25,7 @@ const pick = (name, fallback) => {
 
 const appName = pick('APP_NAME', 'OpenMoneybook');
 const appSubtitle = pick('APP_SUBTITLE', 'Personal Finance & Freedom');
-const appVersion = pick('APP_VERSION', '1.44');
+const appVersion = pick('APP_VERSION', '1.47');
 
 const cspPolicy = [
   "default-src 'self'",
@@ -33,7 +33,7 @@ const cspPolicy = [
   "style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://fonts.googleapis.com",
   "font-src 'self' data: https://cdnjs.cloudflare.com https://fonts.gstatic.com",
   "img-src 'self' data: blob: https://lh3.googleusercontent.com",
-  "connect-src 'self' http://127.0.0.1:* https://sheets.googleapis.com https://www.googleapis.com https://accounts.google.com https://oauth2.googleapis.com https://cdnjs.cloudflare.com https://cdn.sheetjs.com",
+  "connect-src 'self' https://api.github.com http://127.0.0.1:* https://sheets.googleapis.com https://www.googleapis.com https://accounts.google.com https://oauth2.googleapis.com https://cdnjs.cloudflare.com https://cdn.sheetjs.com",
   "worker-src 'self' blob: https://cdnjs.cloudflare.com",
   "frame-src https://accounts.google.com https://docs.google.com",
   "object-src 'none'",
@@ -83,6 +83,34 @@ if (fs.existsSync(faCssSrc) && fs.existsSync(faFontsSrc)) {
   );
 }
 
+// Bundle local offline Inter font (.woff2 weights 400-800) when @fontsource/inter is installed via npm
+const interFilesDir = path.join('node_modules', '@fontsource', 'inter', 'files');
+if (fs.existsSync(interFilesDir)) {
+  const interOutDir = path.join(outDir, 'vendor', 'inter');
+  fs.mkdirSync(interOutDir, { recursive: true });
+  const weights = [400, 500, 600, 700, 800];
+  const cssRules = [];
+  weights.forEach((w) => {
+    const latinFile = `inter-latin-${w}-normal.woff2`;
+    const latinSrc = path.join(interFilesDir, latinFile);
+    if (fs.existsSync(latinSrc)) {
+      fs.copyFileSync(latinSrc, path.join(interOutDir, latinFile));
+      bundledVendorPaths.push('./vendor/inter/' + latinFile);
+      cssRules.push(
+        `@font-face { font-family: 'Inter'; font-style: normal; font-weight: ${w}; font-display: swap; src: url('./${latinFile}') format('woff2'); }`
+      );
+    }
+  });
+  if (cssRules.length > 0) {
+    fs.writeFileSync(path.join(interOutDir, 'inter.css'), cssRules.join('\n') + '\n', 'utf8');
+    bundledVendorPaths.push('./vendor/inter/inter.css');
+    html = html.replace(
+      /<link[^>]*href="https:\/\/fonts\.googleapis\.com\/css2\?family=Inter[^"]*"[^>]*>/i,
+      '<link rel="stylesheet" href="./vendor/inter/inter.css">'
+    );
+  }
+}
+
 if (!html.includes('http-equiv="Content-Security-Policy"')) {
   html = html.replace('<meta charset="UTF-8">', '<meta charset="UTF-8">\n' + cspMeta);
 }
@@ -93,20 +121,29 @@ fs.writeFileSync(path.join(outDir, 'index.html'), html, 'utf8');
 let pwaCfg = fs.readFileSync('pwa-config.js', 'utf8');
 pwaCfg = pwaCfg.replace(/APP_VERSION:\s*['"][^'"]*['"]/, "APP_VERSION: '" + appVersion + "'");
 const ghRepo = process.env.GITHUB_REPOSITORY || '';
-if (ghRepo && ghRepo.includes('/') && /OAUTH_REDIRECT_URI:\s*['"]['"]/.test(pwaCfg)) {
+if (ghRepo && ghRepo.includes('/')) {
   const parts = ghRepo.split('/');
   const owner = parts[0].toLowerCase();
   const repo = parts[1];
   const autoRedirect = (repo.toLowerCase() === owner + '.github.io')
     ? ('https://' + owner + '.github.io/oauth-callback.html')
     : ('https://' + owner + '.github.io/' + repo + '/oauth-callback.html');
-  pwaCfg = pwaCfg.replace(/OAUTH_REDIRECT_URI:\s*['"]['"]/, "OAUTH_REDIRECT_URI: '" + autoRedirect + "'");
+  if (/var\s+fallbackRedirect\s*=\s*['"][^'"]*['"];/.test(pwaCfg)) {
+    pwaCfg = pwaCfg.replace(/var\s+fallbackRedirect\s*=\s*['"][^'"]*['"];/, "var fallbackRedirect = '" + autoRedirect + "';");
+  } else if (/OAUTH_REDIRECT_URI:\s*['"]['"]/.test(pwaCfg)) {
+    pwaCfg = pwaCfg.replace(/OAUTH_REDIRECT_URI:\s*['"]['"]/, "OAUTH_REDIRECT_URI: '" + autoRedirect + "'");
+  }
 }
 fs.writeFileSync(path.join(outDir, 'pwa-config.js'), pwaCfg, 'utf8');
 
-['manifest.json', 'sheets-api.js', 'oauth-callback.html'].forEach((f) => {
+['manifest.json', 'oauth-callback.html'].forEach((f) => {
   if (fs.existsSync(f)) fs.copyFileSync(f, path.join(outDir, f));
 });
+if (fs.existsSync('sheets-api.js')) {
+  let apiJs = fs.readFileSync('sheets-api.js', 'utf8');
+  apiJs = apiJs.replace(/\/\* __OMB_TEST_HOOKS_START__ \*\/[\s\S]*?\/\* __OMB_TEST_HOOKS_END__ \*\//g, '');
+  fs.writeFileSync(path.join(outDir, 'sheets-api.js'), apiJs, 'utf8');
+}
 
 let sw = fs.readFileSync('sw.js', 'utf8').replace(/__BUILD_SHA__/g, buildSha);
 if (bundledVendorPaths.length > 0) {

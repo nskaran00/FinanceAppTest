@@ -19,21 +19,20 @@
   </div>
   <script>
     (function () {
-      var hash = window.location.hash ? window.location.hash.slice(1) : '';
-      var search = window.location.search ? window.location.search.slice(1) : '';
-      var payload = hash || search;
-      // Immediately clear sensitive OAuth fragment from browser address bar & history
+      var heading = document.getElementById('heading');
+      var msg = document.getElementById('msg');
+      var btn = document.getElementById('returnBtn');
+      var rawHash = (window.location.hash || '').replace(/^#/, '');
+      var rawSearch = (window.location.search || '').replace(/^\?/, '');
+      var payload = rawHash || rawSearch;
       try {
-        if (window.history && window.history.replaceState) {
-          window.history.replaceState(null, document.title, window.location.pathname);
+        if (window.history && typeof window.history.replaceState === 'function') {
+          window.history.replaceState(null, '', window.location.pathname);
         }
       } catch (e) {}
-      var heading = document.getElementById('heading');
-      var msg = document.getElementById('statusMsg');
-      var btn = document.getElementById('openAppBtn');
       if (!payload) {
-        heading.textContent = 'Sign-In Incomplete';
-        msg.textContent = 'No authorization response was received. You can close this tab and try again in OpenMoneybook.';
+        heading.textContent = 'No Sign-In Token Found';
+        msg.textContent = 'Please return to OpenMoneybook and click "Connect Google Sheets" again.';
         return;
       }
       var params = new URLSearchParams(payload);
@@ -44,21 +43,33 @@
         return;
       }
       var winMatch = st.match(/^win_(\d{4,5})_([a-zA-Z0-9_-]{8,})$/);
-      var target = '';
       if (winMatch) {
         var port = parseInt(winMatch[1], 10);
         if (port >= 1024 && port <= 65535) {
-          target = 'http://127.0.0.1:' + port + '/callback?' + payload;
           heading.textContent = 'Returning to OpenMoneybook Desktop…';
-          msg.textContent = 'Handing verified sign-in back to your local desktop app…';
-          btn.textContent = 'Complete Desktop Sign-In';
+          msg.textContent = 'Securely handing verified sign-in back to your local desktop app…';
+          fetch('http://127.0.0.1:' + port + '/callback', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: payload
+          }).then(function (res) {
+            if (!res.ok) throw new Error('Desktop listener rejected callback (' + res.status + ')');
+            heading.textContent = 'Signed in to OpenMoneybook';
+            msg.textContent = 'You can close this browser tab and return to the OpenMoneybook Desktop app.';
+            setTimeout(function () { try { window.close(); } catch (e) {} }, 1200);
+          }).catch(function () {
+            heading.textContent = 'Could Not Reach Desktop App';
+            msg.textContent = 'Please return to OpenMoneybook Desktop and click "Connect Google Sheets" again.';
+          });
+          return;
         }
+        heading.textContent = 'Security Check Failed';
+        msg.textContent = 'Invalid local desktop callback port. Please restart sign-in from OpenMoneybook.';
+        return;
       }
-      if (!target) {
-        target = 'openmoneybook://oauth?' + payload;
-        heading.textContent = 'Returning to OpenMoneybook…';
-        msg.textContent = 'Handing verified sign-in back to the app…';
-      }
+      var target = 'openmoneybook://oauth?' + payload;
+      heading.textContent = 'Returning to OpenMoneybook…';
+      msg.textContent = 'Handing verified sign-in back to the app…';
       btn.href = target;
       btn.style.display = 'inline-block';
       try { window.location.replace(target); } catch (e) {}

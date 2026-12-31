@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# OpenMoneybook v1.45 — Automated Subresource Integrity (SRI) Hash Verifier & Refresh Utility
+# OpenMoneybook v1.47 — Automated Subresource Integrity (SRI) Hash Verifier & Refresh Utility
 # All 6 external CDN assets in Index.html (Font Awesome 6.4.0, jsPDF 2.5.1, Chart.js 4.4.1,
 # SheetJS 0.20.3, jsPDF-AutoTable 3.8.2, and PDF.js 3.11.174) ship pre-pinned with verified SRI hashes.
 # Run this script whenever upgrading the 4 classic CDN scripts below to recompute and refresh their SHA-384 hashes.

@@ -37,13 +37,22 @@ jobs:
         id: ver
         shell: bash
         run: |
-          APP_VER=$(node -e 'const m=require("fs").readFileSync("Code.gs","utf8").match(/const\s+APP_VERSION\s*=\s*"([^"]+)"/); console.log(m?m[1]:"1.45");')
+          APP_VER=$(node -e 'const m=require("fs").readFileSync("Code.gs","utf8").match(/const\s+APP_VERSION\s*=\s*"([^"]+)"/); console.log(m?m[1]:"1.47");')
           SEM_VER=$(node -e 'const p=process.argv[1].split("."); while(p.length<3) p.push("0"); console.log(p.slice(0,3).join("."));' "$APP_VER")
           echo "app_version=$APP_VER" >> "$GITHUB_OUTPUT"
           echo "sem_version=$SEM_VER" >> "$GITHUB_OUTPUT"
           echo "Detected OpenMoneybook v$APP_VER (Windows SemVer: $SEM_VER)"
 
-      - name: Assemble Web Bundle (with Offline Chart.js & Font Awesome)
+      - name: Run 3-Timezone Verification & Queue Recovery Gate
+        shell: bash
+        run: |
+          node -e 'const fs=require("fs"); ["Code.gs","pwa-config.js","sheets-api.js","sw.js","scripts/build_web.js"].forEach(f=>{ new Function(fs.readFileSync(f,"utf8").replace(/^#!.*\n/,"")); });'
+          node --test tests/queue_recovery.js
+          TZ=UTC node tests/run_tests.js
+          TZ=America/Los_Angeles node tests/run_tests.js
+          TZ=Asia/Kolkata node tests/run_tests.js
+
+      - name: Assemble Web Bundle (with Offline Chart.js, Font Awesome & Inter)
         shell: bash
         run: |
           npm install --no-audit --no-fund
@@ -105,4 +114,4 @@ jobs:
           name: OpenMoneybook v${{ steps.ver.outputs.app_version }}
           body: "Direct installer downloads for OpenMoneybook v${{ steps.ver.outputs.app_version }} (Android APK, Windows Setup EXE, and Windows MSI)."
           files: release-files/*
-          make_latest: true
+          make_latest: false

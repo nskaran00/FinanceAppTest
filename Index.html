@@ -1047,6 +1047,26 @@ html.omb-boot-locked .top-bar { visibility: hidden !important; }
   .num-btn:hover { background: var(--surface-light); border-color: var(--brand-accent); }
   .num-btn:active { transform: scale(0.96); }
 
+  #appLockScreen {
+    overflow:auto; justify-content:flex-start; overscroll-behavior:contain;
+    padding:max(12px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inset-bottom));
+    background:radial-gradient(ellipse at top,color-mix(in srgb,var(--brand-accent) 16%,transparent),transparent 65%),var(--bg-main);
+  }
+  .lock-card { box-sizing:border-box; margin:auto; flex:none; padding:clamp(16px,5vw,28px); border-radius:24px; box-shadow:0 12px 48px #0002; }
+  .lock-icon-circle { width:46px; height:46px; font-size:20px; margin-bottom:12px; background:color-mix(in srgb,var(--brand-accent) 12%,transparent); }
+  #lockNumpad { gap:8px; margin-top:8px; }
+  #lockNumpad button { padding:0; height:clamp(44px,6.5dvh,58px); }
+  #lockInputPin::placeholder { letter-spacing:normal; font-size:16px; }
+  #lockHelp { margin-top:12px; font-size:.85rem; line-height:1.5; color:var(--text-secondary); }
+  #lockHelp summary,#lockHelp a { display:block; padding:12px 0; cursor:pointer; color:var(--text-primary); }
+  #lockHelp button { min-height:44px; width:100%; }
+  #accentPalette { display:flex; flex-wrap:wrap; gap:6px; margin-top:12px; }
+  #accentPalette button { width:44px; height:44px; border-radius:50%; border:3px solid var(--surface-light); color:white; font-size:18px; cursor:pointer; }
+  #accentPalette button[aria-pressed=true] { outline:2px solid var(--text-primary); }
+  #publishedRelease:not([hidden]) { display:flex; gap:10px; flex-wrap:wrap; align-items:center; padding:6px 14px; border:1px solid var(--surface-border); border-radius:14px; background:var(--surface-light); margin-bottom:12px; }
+  #publishedRelease a { color:inherit; text-decoration:underline; }
+  #dismissRelease { margin-left:auto; background:none; color:inherit; font-size:22px; width:44px; height:44px; border:none; cursor:pointer; }
+
   /* ---------------- MOBILE FLOATING ACTION BUTTON (FAB) ---------------- */
   .mobile-fab {
     position: fixed;
@@ -1656,11 +1676,11 @@ window.addEventListener('error', function(ev) {
 <div id="appLockScreen" style="display: none;">
   <div class="lock-card">
     <div class="lock-icon-circle"><i class="fa-solid fa-lock"></i></div>
-    <h3 style="margin:0 0 6px 0; font-size:1.3rem;" id="lockAppTitle"><span data-app-name>__APP_NAME__</span> — Privacy Screen Cover</h3>
-    <p style="font-size:0.82rem; color:var(--text-secondary); margin:0 0 16px 0;">Enter your privacy passphrase or PIN to reveal the dashboard on this device</p>
+    <h3 style="margin:0 0 6px 0; font-size:1.3rem;" id="lockAppTitle"><span data-app-name>__APP_NAME__</span></h3>
+    <p style="font-size:0.82rem; color:var(--text-secondary); margin:0 0 16px 0;">Enter your PIN or passphrase to unlock.</p>
     
     <div style="position:relative; margin-bottom:12px;">
-      <input type="password" id="lockInputPin" placeholder="Enter PIN / Passphrase" style="width:100%; text-align:center; font-size:1.25rem; letter-spacing:4px; padding:12px 14px; border-radius:10px; background:var(--bg-main); border:1px solid var(--surface-border); color:var(--text-primary); font-family:inherit; box-sizing:border-box;" onkeydown="if(event.key==='Enter') verifyUnlockPin()">
+      <input type="password" id="lockInputPin" aria-label="PIN or passphrase" placeholder="Enter PIN / Passphrase" style="width:100%; text-align:center; font-size:1.25rem; letter-spacing:4px; padding:12px 14px; border-radius:10px; background:var(--bg-main); border:1px solid var(--surface-border); color:var(--text-primary); font-family:inherit; box-sizing:border-box;" onkeydown="if(event.key==='Enter') verifyUnlockPin()">
     </div>
 
     <div class="numpad-grid" id="lockNumpad">
@@ -1673,17 +1693,23 @@ window.addEventListener('error', function(ev) {
       <button class="num-btn" onclick="numpadPress('7')">7</button>
       <button class="num-btn" onclick="numpadPress('8')">8</button>
       <button class="num-btn" onclick="numpadPress('9')">9</button>
-      <button class="num-btn" onclick="numpadClear()"><i class="fa-solid fa-xmark"></i></button>
+      <button class="num-btn" aria-label="Clear" onclick="numpadClear()"><i class="fa-solid fa-xmark"></i></button>
       <button class="num-btn" onclick="numpadPress('0')">0</button>
-      <button class="num-btn" onclick="numpadBackspace()"><i class="fa-solid fa-delete-left"></i></button>
+      <button class="num-btn" aria-label="Backspace" onclick="numpadBackspace()"><i class="fa-solid fa-delete-left"></i></button>
     </div>
 
     <button class="btn-primary" style="width:100%; padding:13px; margin-top:16px;" onclick="verifyUnlockPin()">Reveal Dashboard</button>
     
-    <div style="margin-top:18px; padding-top:14px; border-top:1px solid var(--surface-border); font-size:0.75rem; color:var(--text-secondary); line-height:1.45;">
-      <i class="fa-solid fa-shield-halved" style="color:var(--brand-warn)"></i> <strong>Forgot Passphrase?</strong><br>
-      Open your Google Sheet, go to the <code>Config</code> tab, and set <code>AuthEnabled</code> to <code>false</code> or clear <code>AuthPassphraseHash</code> to immediately disable lock screen with zero data loss.
-    </div>
+    <details id="lockHelp" ontoggle="if(this.open)setupRecovery()">
+      <summary>Forgot your PIN or passphrase?</summary>
+      <div id="sheetRecovery" hidden>
+        <p>In the linked Sheet, open <b>Config</b> and set <b>AuthEnabled</b> to <b>false</b>. Only a Sheet editor can make this change.</p>
+        <a id="recoverySheet" target="_blank" rel="noopener noreferrer" onclick="setupRecovery(); if (!this.hasAttribute('href')) event.preventDefault(); else openTrustedPage(event)">Open linked Google Sheet ↗</a>
+        <button class="btn-outline" type="button" id="recheckButton" onclick="recheckPrivacy()">Check settings again</button>
+      </div>
+      <p id="localRecovery">No linked Sheet is available. Check your connection. Local-only data has no Google Sheet recovery link.</p>
+      <div role="status" id="recoveryStatus"></div>
+    </details>
   </div>
 </div>
 
@@ -1833,7 +1859,12 @@ window.addEventListener('error', function(ev) {
       </div>
     </div>
     <div id="bootErrorBanner" style="display:none; margin-bottom:12px; padding:10px 14px; border-radius:8px; background:rgba(218,54,51,0.15); border:1px solid rgba(218,54,51,0.5); color:#ff7b72; font-size:0.82rem; font-weight:600;"></div>
-    <div id="accessWarningBanner" style="display:none; margin-bottom:14px; padding:12px 16px; border-radius:10px; background:rgba(245,158,11,0.14); border:1px solid rgba(245,158,11,0.55); color:var(--text-primary); font-size:0.82rem; line-height:1.45;">
+    <aside id="publishedRelease" hidden role="status">
+        <strong>Update available</strong>
+        <a id="publishedReleaseLink" target="_blank" rel="noopener noreferrer" onclick="openTrustedPage(event)"></a>
+        <button id="dismissRelease" type="button" aria-label="Dismiss release notice">×</button>
+      </aside>
+      <div id="accessWarningBanner" style="display:none; margin-bottom:14px; padding:12px 16px; border-radius:10px; background:rgba(245,158,11,0.14); border:1px solid rgba(245,158,11,0.55); color:var(--text-primary); font-size:0.82rem; line-height:1.45;">
       <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:12px;">
         <div style="display:flex; align-items:flex-start; gap:10px;">
           <i class="fa-solid fa-triangle-exclamation" style="color:var(--brand-warn); font-size:1.1rem; margin-top:2px;"></i>
@@ -2782,7 +2813,7 @@ window.addEventListener('error', function(ev) {
                 <div style="font-weight:700; font-size:0.84rem; color:var(--text-primary);"><i class="fa-solid fa-sparkles" style="color:var(--brand-accent)"></i> Option 1: Start Fresh (Auto-Managed Private Sheet)</div>
                 <span id="pwaOpt1Badge" style="display:none; font-size:0.68rem; font-weight:700; padding:2px 7px; border-radius:99px; background:rgba(46,160,67,0.16); color:var(--brand-success); white-space:nowrap;">Active</span>
               </div>
-              <div style="font-size:0.76rem; color:var(--text-secondary); line-height:1.45; margin-bottom:10px;">Creates a brand-new Google Sheet managed by OpenMoneybook (or reconnects your existing auto-managed Sheet). Uses strict <code>drive.file</code> permission — Google blocks this app from seeing any other Drive files.</div>
+              <div style="font-size:0.76rem; color:var(--text-secondary); line-height:1.45; margin-bottom:10px;">Creates a brand-new Google Sheet managed by OpenMoneybook (or reconnects the linked Sheet by ID). Uses strict <code>drive.file</code> permission — Google blocks this app from seeing any other Drive files.</div>
               <div style="display:flex; flex-wrap:wrap; gap:8px;">
                 <button type="button" class="btn-primary btn-sm" id="btnPwaSignIn" onclick="pwaSignInAction()"><i class="fa-brands fa-google"></i> Connect Google Sheets</button>
                 <button type="button" class="btn-outline btn-sm" id="btnPwaInstallSettings" onclick="triggerPwaInstall()"><i class="fa-solid fa-download"></i> Install App</button>
@@ -2902,12 +2933,15 @@ window.addEventListener('error', function(ev) {
             <div class="setting-hint" style="margin-bottom:0;"><strong>Important:</strong> Automatic currency conversion is not possible once you start using the app. To switch to a different real currency or region later, create a new Google Sheet database with the correct currency and region.</div>
           </div>
           <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:12px;">
+            <div style="flex:1 1 260px;min-width:0">
             <div class="color-group">
-              <div class="color-picker-wrapper"><input type="color" id="cfgColor" oninput="updateSettingsDirtyState()" onchange="updateSettingsDirtyState()"></div>
+              <div class="color-picker-wrapper"><input type="color" id="cfgColor" aria-label="Custom accent color" oninput="renderAccents(); updateSettingsDirtyState()" onchange="updateSettingsDirtyState()"></div>
               <div>
                 <label style="margin:0; font-size:0.86rem; font-weight:600; display:block;">Accent Color</label>
-                <span style="font-size:0.72rem; color:var(--text-secondary);">Primary highlight color for buttons, active tabs, and chart bars.</span>
+                <span style="font-size:0.72rem; color:var(--text-secondary);">Choose a swatch or tap the color for a custom shade. <output id="accentHex"></output></span>
               </div>
+            </div>
+            <div id="accentPalette" role="group" aria-label="Accent colors"></div>
             </div>
             <div style="display:flex; align-items:center; gap:8px;">
               <span id="coreSettingsSaveState" style="font-size:0.72rem; font-weight:600; color:var(--brand-success);">Saved</span>
@@ -7475,6 +7509,24 @@ function openModal(id, title) {
     syncModalFabVisibility();
     bk.setAttribute('role', 'dialog');
     bk.setAttribute('aria-modal', 'true');
+    if (!bk._ombFocusTrapBound) {
+      bk._ombFocusTrapBound = true;
+      bk.addEventListener('keydown', (e) => {
+        if (e.key !== 'Tab' || bk.style.display === 'none') return;
+        const focusables = Array.from(bk.querySelectorAll('a[href], button:not([disabled]), input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'))
+          .filter(el => el.offsetParent !== null);
+        if (!focusables.length) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      });
+    }
     setTimeout(() => {
       const firstFocusable = bk.querySelector('input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled])');
       if (firstFocusable && typeof firstFocusable.focus === 'function') firstFocusable.focus();
@@ -8884,12 +8936,21 @@ function renderTxnTable(data, isReadOnlyArchive = false) {
   });
   const sortedData = [...data].sort((a,b) => parseLocalDate(b.Date) - parseLocalDate(a.Date));
   const PAGE_SIZE = 200;
-  const searchActive = Boolean(String(val('txnSearch') || '').trim());
-  const showAll = Boolean(window._txnShowAll || searchActive || sortedData.length <= PAGE_SIZE);
-  const pageIdx = Math.max(0, Math.min(window._txnPage || 0, Math.max(0, Math.ceil(sortedData.length / PAGE_SIZE) - 1)));
-  window._txnPage = pageIdx;
-  const sliceData = showAll ? sortedData : sortedData.slice(pageIdx * PAGE_SIZE, (pageIdx + 1) * PAGE_SIZE);
   const activeLocale = getCurrencyInfo().locale || 'en-US';
+  const searchNeedle = String(val('txnSearch') || '').trim().toLowerCase();
+  const filteredData = searchNeedle
+    ? sortedData.filter(t => {
+        const hay = [
+          parseLocalDate(t.Date).toLocaleString(activeLocale, {day:'numeric', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit'}),
+          t.Type, t.Category, t.SourceAccount, t.DestinationAccount, t.PaymentMode, t.Tags, t.Notes, String(safeNum(t.Amount, 0))
+        ].join(' ').toLowerCase();
+        return hay.includes(searchNeedle);
+      })
+    : sortedData;
+  const showAll = Boolean(window._txnShowAll || filteredData.length <= PAGE_SIZE);
+  const pageIdx = Math.max(0, Math.min(window._txnPage || 0, Math.max(0, Math.ceil(filteredData.length / PAGE_SIZE) - 1)));
+  window._txnPage = pageIdx;
+  const sliceData = showAll ? filteredData : filteredData.slice(pageIdx * PAGE_SIZE, (pageIdx + 1) * PAGE_SIZE);
   setHtml('txnBody', sliceData.map(t => {
     const amt = safeNum(t.Amount, 0);
     const sigKey = `${String(t.Date||'').slice(0,10)}|${amt}|${String(t.Category||'').trim().toLowerCase()}`;
@@ -8922,12 +8983,12 @@ function renderTxnTable(data, isReadOnlyArchive = false) {
       pager.style.cssText = 'display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; padding:10px 4px; font-size:0.8rem; color:var(--text-secondary);';
       tbl.parentElement.appendChild(pager);
     }
-    if (sortedData.length > PAGE_SIZE && !searchActive) {
-      const totalPages = Math.ceil(sortedData.length / PAGE_SIZE);
+    if (filteredData.length > PAGE_SIZE && !searchActive) {
+      const totalPages = Math.ceil(filteredData.length / PAGE_SIZE);
       pager.style.display = 'flex';
       pager.innerHTML = showAll
-        ? `<span>Showing all ${sortedData.length.toLocaleString()} transactions</span><button type="button" class="btn-outline" style="padding:4px 10px; font-size:0.76rem;" onclick="window._txnShowAll=false; window._txnPage=0; renderTxnTable();">Paginate (200/page)</button>`
-        : `<span>Showing ${(pageIdx * PAGE_SIZE + 1).toLocaleString()}–${Math.min(sortedData.length, (pageIdx + 1) * PAGE_SIZE).toLocaleString()} of ${sortedData.length.toLocaleString()} transactions (Page ${pageIdx + 1}/${totalPages})</span><div style="display:flex; gap:6px;"><button type="button" class="btn-outline" style="padding:4px 10px; font-size:0.76rem;" ${pageIdx<=0?'disabled':''} onclick="window._txnPage=Math.max(0,(window._txnPage||0)-1); renderTxnTable();">Prev</button><button type="button" class="btn-outline" style="padding:4px 10px; font-size:0.76rem;" ${pageIdx>=totalPages-1?'disabled':''} onclick="window._txnPage=(window._txnPage||0)+1; renderTxnTable();">Next</button><button type="button" class="btn-outline" style="padding:4px 10px; font-size:0.76rem;" onclick="window._txnShowAll=true; renderTxnTable();">Show All</button></div>`;
+        ? `<span>Showing all ${filteredData.length.toLocaleString()} transactions</span><button type="button" class="btn-outline" style="padding:4px 10px; font-size:0.76rem;" onclick="window._txnShowAll=false; window._txnPage=0; renderTxnTable();">Paginate (200/page)</button>`
+        : `<span>Showing ${(pageIdx * PAGE_SIZE + 1).toLocaleString()}–${Math.min(filteredData.length, (pageIdx + 1) * PAGE_SIZE).toLocaleString()} of ${filteredData.length.toLocaleString()} transactions (Page ${pageIdx + 1}/${totalPages})</span><div style="display:flex; gap:6px;"><button type="button" class="btn-outline" style="padding:4px 10px; font-size:0.76rem;" ${pageIdx<=0?'disabled':''} onclick="window._txnPage=Math.max(0,(window._txnPage||0)-1); renderTxnTable();">Prev</button><button type="button" class="btn-outline" style="padding:4px 10px; font-size:0.76rem;" ${pageIdx>=totalPages-1?'disabled':''} onclick="window._txnPage=(window._txnPage||0)+1; renderTxnTable();">Next</button><button type="button" class="btn-outline" style="padding:4px 10px; font-size:0.76rem;" onclick="window._txnShowAll=true; renderTxnTable();">Show All</button></div>`;
     } else {
       pager.style.display = 'none';
     }
@@ -10396,7 +10457,9 @@ function clearLocalBrowserCache() {
 function loadLiveCache() {
   try {
     const raw = localStorage.getItem(LIVE_CACHE_KEY);
-    return raw ? JSON.parse(raw) : null;
+    const cached = raw ? JSON.parse(raw) : null;
+    const id = recoveryBook();
+    return id && cached && sheetIdFromUrl(cached._sysInfo?.dbUrl) === id ? cached : null;
   } catch (e) { return null; }
 }
 
@@ -10433,8 +10496,14 @@ function backgroundSync(isInitial = false, onComplete = null) {
       }
       return;
     }
+    if (hasLinkedSheet) {
+      if (badge) badge.textContent = 'Sheet linked — reconnect to load data';
+      if (btn) btn.classList.remove('spin-anim');
+      if (typeof onComplete === 'function') onComplete(false);
+      return;
+    }
     if (badge) {
-      badge.textContent = hasLinkedSheet ? "Sheet Linked — Sign In to Sync" : "Interactive Sandbox (Local)";
+      badge.textContent = "Interactive Sandbox (Local)";
       badge.style.background = hasLinkedSheet ? "rgba(245, 158, 11, 0.18)" : "rgba(0, 145, 255, 0.15)";
       badge.style.color = hasLinkedSheet ? "var(--brand-warn)" : "var(--brand-accent)";
       badge.style.borderColor = hasLinkedSheet ? "rgba(245, 158, 11, 0.42)" : "rgba(0, 145, 255, 0.3)";
@@ -10557,6 +10626,11 @@ function backgroundSync(isInitial = false, onComplete = null) {
         showToast('Database error: ' + parsed.error, false);
         return;
       }
+      if (isPwaBridge && pwaAuth && (pwaAuth.spreadsheetId !== recoveryBook() ||
+          sheetIdFromUrl(parsed._sysInfo?.dbUrl) !== pwaAuth.spreadsheetId)) {
+        if (btn) btn.classList.remove('spin-anim');
+        return;
+      }
       applyAppBrandingIdentity(parsed && parsed._appName ? parsed._appName : null, parsed && parsed._appVersion ? parsed._appVersion : null, parsed && parsed._appSubtitle ? parsed._appSubtitle : null);
       db = hydrateApplicationPayload(parsed);
       parseConfig(); applyBranding(); refreshUI();
@@ -10596,7 +10670,14 @@ const GLOBAL_DEFAULT_TAGS = [
   'Essential', 'Discretionary', 'Work', 'Family', 'Subscription', 'Travel', 'Tax-Deductible', 'Shared', 'One-Time'
 ];
 
+let archiveBook;
 function parseConfig() {
+  const book = sheetIdFromUrl(db._sysInfo?.dbUrl);
+  if (archiveBook !== book) {
+    for (const key of Object.keys(archivedYearCache)) delete archivedYearCache[key];
+    archivedYearLoading.clear();
+    archiveBook = book;
+  }
   let rawMap = {};
   (db.Config || []).forEach(c => rawMap[c.SettingKey] = c.SettingValue);
 
@@ -10627,7 +10708,7 @@ function parseConfig() {
   try { configMap.RecurringBills = rawMap.RecurringBills ? JSON.parse(rawMap.RecurringBills) : []; } catch (e) { configMap.RecurringBills = []; }
   try { configMap.TargetAllocations = rawMap.TargetAllocations ? JSON.parse(rawMap.TargetAllocations) : DEFAULT_TARGET_ALLOC; } catch (e) { configMap.TargetAllocations = DEFAULT_TARGET_ALLOC; }
 
-  configMap.AuthEnabled = rawMap.AuthEnabled || 'false';
+  configMap.AuthEnabled = String(privacyEnabled(rawMap.AuthEnabled));
   configMap.AuthPassphraseHash = rawMap.AuthPassphraseHash || '';
   configMap.AuthTimeout = rawMap.AuthTimeout || '15';
   configMap.AuthTimeoutSeconds = rawMap.AuthTimeoutSeconds !== undefined ? String(rawMap.AuthTimeoutSeconds) : '';
@@ -10648,6 +10729,7 @@ function parseConfig() {
 
   setVal('cfgUserName', configMap.UserDisplayName || '');
   setVal('cfgColor', configMap.ThemeColor);
+  renderAccents();
   if (typeof updateSettingsDirtyState === 'function') updateSettingsDirtyState();
   if (el('cfgCurrency')) setVal('cfgCurrency', configMap.CurrencyLocale);
   if (el('cfgLocalePack')) {
@@ -13874,6 +13956,7 @@ function exportBlankDatabaseTemplateExcel() {
 }
 
 function fetchArchivedYearAsync(year) {
+  const book = archiveBook;
   const y = parseInt(year, 10);
   if (!y) return Promise.resolve([]);
   if (Object.prototype.hasOwnProperty.call(archivedYearCache, y)) {
@@ -13886,6 +13969,7 @@ function fetchArchivedYearAsync(year) {
   return new Promise((resolve, reject) => {
     google.script.run
       .withSuccessHandler(resStr => {
+        if (book !== archiveBook) return reject(new Error('Workbook changed'));
         try {
           const parsed = JSON.parse(resStr || '{}');
           if (parsed._compact && Array.isArray(parsed.rows) && parsed.rows.length > 1) {
@@ -14148,6 +14232,7 @@ async function verifyUnlockPin() {
     try {
       sessionStorage.removeItem('WF_LOCK_FAIL_COUNT');
       sessionStorage.removeItem('WF_LOCK_COOLDOWN_UNTIL');
+      sessionStorage.setItem('WF_UNLOCK_BOOK', recoveryBook());
       sessionStorage.setItem('WF_SESSION_UNLOCKED', 'true');
       sessionStorage.setItem('WF_UNLOCK_TIME', String(Date.now()));
     } catch (e) {}
@@ -14820,6 +14905,12 @@ function setSyncStatus(state, detail = '') {
   if (!pill) return;
   const qCount = (window.OpenMoneybookPWA && typeof window.OpenMoneybookPWA.getOfflineQueueCount === 'function')
     ? window.OpenMoneybookPWA.getOfflineQueueCount() : 0;
+  if (state === 'synced' && window.OpenMoneybookPWA?.getFailedQueue?.().length) {
+    pill.textContent = 'Review failed changes';
+    pill.style.color = 'var(--brand-danger)';
+    pill.title = 'Some offline changes were rejected. Review the queue backup.';
+    return;
+  }
   if (state === 'queued' || (state === 'synced' && qCount > 0)) {
     pill.textContent = qCount > 0 ? `Queued (${qCount})` : 'Queued';
     pill.style.background = 'rgba(245, 158, 11, 0.16)';
@@ -15122,7 +15213,143 @@ function initIdleLockWatcher() {
   }, 5000);
 }
 
+function newerRelease(tag, current) {
+  const parse = text => /^v?\d+\.\d+(?:\.\d+)?$/.test(text) ? text.replace(/^v/,'').split('.').map(Number) : null;
+  const a = parse(tag), b = parse(current);
+  if (!a || !b) return false;
+  for (let i=0; i<3; i++) {
+    const diff = (a[i] || 0) - (b[i] || 0);
+    if (diff) return diff > 0;
+  }
+  return false;
+}
+let nextReleaseAttempt = 0;
+async function checkPublishedRelease() {
+  if (Date.now() < nextReleaseAttempt) return;
+  const key = 'omb_public_release';
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(key)) || {}; } catch (e) {}
+  if (navigator.onLine !== false && !(Date.now()-saved.time < 86400000)) {
+    try {
+      nextReleaseAttempt = Date.now() + 86400000;
+      const res = await fetch('https://api.github.com/repos/nskaran00/FinanceAppTest/releases/latest',
+        {credentials:'omit', referrerPolicy:'no-referrer',cache:'no-store'});
+      if (res.ok) {
+        const release = await res.json();
+        if (release.draft || release.prerelease) return;
+        saved = {tag: release.tag_name, time: Date.now()};
+        localStorage.setItem(key,JSON.stringify(saved));
+      }
+    } catch (e) { /* A release check must never interrupt startup. */ }
+  }
+  if (typeof saved.tag !== 'string' || !newerRelease(saved.tag,DEFAULT_APP_VERSION)) return;
+  try { if (localStorage.getItem('omb_release_dismissed') === saved.tag) return; } catch (e) {}
+  const link = el('publishedReleaseLink');
+  link.href = 'https://github.com/nskaran00/FinanceAppTest/releases/tag/' + saved.tag;
+  link.textContent = 'View release ' + saved.tag;
+  el('publishedRelease').hidden = false;
+  el('dismissRelease').onclick = () => {
+    el('publishedRelease').hidden = true;
+    try { localStorage.setItem('omb_release_dismissed',saved.tag); } catch (e) {}
+  };
+}
+function openTrustedPage(event) {
+  const bridge = window.__TAURI_INTERNALS__;
+  if (!bridge || !bridge.invoke) return;
+  event.preventDefault();
+  const url = event.currentTarget.href;
+  bridge.invoke('open_moneybook_page',{url}).catch(() => window.open(url,'_blank','noopener,noreferrer'));
+}
+function sheetIdFromUrl(url) {
+  const match = /^https:\/\/docs\.google\.com\/spreadsheets\/d\/([\w-]+)(?:[/?#]|$)/.exec(String(url || ''));
+  return match ? match[1] : '';
+}
+function recoveryBook() {
+  if (isRealAppsScriptEnv()) return sheetIdFromUrl(db._sysInfo && db._sysInfo.dbUrl);
+  const status = window.OpenMoneybookPWA?.getAuthStatus?.();
+  return status && /^[\w-]+$/.test(status.spreadsheetId || '') ? status.spreadsheetId : '';
+}
+function setupRecovery() {
+  const link = el('recoverySheet');
+  if (!link) return;
+  const id = recoveryBook();
+  el('sheetRecovery').hidden = !id;
+  el('localRecovery').hidden = Boolean(id);
+  const needsLogin = id && !isRealAppsScriptEnv() && !window.OpenMoneybookPWA?.getAuthStatus?.().connected;
+  el('recheckButton').textContent = needsLogin ? 'Reconnect and check settings' : 'Check settings again';
+  link.removeAttribute('href');
+  if (id) link.href = 'https://docs.google.com/spreadsheets/d/'+id+'/edit';
+  el('recoveryStatus').textContent = '';
+}
+async function recheckPrivacy() {
+  const id = recoveryBook();
+  const msg = el('recoveryStatus');
+  const pwa = isRealAppsScriptEnv() ? null : window.OpenMoneybookPWA;
+  msg.textContent = 'Checking the linked Sheet…';
+  try {
+    if (!id || navigator.onLine === false) throw Error();
+    if (pwa && !pwa.getAuthStatus().connected) await pwa.signIn(true);
+    if (id !== recoveryBook() || (pwa && !pwa.getAuthStatus().connected)) throw Error();
+    const raw = await new Promise((ok,fail) => google.script.run.withSuccessHandler(ok).withFailureHandler(fail).getApplicationState());
+    const fresh = hydrateApplicationPayload(JSON.parse(raw));
+    if (id !== recoveryBook() || id !== sheetIdFromUrl(fresh._sysInfo.dbUrl)) throw Error();
+    if (!isAppLocked && !document.documentElement.classList.contains('omb-boot-locked')) return;
+    const flags = fresh.Config.filter(row => row.SettingKey === 'AuthEnabled');
+    if (flags.length !== 1 || String(flags[0].SettingValue).trim().toLowerCase() !== 'false') {
+      msg.textContent = 'The linked Sheet has not confirmed that the cover is off.';
+      return;
+    }
+    db = fresh;
+    numpadClear();
+    el('lockHelp').open = false;
+    parseConfig();
+    applyBranding();
+    refreshUI();
+    saveLiveCache(db);
+  } catch (e) {
+    setupRecovery();
+    msg.textContent = 'Could not verify settings. Reconnect to Google Sheets and try again.';
+  }
+}
+function privacyEnabled(value) {
+  return String(value).trim().toLowerCase() === 'true';
+}
+function renderAccents() {
+  const palette = el('accentPalette');
+  if (!palette) return;
+  const input = el('cfgColor');
+  const colors = {Ocean:'#0072ce',Indigo:'#5454d4',Iris:'#8245ce',Berry:'#be316d',Coral:'#c43f39',Amber:'#b4600c',Jade:'#078259',Teal:'#007e87'};
+  palette.replaceChildren();
+  for (const [name,color] of Object.entries(colors)) {
+    const swatch = document.createElement('button');
+    swatch.type = 'button';
+    swatch.style.background = color;
+    swatch.title = name;
+    swatch.setAttribute('aria-label',name);
+    swatch.setAttribute('aria-pressed',String(input.value === color));
+    swatch.textContent = input.value === color ? '✓' : '';
+    swatch.onclick = () => {
+      input.value = color;
+      renderAccents();
+      updateSettingsDirtyState();
+      palette.querySelector('[aria-pressed=true]').focus();
+    };
+    palette.appendChild(swatch);
+  }
+  el('accentHex').textContent = input.value.toUpperCase();
+}
+document.addEventListener('DOMContentLoaded', () => {
+  renderAccents();
+  setupRecovery();
+  checkPublishedRelease();
+  window.addEventListener('online',checkPublishedRelease);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) checkPublishedRelease();
+  });
+});
+
 function checkAppSecurityState() {
+  setupRecovery();
   const isEnabled = String(configMap.AuthEnabled) === 'true';
   const storedHash = String(configMap.AuthPassphraseHash || '').trim();
   const lockActive = Boolean(isEnabled && storedHash && storedHash.startsWith('pbkdf2$'));
@@ -15136,7 +15363,7 @@ function checkAppSecurityState() {
 
   let sessionToken = null, sessionUnlockTime = 0;
   try {
-    sessionToken = sessionStorage.getItem('WF_SESSION_UNLOCKED');
+    sessionToken = sessionStorage.getItem('WF_UNLOCK_BOOK') === recoveryBook() && sessionStorage.getItem('WF_SESSION_UNLOCKED');
     sessionUnlockTime = parseInt(sessionStorage.getItem('WF_UNLOCK_TIME') || '0', 10);
   } catch (e) {}
   const timeoutSec = getAuthTimeoutSeconds();
@@ -15213,6 +15440,7 @@ async function saveNewPassphrase() {
     updateCurrentPinRowVisibility();
     try {
       localStorage.removeItem(LIVE_CACHE_KEY);
+      sessionStorage.setItem('WF_UNLOCK_BOOK', recoveryBook());
       sessionStorage.setItem('WF_SESSION_UNLOCKED', 'true');
       sessionStorage.setItem('WF_UNLOCK_TIME', String(Date.now()));
     } catch (e) {}
@@ -16119,7 +16347,7 @@ function saveLoanLinkMigrations() {
 // ============================================================================
 const DEFAULT_APP_NAME = 'OpenMoneybook';
 const DEFAULT_APP_SUBTITLE = 'Personal Finance & Freedom';
-const DEFAULT_APP_VERSION = '1.45';
+const DEFAULT_APP_VERSION = '1.47';
 let APP_BRAND_NAME = '__APP_NAME__';
 let APP_BRAND_SUBTITLE = '__APP_SUBTITLE__';
 let APP_RELEASE_VERSION = 'v__APP_VERSION__';
@@ -16157,7 +16385,7 @@ function applyAppBrandingIdentity(name, ver, subtitle) {
     const badge = el('appVersionBadge');
     if (badge) badge.textContent = 'v' + v;
     const lockTitle = el('lockAppTitle');
-    if (lockTitle) lockTitle.textContent = `${appName} — Privacy Screen Cover`;
+    if (lockTitle) lockTitle.textContent = appName;
     document.title = `${appName} v${v} — ${appSub}`;
   }
 }
@@ -16266,9 +16494,11 @@ function ensureArchivedYearLoaded(year) {
     archivedYearCache[y] = archivedYearCache[y] || [];
     return;
   }
+  const book = archiveBook;
   archivedYearLoading.add(y);
   google.script.run
     .withSuccessHandler(resStr => {
+      if (book !== archiveBook) return;
       archivedYearLoading.delete(y);
       try {
         const parsed = JSON.parse(resStr || '{}');
@@ -16290,6 +16520,7 @@ function ensureArchivedYearLoaded(year) {
       refreshUI();
     })
     .withFailureHandler(err => {
+      if (book !== archiveBook) return;
       archivedYearLoading.delete(y);
       showToast('Could not load archived year ' + y + ': ' + err, false);
     })
@@ -17022,6 +17253,12 @@ window.addEventListener('beforeunload', (e) => {
 
   let _deferredInstallPrompt = null;
   let _waitingSwWorker = null;
+  let updateRequested = false;
+  function hasUnsavedWork() {
+    return _inflightGasWrites > 0 || _gasQueueActive || isAppLocked ||
+      ['btnSaveCoreSettings','btnSaveCoverPin','btnSaveAuthTimer'].some(id => el(id) && !el(id).disabled) ||
+      Array.from(document.querySelectorAll('.modal-backdrop')).some(node => node.offsetHeight > 0);
+  }
 
   function isStandaloneMode() {
     return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
@@ -17067,7 +17304,12 @@ window.addEventListener('beforeunload', (e) => {
   };
 
   window.applyPwaUpdateNow = function () {
-    if (_waitingSwWorker) {
+    if (hasUnsavedWork()) {
+      showToast('Finish saving changes and close open forms before updating.');
+      return;
+    }
+    updateRequested = true;
+    if (_waitingSwWorker && _waitingSwWorker.state !== 'activated') {
       _waitingSwWorker.postMessage({ type: 'SKIP_WAITING' });
     } else {
       window.location.reload();
@@ -17380,7 +17622,9 @@ window.addEventListener('beforeunload', (e) => {
 
   // Load external PWA/Desktop helper scripts on http/https/tauri (never file:// or GAS)
   if (location.protocol === 'http:' || location.protocol === 'https:' || location.protocol === 'tauri:') {
-    if (isIosSafari() && !isStandaloneMode()) {
+    const isNativeShell = Boolean(window.Capacitor || window.__TAURI__ || window.__TAURI_INTERNALS__);
+    const isGasHost = Boolean(window.google && window.google.script && window.google.script.run && !window.__ombPwaBridgeInstalled);
+    if (!isStandaloneMode() && !isNativeShell && !isGasHost) {
       const btn = document.getElementById('btnInstallPwa');
       if (btn) btn.style.display = 'inline-flex';
     }
@@ -17457,7 +17701,7 @@ window.addEventListener('beforeunload', (e) => {
         }).catch(() => {});
         let refreshing = false;
         navigator.serviceWorker.addEventListener('controllerchange', () => {
-          if (refreshing) return;
+          if (refreshing || !updateRequested || hasUnsavedWork()) return;
           refreshing = true;
           window.location.reload();
         });
@@ -17847,6 +18091,30 @@ window.addEventListener('beforeunload', (e) => {
     searchInput.addEventListener('input', () => {
       renderOptions(searchInput.value);
       window.ombRepositionActivePopover();
+    });
+    panel.addEventListener('keydown', (e) => {
+      const opts = Array.from(listEl.querySelectorAll('button[role="option"]:not(:disabled)'));
+      if (!opts.length) {
+        if (e.key === 'Escape') { e.preventDefault(); window.ombCloseActivePopover(); }
+        return;
+      }
+      const curIdx = opts.indexOf(document.activeElement);
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        opts[curIdx < 0 ? 0 : (curIdx + 1) % opts.length].focus();
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        opts[curIdx <= 0 ? opts.length - 1 : curIdx - 1].focus();
+      } else if (e.key === 'Home') {
+        e.preventDefault();
+        opts[0].focus();
+      } else if (e.key === 'End') {
+        e.preventDefault();
+        opts[opts.length - 1].focus();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        window.ombCloseActivePopover();
+      }
     });
 
     panel.appendChild(searchWrap);
@@ -18337,12 +18605,23 @@ window.addEventListener('beforeunload', (e) => {
     const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
 
     if (banner) {
-      if (offline || qCount > 0) {
+      const unbound = pwa?.getUnboundCount?.() || 0;
+      const failed = pwa?.getFailedQueue?.().length || 0;
+      if (pwa?.isQueueUnavailable?.()) {
+        banner.style.display = 'flex';
+        if (txt) txt.textContent = 'Offline storage unavailable. Reopen the app before making changes.';
+        if (flushBtn) flushBtn.style.display = 'none';
+      } else if (offline || qCount > 0 || failed || unbound) {
         banner.style.display = 'flex';
         if (txt) {
           if (offline && qCount > 0) txt.textContent = 'Offline Mode — ' + qCount + ' entry(s) queued (auto-syncs when online)';
           else if (offline) txt.textContent = 'Offline Mode — you can keep logging entries; they will auto-sync when online';
           else txt.textContent = qCount + ' offline entry(s) ready to sync to Google Sheets';
+        }
+        if (txt && (failed || unbound)) {
+          if (!qCount && !offline) txt.textContent = '';
+          if (failed) txt.textContent += ' ' + failed + ' failed. Download a backup before retrying.';
+          if (unbound) txt.textContent += ' ' + unbound + ' older entries have no verified Sheet. They remain on this device and are excluded from sync and backup.';
         }
         if (flushBtn) flushBtn.style.display = (!offline && qCount > 0) ? 'inline-flex' : 'none';
       } else {
@@ -18404,16 +18683,21 @@ window.addEventListener('beforeunload', (e) => {
       _pendingQuickDeepLinkUrl = urlStr;
       return;
     }
-    if (s.includes('quick/expense') || s.includes('quick=expense')) {
+    const openFreshTxn = () => {
+      try { if (typeof editContext !== 'undefined') editContext = null; } catch (e) {}
+      try { if (typeof resetForm === 'function') resetForm('txnModal'); } catch (e) {}
       if (typeof window.openModal === 'function') window.openModal('txnModal');
+    };
+    if (s.includes('quick/expense') || s.includes('quick=expense')) {
+      openFreshTxn();
       const tSel = document.getElementById('tType');
       if (tSel) { tSel.value = 'EXPENSE'; tSel.dispatchEvent(new Event('change')); }
     } else if (s.includes('quick/income') || s.includes('quick=income')) {
-      if (typeof window.openModal === 'function') window.openModal('txnModal');
+      openFreshTxn();
       const tSel = document.getElementById('tType');
       if (tSel) { tSel.value = 'INCOME'; tSel.dispatchEvent(new Event('change')); }
     } else if (s.includes('quick/transfer') || s.includes('quick=transfer')) {
-      if (typeof window.openModal === 'function') window.openModal('txnModal');
+      openFreshTxn();
       const tSel = document.getElementById('tType');
       if (tSel) { tSel.value = 'TRANSFER'; tSel.dispatchEvent(new Event('change')); }
     } else if (s.includes('quick/voice') || s.includes('quick=voice')) {

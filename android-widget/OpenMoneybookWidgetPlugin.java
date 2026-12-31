@@ -77,7 +77,7 @@ public class OpenMoneybookWidgetPlugin extends Plugin {
     @PluginMethod
     public void launchOAuthUrl(PluginCall call) {
         String url = call.getString("url", "");
-        if (url == null || !(url.startsWith("https://accounts.google.com/") || url.startsWith("https://"))) {
+        if (url == null || !url.startsWith("https://accounts.google.com/o/oauth2/")) {
             call.reject("Invalid OAuth URL");
             return;
         }

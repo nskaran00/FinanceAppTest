@@ -1,6 +1,6 @@
 {
   "name": "openmoneybook",
-  "version": "1.45.0",
+  "version": "1.47.0",
   "description": "OpenMoneybook \u2014 Personal Finance & Freedom (Apps Script + PWA + Android Capacitor)",
   "private": true,
   "scripts": {
@@ -15,6 +15,7 @@
   "devDependencies": {
     "@capacitor/cli": "^6.1.2",
     "chart.js": "4.4.1",
-    "@fortawesome/fontawesome-free": "6.4.0"
+    "@fortawesome/fontawesome-free": "6.4.0",
+    "@fontsource/inter": "5.2.5"
   }
 }
