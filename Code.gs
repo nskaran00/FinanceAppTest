@@ -19,7 +19,7 @@ const SPREADSHEET_ID = "MASKED-SHEET-ID";
 // ============================================================================
 const APP_NAME = "OpenMoneybook";
 const APP_SUBTITLE = "Personal Finance & Freedom";
-const APP_VERSION = "1.44";
+const APP_VERSION = "1.45";
 const SCHEMA_VERSION = "2.21";
 
 const SCHEMAS = {
@@ -86,7 +86,7 @@ const DEFAULT_HEADERS = {
  */
 // Primary access control is Google Apps Script deployment setting: "Execute as: Me" + "Who has access: Only myself".
 // Set STRICT_REQUIRE_ACTIVE_EMAIL = true on Google Workspace domains to fail closed if activeEmail is empty.
-const STRICT_REQUIRE_ACTIVE_EMAIL = false;
+const STRICT_REQUIRE_ACTIVE_EMAIL = true;
 
 function assertOwner_() {
   const effectiveEmail = Session.getEffectiveUser().getEmail();
@@ -443,13 +443,15 @@ function validateSheetRow_(sheetName, rowObj, isPartialUpdate) {
       if (sAcc && dAcc && sAcc === dAcc) {
         throw new Error("Validation error (" + sheetName + "): Cannot transfer from an account to itself.");
       }
-    } else if (sheetName === SCHEMAS.TRANSACTIONS && normType === "EXPENSE" && (req || hasField("Type") || hasField("SourceAccount"))) {
-      if (!String(rowObj.SourceAccount || "").trim()) {
-        throw new Error("Validation error (Transactions): EXPENSE requires SourceAccount.");
+    } else if (sheetName === SCHEMAS.TRANSACTIONS && (normType === "EXPENSE" || normType === "HELP_GIVEN" || normType === "PAID_BACK") && (req || hasField("Type") || hasField("SourceAccount"))) {
+      const sAcc = String(rowObj.SourceAccount || "").trim();
+      if (!sAcc || /^friend:/i.test(sAcc) || /^split:/i.test(sAcc)) {
+        throw new Error("Validation error (Transactions): " + normType + " requires SourceAccount.");
       }
-    } else if (sheetName === SCHEMAS.TRANSACTIONS && normType === "INCOME" && (req || hasField("Type") || hasField("DestinationAccount"))) {
-      if (!String(rowObj.DestinationAccount || "").trim()) {
-        throw new Error("Validation error (Transactions): INCOME requires DestinationAccount.");
+    } else if (sheetName === SCHEMAS.TRANSACTIONS && (normType === "INCOME" || normType === "RECEIVED_BACK") && (req || hasField("Type") || hasField("DestinationAccount"))) {
+      const dAcc = String(rowObj.DestinationAccount || "").trim();
+      if (!dAcc || /^friend:/i.test(dAcc) || /^split:/i.test(dAcc)) {
+        throw new Error("Validation error (Transactions): " + normType + " requires DestinationAccount.");
       }
     }
   } else if (sheetName === SCHEMAS.ACCOUNTS) {
@@ -678,11 +680,19 @@ function reSanitizeExistingCell_(val, formula) {
 }
 
 function getSpreadsheet_() {
-  const id = String(SPREADSHEET_ID || "").trim();
+  let id = String(SPREADSHEET_ID || "").trim();
   if (!id || id === "MASKED-SHEET-ID") {
     const active = SpreadsheetApp.getActiveSpreadsheet();
     if (active) return active;
-    throw new Error("SPREADSHEET_ID is not configured and no container-bound spreadsheet was found.");
+    try {
+      if (typeof PropertiesService !== "undefined" && PropertiesService.getScriptProperties) {
+        const propId = String(PropertiesService.getScriptProperties().getProperty("SHEET_ID") || "").trim();
+        if (propId && propId !== "MASKED-SHEET-ID") id = propId;
+      }
+    } catch (e) {}
+    if (!id || id === "MASKED-SHEET-ID") {
+      throw new Error("SPREADSHEET_ID is not configured (set SPREADSHEET_ID or Script Property SHEET_ID) and no container-bound spreadsheet was found.");
+    }
   }
   return SpreadsheetApp.openById(id);
 }
@@ -716,7 +726,7 @@ function getSafeAppSubtitle_() {
 }
 
 function getSafeAppVersion_() {
-  return String(typeof APP_VERSION !== "undefined" ? APP_VERSION : "1.44")
+  return String(typeof APP_VERSION !== "undefined" ? APP_VERSION : "1.45")
     .replace(/[<>&"'`\\]/g, "")
     .trim() || "1.39";
 }
@@ -1699,20 +1709,20 @@ function assertTransactionAccountsExistUnlocked_(ss, data, prebuiltValidAcc) {
       throw new Error("UNKNOWN_ACCOUNT: DestinationAccount '" + dst + "' does not exist in Accounts.");
     }
   } else if (ty === "EXPENSE" || ty === "HELP_GIVEN" || ty === "PAID_BACK") {
-    if (ty === "EXPENSE" && !src) {
-      throw new Error("UNKNOWN_ACCOUNT: EXPENSE requires a valid SourceAccount in Accounts.");
+    if (!src || isFriendPseudo(src)) {
+      throw new Error("UNKNOWN_ACCOUNT: " + ty + " requires a valid real SourceAccount in Accounts.");
     }
-    if (src && !isFriendPseudo(src) && !validAcc[normalizeKey_(src)]) {
+    if (!validAcc[normalizeKey_(src)]) {
       throw new Error("UNKNOWN_ACCOUNT: SourceAccount '" + src + "' does not exist in Accounts.");
     }
     if (dst && !isFriendPseudo(dst) && !validAcc[normalizeKey_(dst)]) {
       throw new Error("UNKNOWN_ACCOUNT: DestinationAccount '" + dst + "' does not exist in Accounts.");
     }
   } else if (ty === "INCOME" || ty === "RECEIVED_BACK") {
-    if (ty === "INCOME" && !dst) {
-      throw new Error("UNKNOWN_ACCOUNT: INCOME requires a valid DestinationAccount in Accounts.");
+    if (!dst || isFriendPseudo(dst)) {
+      throw new Error("UNKNOWN_ACCOUNT: " + ty + " requires a valid real DestinationAccount in Accounts.");
     }
-    if (dst && !isFriendPseudo(dst) && !validAcc[normalizeKey_(dst)]) {
+    if (!validAcc[normalizeKey_(dst)]) {
       throw new Error("UNKNOWN_ACCOUNT: DestinationAccount '" + dst + "' does not exist in Accounts.");
     }
     if (src && !isFriendPseudo(src) && !validAcc[normalizeKey_(src)]) {

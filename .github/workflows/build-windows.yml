@@ -37,7 +37,7 @@ jobs:
         id: ver
         shell: bash
         run: |
-          APP_VER=$(node -e 'const m=require("fs").readFileSync("Code.gs","utf8").match(/const\s+APP_VERSION\s*=\s*"([^"]+)"/); console.log(m?m[1]:"1.44");')
+          APP_VER=$(node -e 'const m=require("fs").readFileSync("Code.gs","utf8").match(/const\s+APP_VERSION\s*=\s*"([^"]+)"/); console.log(m?m[1]:"1.45");')
           SEM_VER=$(node -e 'const p=process.argv[1].split("."); while(p.length<3) p.push("0"); console.log(p.slice(0,3).join("."));' "$APP_VER")
           echo "app_version=$APP_VER" >> "$GITHUB_OUTPUT"
           echo "sem_version=$SEM_VER" >> "$GITHUB_OUTPUT"
@@ -52,7 +52,7 @@ jobs:
       - name: Initialize Tauri Windows Wrapper, OAuth Bridge & App Icon
         shell: bash
         run: |
-          npm install --no-save @tauri-apps/cli@^2
+          npm install --no-save @tauri-apps/cli@2.5.0
           npx tauri init \
             --ci \
             --app-name "OpenMoneybook" \
@@ -85,8 +85,11 @@ jobs:
         run: |
           mkdir -p release-files
           VER="${{ steps.ver.outputs.app_version }}"
-          cp src-tauri/target/release/bundle/nsis/*-setup.exe "release-files/OpenMoneybook-v${VER}-Windows-Setup.exe" || true
-          cp src-tauri/target/release/bundle/msi/*.msi "release-files/OpenMoneybook-v${VER}-Windows.msi" || true
+          set -e
+          NSIS_EXE=$(ls src-tauri/target/release/bundle/nsis/*-setup.exe | head -n 1)
+          MSI_FILE=$(ls src-tauri/target/release/bundle/msi/*.msi | head -n 1)
+          test -f "$NSIS_EXE" && cp "$NSIS_EXE" "release-files/OpenMoneybook-v${VER}-Windows-Setup.exe"
+          test -f "$MSI_FILE" && cp "$MSI_FILE" "release-files/OpenMoneybook-v${VER}-Windows.msi"
           ls -lh release-files/
 
       - name: Upload Windows Installer Artifacts

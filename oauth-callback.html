@@ -13,8 +13,8 @@
 </head>
 <body>
   <div class="card">
-    <h2 style="margin-top:0;">Returning to OpenMoneybook…</h2>
-    <p id="statusMsg">Completing Google Sign-In securely.</p>
+    <h2 id="heading" style="margin-top:0;">Verifying Google Sign-In…</h2>
+    <p id="statusMsg">Validating OAuth state before returning to OpenMoneybook.</p>
     <a id="openAppBtn" class="btn" href="openmoneybook://oauth" style="display:none;">Return to OpenMoneybook</a>
   </div>
   <script>
@@ -22,26 +22,42 @@
       var hash = window.location.hash ? window.location.hash.slice(1) : '';
       var search = window.location.search ? window.location.search.slice(1) : '';
       var payload = hash || search;
+      // Immediately clear sensitive OAuth fragment from browser address bar & history
+      try {
+        if (window.history && window.history.replaceState) {
+          window.history.replaceState(null, document.title, window.location.pathname);
+        }
+      } catch (e) {}
+      var heading = document.getElementById('heading');
       var msg = document.getElementById('statusMsg');
       var btn = document.getElementById('openAppBtn');
       if (!payload) {
+        heading.textContent = 'Sign-In Incomplete';
         msg.textContent = 'No authorization response was received. You can close this tab and try again in OpenMoneybook.';
         return;
       }
       var params = new URLSearchParams(payload);
-      var st = params.get('state') || '';
-      var winMatch = st.match(/^win_(\d{4,5})_([a-zA-Z0-9_-]+)$/);
+      var st = (params.get('state') || '').trim();
+      if (!st || st.length < 8) {
+        heading.textContent = 'Security Check Failed';
+        msg.textContent = 'Missing or invalid OAuth state nonce. Please close this tab and restart sign-in from OpenMoneybook.';
+        return;
+      }
+      var winMatch = st.match(/^win_(\d{4,5})_([a-zA-Z0-9_-]{8,})$/);
       var target = '';
       if (winMatch) {
         var port = parseInt(winMatch[1], 10);
         if (port >= 1024 && port <= 65535) {
           target = 'http://127.0.0.1:' + port + '/callback?' + payload;
-          msg.textContent = 'Handing sign-in back to OpenMoneybook Desktop…';
+          heading.textContent = 'Returning to OpenMoneybook Desktop…';
+          msg.textContent = 'Handing verified sign-in back to your local desktop app…';
           btn.textContent = 'Complete Desktop Sign-In';
         }
       }
       if (!target) {
         target = 'openmoneybook://oauth?' + payload;
+        heading.textContent = 'Returning to OpenMoneybook…';
+        msg.textContent = 'Handing verified sign-in back to the app…';
       }
       btn.href = target;
       btn.style.display = 'inline-block';

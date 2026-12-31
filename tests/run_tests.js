@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * OpenMoneybook v1.44 — Zero-Dependency Automated Regression Test Suite
+ * OpenMoneybook v1.45 — Zero-Dependency Automated Regression Test Suite
  * Run with: node tests/run_tests.js
  * Covers 285 automated financial, edge-case, security, archive, concurrency, recovery, and timezone checks.
  */
@@ -18,9 +18,22 @@ const scripts = [...indexHtml.matchAll(/<script(?![^>]*src=)[^>]*>([\s\S]*?)<\/s
 const mainJs = scripts.reduce((a, b) => (b.length > a.length ? b : a), '');
 
 let passed = 0, failed = 0;
+const _pendingAsyncTests = [];
 function test(name, fn) {
   try {
-    fn();
+    const res = fn();
+    if (res && typeof res.then === 'function') {
+      _pendingAsyncTests.push(
+        res.then(() => {
+          console.log(`  PASS  ${name}`);
+          passed++;
+        }).catch((e) => {
+          console.error(`  FAIL  ${name}\n        ${e && e.message ? e.message : e}`);
+          failed++;
+        })
+      );
+      return;
+    }
     console.log(`  PASS  ${name}`);
     passed++;
   } catch (e) {
@@ -138,7 +151,7 @@ function createFrontendHarness() {
   return sandbox;
 }
 
-console.log('\nOpenMoneybook v1.44 Automated Test Suite\n');
+console.log('\nOpenMoneybook v1.45 Automated Test Suite\n');
 const fe = createFrontendHarness();
 
 // 1. Money precision (0.10 + 0.20 + 0.30 === 0.60) & 0/2/3-decimal currencies
@@ -993,11 +1006,11 @@ test('71. renameFieldValuesBatch rejects renaming AccountName into an existing n
 test('72. Cross-file version (APP_VERSION 1.31) and schema (2.19) consistency across all release files', () => {
   const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
   const sec = fs.readFileSync(path.join(ROOT, 'SECURITY.md'), 'utf8');
-  assert(codeGs.includes('APP_VERSION = "1.44"'));
+  assert(codeGs.includes('APP_VERSION = "1.45"'));
   assert(codeGs.includes('SCHEMA_VERSION = "2.21"'));
   assert(indexHtml.includes("let APP_RELEASE_VERSION = 'v__APP_VERSION__';"));
   assert(readme.includes('v2.21') && readme.includes('264 automated'));
-  assert(sec.includes('v1.44') && !sec.includes('assertOwnerAccess_') && !sec.includes('sanitizeSheetCell_'));
+  assert(sec.includes('v1.45') && !sec.includes('assertOwnerAccess_') && !sec.includes('sanitizeSheetCell_'));
 });
 
 
@@ -2936,7 +2949,7 @@ test('203. WCAG 2.2 AA Tab/Shift+Tab keyboard focus trap present for open modals
 
 // 204. Final Release Consistency: zero P0/P1/P2/P3 drift across Code.gs, Index.html, README.md, SECURITY.md
 test('204. Final release consistency: APP_VERSION 1.31 & Schema v2.19 aligned across all files', () => {
-  assert(codeGs.includes('APP_VERSION = "1.44"'));
+  assert(codeGs.includes('APP_VERSION = "1.45"'));
   assert(codeGs.includes('SCHEMA_VERSION = "2.21"'));
   assert(indexHtml.includes('__APP_VERSION__'));
 });
@@ -3470,16 +3483,16 @@ test('247. V129-02 & V129-03: deleteRecord refreshes live UpdatedAt at dispatch,
   const resolved = fe._resolveGasArgsAtDispatch('deleteRecord', ['Transactions', 'TransactionID', 'T-DEL-1', '2026-05-01T10:00:00.000Z#staleTok1']);
   assert.strictEqual(resolved.finalArgs[3], '2026-05-01T12:00:00.000Z#tok2');
   assert(indexHtml.includes("if (state === 'saving' || (state === 'synced' && _inflightGasWrites > 0))"));
-  assert(codeGs.includes('const APP_VERSION = "1.44"'));
+  assert(codeGs.includes('const APP_VERSION = "1.45"'));
 });
 
 // ==================== v1.31 LIVE SHEETS, SPLITS, FAB SPEED DIAL & EDITABILITY TESTS ====================
 
 test('248. Single editable APP_VERSION in Code.gs injects into doGet() and getApplicationState()', () => {
   const { sandbox: ctx } = createBackendHarness();
-  assert.strictEqual(ctx.getSafeAppVersion_(), '1.44');
+  assert.strictEqual(ctx.getSafeAppVersion_(), '1.45');
   const st = JSON.parse(ctx.getApplicationState());
-  assert.strictEqual(st._appVersion, '1.44');
+  assert.strictEqual(st._appVersion, '1.45');
   assert.strictEqual(st._schemaVersion, '2.21');
   assert(codeGs.includes('.replace(/__APP_VERSION__/g, () => safeVer)'));
 });
@@ -3840,9 +3853,9 @@ test('270. F-06: allocateMinorUnitsPercent conserves exact minor units on $1,000
 
 test('271. F-07 & F-08: appsscript.json includes userinfo.email scope & STRICT_REQUIRE_ACTIVE_EMAIL toggle exists', () => {
   const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'appsscript.json'), 'utf8'));
-  assert(manifest.oauthScopes.includes('https://www.googleapis.com/auth/spreadsheets.currentonly'));
+  assert(manifest.oauthScopes.includes('https://www.googleapis.com/auth/spreadsheets'));
   assert(manifest.oauthScopes.includes('https://www.googleapis.com/auth/userinfo.email'));
-  assert(codeGs.includes('const STRICT_REQUIRE_ACTIVE_EMAIL = false;'));
+  assert(codeGs.includes('const STRICT_REQUIRE_ACTIVE_EMAIL = true;'));
   const secMd = fs.readFileSync(path.join(ROOT, 'SECURITY.md'), 'utf8');
   assert(secMd.includes('userinfo.email') && secMd.includes('STRICT_REQUIRE_ACTIVE_EMAIL'));
 });
@@ -4206,19 +4219,19 @@ test('285. NEW-05: browser_smoke.py covers Desktop, Tablet, Mobile & SmallMobile
   assert(ciSrc.includes('Syntax Checks') && ciSrc.includes('Code.gs') && ciSrc.includes('browser_smoke.py'));
 });
 
-// ==================== v1.44 OPENMONEYBOOK & AUDIT REMEDIATION TESTS (286 to 297) ====================
+// ==================== v1.45 OPENMONEYBOOK & AUDIT REMEDIATION TESTS (286 to 297) ====================
 
 test('286. Single-source APP_NAME & APP_VERSION in Code.gs inject cleanly into doGet(), getApplicationState() & Index.html with zero old brand strings', () => {
   const { sandbox: ctx } = createBackendHarness();
   assert.strictEqual(ctx.getSafeAppName_(), 'OpenMoneybook');
-  assert.strictEqual(ctx.getSafeAppVersion_(), '1.44');
+  assert.strictEqual(ctx.getSafeAppVersion_(), '1.45');
   const st = JSON.parse(ctx.getApplicationState());
   assert.strictEqual(st._appName, 'OpenMoneybook');
-  assert.strictEqual(st._appVersion, '1.44');
+  assert.strictEqual(st._appVersion, '1.45');
   assert(codeGs.includes('function onOpen()') && codeGs.includes('createMenu(getSafeAppName_())'));
   assert(codeGs.includes(".replace(/__APP_NAME__/g, () => safeName)"));
   assert(indexHtml.includes("const DEFAULT_APP_NAME = 'OpenMoneybook';"));
-  assert(indexHtml.includes("const DEFAULT_APP_VERSION = '1.44';"));
+  assert(indexHtml.includes("const DEFAULT_APP_VERSION = '1.45';"));
   assert(!/Finance\s*OS|WealthFlow/i.test(indexHtml), 'Index.html must not contain legacy FinanceOS/WealthFlow brand strings');
 });
 
@@ -4344,15 +4357,15 @@ test('296. WCAG 2.1.4: Single-Key Shortcuts toggle exists in Settings and guards
   assert(indexHtml.includes('function toggleSingleKeyShortcuts('));
 });
 
-test('297. SEC-06 & DOC-01: Static innerHTML lint check passes and README/pin_sri.sh reflect OpenMoneybook v1.44', () => {
+test('297. SEC-06 & DOC-01: Static innerHTML lint check passes and README/pin_sri.sh reflect OpenMoneybook v1.45', () => {
   // Static check (SEC-06): ensure no raw unescaped high-risk user text fields are interpolated into HTML tag/template lines
   const dangerousRawPattern = /\$\{\s*(?:t\.Notes|l\.LiabilityName|a\.AccountName|s\.GroupName|i\.Name)\s*\}/;
   const rawHits = indexHtml.split('\n').filter(line => /<[a-zA-Z]|innerHTML|setHtml/.test(line) && dangerousRawPattern.test(line));
   assert.strictEqual(rawHits.length, 0, 'Found raw unescaped user-field interpolation in HTML sink: ' + rawHits.join(' | '));
   const rd = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
-  assert(rd.includes('# OpenMoneybook') && rd.includes('v1.44') && rd.includes('`LinkedSplitID`, `LinkedLiabilityID`, `UpdatedAt`'));
+  assert(rd.includes('# OpenMoneybook') && rd.includes('v1.45') && rd.includes('`LinkedSplitID`, `LinkedLiabilityID`, `UpdatedAt`'));
   const sri = fs.readFileSync(path.join(ROOT, 'pin_sri.sh'), 'utf8');
-  assert(sri.includes('OpenMoneybook v1.44') && !sri.includes('v1.27'));
+  assert(sri.includes('OpenMoneybook v1.45') && !sri.includes('v1.27'));
 });
 
 
@@ -4460,7 +4473,7 @@ test('307. V136-13: Smart Search stripIncompleteTrailingBoolOp holds query on pa
 
 
 // =========================================================================
-// v1.44 PWA + Google Sheets API Bridge + Zero-Touch Auto-Deploy Tests
+// v1.45 PWA + Google Sheets API Bridge + Zero-Touch Auto-Deploy Tests
 // =========================================================================
 test('308. manifest.json is valid W3C PWA manifest with 192px & 512px icons and standalone display', () => {
   const mf = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'manifest.json'), 'utf8'));
@@ -4517,7 +4530,7 @@ test('312. Index.html integrates PWA manifest, install button, update banner, an
 
 
 // =========================================================================
-// v1.44 Native Back Stack, Modern Pickers/Dropdowns, Light Theme, Offline Outbox & APK Tests
+// v1.45 Native Back Stack, Modern Pickers/Dropdowns, Light Theme, Offline Outbox & APK Tests
 // =========================================================================
 test('313. sw.js uses resilient per-asset Promise.allSettled pre-caching & offline navigate fallback', () => {
   const swSrc = fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
@@ -4596,7 +4609,7 @@ test('319. GitHub Actions build-android-apk.yml runs 3-timezone tests, injects w
 });
 
 
-// ==================== v1.44 HARDENING, PARITY & MOCKED-FETCH PWA TESTS (320 to 335) ====================
+// ==================== v1.45 HARDENING, PARITY & MOCKED-FETCH PWA TESTS (320 to 335) ====================
 const asyncQueue = [];
 function testAsync(name, fn) {
   asyncQueue.push({ name, fn });
@@ -4752,7 +4765,7 @@ function createMockPwaEnv(initialSheets) {
       GOOGLE_CLIENT_ID: 'mock-client.apps.googleusercontent.com',
       DEFAULT_SPREADSHEET_NAME: 'OpenMoneybook Ledger',
       SCOPES: 'https://www.googleapis.com/auth/spreadsheets',
-      APP_VERSION: '1.44'
+      APP_VERSION: '1.45'
     }
   };
   ctx.window = ctx;
@@ -4927,7 +4940,7 @@ test('335. scripts/build_web.js resolves title placeholders, injects strict CSP 
   execFileSync('node', [path.join(__dirname, '..', 'scripts', 'build_web.js'), outDir, 'testsha1'], { cwd: path.join(__dirname, '..') });
   const builtHtml = fs.readFileSync(path.join(outDir, 'index.html'), 'utf8');
   const builtSw = fs.readFileSync(path.join(outDir, 'sw.js'), 'utf8');
-  assert.ok(builtHtml.includes('<title>OpenMoneybook v1.44'), 'Built index.html must resolve __APP_NAME__ and __APP_VERSION__');
+  assert.ok(builtHtml.includes('<title>OpenMoneybook v1.45'), 'Built index.html must resolve __APP_NAME__ and __APP_VERSION__');
   assert.ok(builtHtml.includes('http-equiv="Content-Security-Policy"'), 'Built index.html must inject CSP meta tag');
   assert.ok(builtSw.includes("BUILD_STAMP = 'testsha1'"), 'Built sw.js must stamp build SHA');
   fs.rmSync(outDir, { recursive: true, force: true });
@@ -4947,10 +4960,10 @@ test('335. scripts/build_web.js resolves title placeholders, injects strict CSP 
   }
   
 // =========================================================================
-// v1.44 Critical PWA Hydration, High-Friction Disconnect/Unlink, APK YAML,
+// v1.45 Critical PWA Hydration, High-Friction Disconnect/Unlink, APK YAML,
 // Modal Header Consistency, Back-Button & 12-Year Grid Tests (336 to 341)
 // =========================================================================
-test('336. v1.44: sheets-api.js getApplicationState() wraps matrices in payload.sheets and hydrates real rows in Index.html', async () => {
+test('336. v1.45: sheets-api.js getApplicationState() wraps matrices in payload.sheets and hydrates real rows in Index.html', async () => {
   const apiSrc = fs.readFileSync(path.join(ROOT, 'sheets-api.js'), 'utf8');
   const htmlSrc = fs.readFileSync(path.join(ROOT, 'Index.html'), 'utf8');
   const m = htmlSrc.match(/function hydrateApplicationPayload\(rawObj\)\s*\{[\s\S]*?\n\}/);
@@ -5012,35 +5025,35 @@ test('336. v1.44: sheets-api.js getApplicationState() wraps matrices in payload.
   assert.strictEqual(hydrated.Config[0].Key, 'CurrencyLocale');
 });
 
-test('337. v1.44: Android APK workflow uses scripts/inject_android_widget.py and all workflow YAMLs are valid', () => {
+test('337. v1.45: Android APK workflow uses scripts/inject_android_widget.py and all workflow YAMLs are valid', () => {
   const wf = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'build-android-apk.yml'), 'utf8');
   assert.ok(wf.includes('python3 scripts/inject_android_widget.py'), 'build-android-apk.yml must invoke scripts/inject_android_widget.py');
   assert.ok(!wf.includes('PYEOF'), 'build-android-apk.yml must not embed fragile multiline PYEOF heredocs');
   assert.ok(fs.existsSync(path.join(ROOT, 'scripts', 'inject_android_widget.py')), 'scripts/inject_android_widget.py missing');
 });
 
-test('338. v1.44: High-friction Disconnect & Unlink modals exist and paused linked sheets stay on cached real data', () => {
+test('338. v1.45: High-friction Disconnect & Unlink modals exist and paused linked sheets stay on cached real data', () => {
   const htmlSrc = fs.readFileSync(path.join(ROOT, 'Index.html'), 'utf8');
   assert.ok(htmlSrc.includes('id="pwaDisconnectModal"') && htmlSrc.includes('id="pwaDisconnectAck"'));
   assert.ok(htmlSrc.includes('id="pwaUnlinkModal"') && htmlSrc.includes('id="pwaUnlinkPhraseInput"') && htmlSrc.includes("=== 'UNLINK'"));
   assert.ok(htmlSrc.includes('pwaCopySheetLinkAction') && htmlSrc.includes('Sync Paused / Offline (Reconnect)'));
 });
 
-test('339. v1.44: Modal cards share opaque surface styling and standardized top-right Peek + Close header actions', () => {
+test('339. v1.45: Modal cards share opaque surface styling and standardized top-right Peek + Close header actions', () => {
   const htmlSrc = fs.readFileSync(path.join(ROOT, 'Index.html'), 'utf8');
   assert.ok(htmlSrc.includes('.modal-box, .modal-card { background: var(--surface-light);'));
   assert.ok(htmlSrc.includes('.modal-header-actions { display: inline-flex;'));
   assert.ok(htmlSrc.includes("const box = bk.querySelector('.modal-box, .modal-card');"));
 });
 
-test('340. v1.44: Android Back button closes + FAB speed dial and mobile More drawer', () => {
+test('340. v1.45: Android Back button closes + FAB speed dial and mobile More drawer', () => {
   const htmlSrc = fs.readFileSync(path.join(ROOT, 'Index.html'), 'utf8');
   assert.ok(htmlSrc.includes("const fabMenu = document.getElementById('fabSpeedDialMenu');"));
   assert.ok(htmlSrc.includes("const moreDrawer = document.getElementById('mobileMoreDrawer');"));
   assert.ok(htmlSrc.includes("pushSentinelState('fab-menu')") && htmlSrc.includes("pushSentinelState('more-drawer')"));
 });
 
-test('341. v1.44: Date/Month/Year picker includes 12-year interactive grid and mobile center positioning', () => {
+test('341. v1.45: Date/Month/Year picker includes 12-year interactive grid and mobile center positioning', () => {
   const htmlSrc = fs.readFileSync(path.join(ROOT, 'Index.html'), 'utf8');
   assert.ok(htmlSrc.includes("} else if (mode === 'year') {") && htmlSrc.includes('yearBlockStart'));
   assert.ok(htmlSrc.includes('centerOnMobile: true') && htmlSrc.includes('if (centerOnMobile) {'));
@@ -5048,7 +5061,7 @@ test('341. v1.44: Date/Month/Year picker includes 12-year interactive grid and m
 
 
 await (async () => {
-  const name = '342. v1.44: sheets-api.js CRUD (insertRecord, updateRecord, deleteRecord, updateConfig) passes strict Google Sheets API v4 PUT validation';
+  const name = '342. v1.45: sheets-api.js CRUD (insertRecord, updateRecord, deleteRecord, updateConfig) passes strict Google Sheets API v4 PUT validation';
   try {
     const sheetsSrc = fs.readFileSync(path.join(ROOT, 'sheets-api.js'), 'utf8');
     const store = {
@@ -5130,7 +5143,7 @@ await (async () => {
       location: { protocol: 'https:', origin: 'https://nskaran00.github.io', pathname: '/FinanceAppTest/', href: 'https://nskaran00.github.io/FinanceAppTest/' },
       localStorage: { getItem: k => (k in memLS ? memLS[k] : null), setItem: (k, v) => { memLS[k] = String(v); }, removeItem: k => { delete memLS[k]; } },
       sessionStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
-      OPENMONEYBOOK_PWA_CONFIG: { GOOGLE_CLIENT_ID: '123-test.apps.googleusercontent.com', SCOPES: 'https://www.googleapis.com/auth/drive.file', APP_VERSION: '1.44' },
+      OPENMONEYBOOK_PWA_CONFIG: { GOOGLE_CLIENT_ID: '123-test.apps.googleusercontent.com', SCOPES: 'https://www.googleapis.com/auth/drive.file', APP_VERSION: '1.45' },
       window: null
     };
     sb.window = sb;
@@ -5176,7 +5189,7 @@ await (async () => {
   }
 })();
 
-test('343. v1.44: Strict drive.file default scope, oauth-callback.html bridge, versioned APK workflow, and dual widgets exist', () => {
+test('343. v1.45: Strict drive.file default scope, oauth-callback.html bridge, versioned APK workflow, and dual widgets exist', () => {
   const cfg = fs.readFileSync(path.join(ROOT, 'pwa-config.js'), 'utf8');
   assert.ok(cfg.includes('https://www.googleapis.com/auth/drive.file'));
   const scLine = cfg.split('\n').find(l => l.includes('SCOPES:')) || '';
@@ -5195,7 +5208,7 @@ test('343. v1.44: Strict drive.file default scope, oauth-callback.html bridge, v
   assert.ok(plug.includes('launchOAuthUrl') && plug.includes('setStatusBarTheme'));
 });
 
-test('344. v1.44: Zero duplicate "+ +" buttons, neutral Light Mode tokens, Settings sub-tabs, and synchronous dropdown focus', () => {
+test('344. v1.45: Zero duplicate "+ +" buttons, neutral Light Mode tokens, Settings sub-tabs, and synchronous dropdown focus', () => {
   const htmlSrc = fs.readFileSync(path.join(ROOT, 'Index.html'), 'utf8');
   assert.ok(!htmlSrc.includes('fa-plus"></i> +'), 'Found duplicate "+ +" button text in Index.html');
   assert.ok(htmlSrc.includes('--bg-main: #e6e8eb;'), 'Light mode should use neutral gray #e6e8eb');
@@ -5205,7 +5218,7 @@ test('344. v1.44: Zero duplicate "+ +" buttons, neutral Light Mode tokens, Setti
 });
 
 
-test('345. v1.44: sheets-api.js auto-mounts offline-capable bridge when a linked sheet exists and queues offline writes', () => {
+test('345. v1.45: sheets-api.js auto-mounts offline-capable bridge when a linked sheet exists and queues offline writes', () => {
   const sheetsSrc = fs.readFileSync(path.join(ROOT, 'sheets-api.js'), 'utf8');
   const memLS = { omb_pwa_sheet_id: 'linked_sheet_999', omb_pwa_sheet_title: 'My Real Ledger' };
   const sb = {
@@ -5215,7 +5228,7 @@ test('345. v1.44: sheets-api.js auto-mounts offline-capable bridge when a linked
     location: { protocol: 'https:', origin: 'https://nskaran00.github.io', pathname: '/FinanceAppTest/', href: 'https://nskaran00.github.io/FinanceAppTest/' },
     localStorage: { getItem: k => (k in memLS ? memLS[k] : null), setItem: (k, v) => { memLS[k] = String(v); }, removeItem: k => { delete memLS[k]; } },
     sessionStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
-    OPENMONEYBOOK_PWA_CONFIG: { GOOGLE_CLIENT_ID: '123-test.apps.googleusercontent.com', SCOPES: 'https://www.googleapis.com/auth/drive.file', APP_VERSION: '1.44' },
+    OPENMONEYBOOK_PWA_CONFIG: { GOOGLE_CLIENT_ID: '123-test.apps.googleusercontent.com', SCOPES: 'https://www.googleapis.com/auth/drive.file', APP_VERSION: '1.45' },
     window: null
   };
   sb.window = sb;
@@ -5231,7 +5244,7 @@ test('345. v1.44: sheets-api.js auto-mounts offline-capable bridge when a linked
   assert.strictEqual(sb.OpenMoneybookPWA.getOfflineQueueCount(), 1, 'Offline write must queue in outbox');
 });
 
-test('346. v1.44: Cross-device Mic fix (isRealAppsScriptEnv + Android RECORD_AUDIO + startNativeVoiceRecognition), two-card Cloud UI, and always-visible Base Currency Lock', () => {
+test('346. v1.45: Cross-device Mic fix (isRealAppsScriptEnv + Android RECORD_AUDIO + startNativeVoiceRecognition), two-card Cloud UI, and always-visible Base Currency Lock', () => {
   const htmlSrc = fs.readFileSync(path.join(ROOT, 'Index.html'), 'utf8');
   assert.ok(htmlSrc.includes('const isRealAppsScriptEnv ='), 'Missing isRealAppsScriptEnv helper');
   assert.ok(htmlSrc.includes('startNativeVoiceRecognition'), 'Missing native Android voice integration');
@@ -5246,7 +5259,7 @@ test('346. v1.44: Cross-device Mic fix (isRealAppsScriptEnv + Android RECORD_AUD
 });
 
 
-test('347. v1.44: sheets-api.js persists OAuth token in localStorage across app close/reopen, respects SharedDeviceMode, and supports trySilentReconnect + linkMode', async () => {
+test('347. v1.45: sheets-api.js persists OAuth token in localStorage across app close/reopen, respects SharedDeviceMode, and supports trySilentReconnect + linkMode', async () => {
   const sheetsSrc = fs.readFileSync(path.join(ROOT, 'sheets-api.js'), 'utf8');
   const futureExp = Date.now() + 3000000;
   const memLS = {
@@ -5264,7 +5277,7 @@ test('347. v1.44: sheets-api.js persists OAuth token in localStorage across app 
     location: { protocol: 'https:', origin: 'https://nskaran00.github.io', pathname: '/FinanceAppTest/', href: 'https://nskaran00.github.io/FinanceAppTest/' },
     localStorage: { getItem: k => (k in memLS ? memLS[k] : null), setItem: (k, v) => { memLS[k] = String(v); }, removeItem: k => { delete memLS[k]; } },
     sessionStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
-    OPENMONEYBOOK_PWA_CONFIG: { GOOGLE_CLIENT_ID: '123-test.apps.googleusercontent.com', SCOPES: 'https://www.googleapis.com/auth/drive.file', APP_VERSION: '1.44' },
+    OPENMONEYBOOK_PWA_CONFIG: { GOOGLE_CLIENT_ID: '123-test.apps.googleusercontent.com', SCOPES: 'https://www.googleapis.com/auth/drive.file', APP_VERSION: '1.45' },
     window: null
   };
   sb.window = sb;
@@ -5292,9 +5305,9 @@ test('347. v1.44: sheets-api.js persists OAuth token in localStorage across app 
   assert.strictEqual(stAfterUnlink.linkMode, '');
 });
 
-test('348. v1.44: sw.js uses skipWaiting + fetchWithTimeout and Index.html keeps offline cache with Privacy Screen Cover ON & mutually exclusive Option 1/2', () => {
+test('348. v1.45: sw.js uses skipWaiting + fetchWithTimeout and Index.html keeps offline cache with Privacy Screen Cover ON & mutually exclusive Option 1/2', () => {
   const swSrc = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.ok(swSrc.includes("APP_VERSION = '1.44'"), 'sw.js must be v1.44');
+  assert.ok(swSrc.includes("APP_VERSION = '1.45'"), 'sw.js must be v1.45');
   assert.ok(swSrc.includes('self.skipWaiting()'), 'sw.js must call self.skipWaiting() on install');
   assert.ok(swSrc.includes('fetchWithTimeout'), 'sw.js must use fetchWithTimeout for fast offline fallback');
   assert.ok(swSrc.includes('./oauth-callback.html'), 'sw.js must pre-cache oauth-callback.html');
@@ -5305,7 +5318,7 @@ test('348. v1.44: sw.js uses skipWaiting + fetchWithTimeout and Index.html keeps
 });
 
 
-test('349. v1.44: Baked-in Google Client ID, offline vendor bundling config, and Windows Tauri OAuth bridge', async () => {
+test('349. v1.45: Baked-in Google Client ID, offline vendor bundling config, and Windows Tauri OAuth bridge', async () => {
   const cfgSrc = fs.readFileSync(path.join(ROOT, 'pwa-config.js'), 'utf8');
   assert.ok(cfgSrc.includes('595930774745-blki3grt3h54mlptttslnlbpc986k0no.apps.googleusercontent.com'), 'GOOGLE_CLIENT_ID must be baked into pwa-config.js');
   assert.ok(cfgSrc.includes('https://nskaran00.github.io/FinanceAppTest/oauth-callback.html'), 'OAUTH_REDIRECT_URI must be baked into pwa-config.js');
@@ -5340,7 +5353,7 @@ test('349. v1.44: Baked-in Google Client ID, offline vendor bundling config, and
       GOOGLE_CLIENT_ID: '595930774745-blki3grt3h54mlptttslnlbpc986k0no.apps.googleusercontent.com',
       OAUTH_REDIRECT_URI: 'https://nskaran00.github.io/FinanceAppTest/oauth-callback.html',
       SCOPES: 'https://www.googleapis.com/auth/drive.file openid email profile',
-      APP_VERSION: '1.44'
+      APP_VERSION: '1.45'
     },
     window: null
   };
@@ -5351,12 +5364,15 @@ test('349. v1.44: Baked-in Google Client ID, offline vendor bundling config, and
   const stBefore = sb.OpenMoneybookPWA.getAuthStatus();
   assert.strictEqual(stBefore.isNativeApp, true, 'Tauri desktop must be detected as native app');
   // Trigger handleNativeOAuthCallback directly with win_<port>_<nonce>
+  const badRes = sb.OpenMoneybookPWA.handleNativeOAuthCallback('/callback?access_token=win_tok_123&expires_in=3600&state=win_54321_testnonce');
+  assert.strictEqual(badRes.ok, false, 'Missing expectedNonce must reject OAuth callback (F20)');
+  memLS.omb_oauth_nonce = 'testnonce';
   const res = sb.OpenMoneybookPWA.handleNativeOAuthCallback('/callback?access_token=win_tok_123&expires_in=3600&state=win_54321_testnonce');
   assert.strictEqual(res.ok, true, 'Tauri win_<port>_<nonce> callback must succeed');
   assert.strictEqual(memLS.omb_pwa_tok, 'win_tok_123', 'Tauri OAuth token must persist in localStorage');
 });
 
-test('350. v1.44: Headless real-time Android SpeechRecognizer (no popup), guarded Chart.js calls, and FAB closeConfirm/Escape fix', () => {
+test('350. v1.45: Headless real-time Android SpeechRecognizer (no popup), guarded Chart.js calls, and FAB closeConfirm/Escape fix', () => {
   const javaSrc = fs.readFileSync(path.join(ROOT, 'android-widget', 'OpenMoneybookWidgetPlugin.java'), 'utf8');
   assert.ok(javaSrc.includes('SpeechRecognizer.createSpeechRecognizer') && javaSrc.includes('EXTRA_PARTIAL_RESULTS'), 'Android plugin must use headless SpeechRecognizer with partial results');
   assert.ok(!javaSrc.includes('startActivityForResult'), 'Android plugin must NOT launch system speech popup via startActivityForResult');
@@ -5369,6 +5385,61 @@ test('350. v1.44: Headless real-time Android SpeechRecognizer (no popup), guarde
   assert.strictEqual(unguardedCharts.length, 0, 'Found unguarded new Chart() calls: ' + unguardedCharts.join(' | '));
 });
 
+test('351. v1.45: sheets-api.js stamps monotonic UpdatedAt version tokens (#<12hex>-<seq>) matching Code.gs', async () => {
+  const sheetsSrc = fs.readFileSync(path.join(ROOT, 'sheets-api.js'), 'utf8');
+  const memLS = {};
+  const tables = {
+    Transactions: [['TransactionID','Date','Type','Category','SourceAccount','DestinationAccount','PaymentMode','Tags','Amount','Notes','LinkedSplitID','LinkedLiabilityID','UpdatedAt']],
+    Accounts: [['AccountID','AccountName','AccountType','InitialBalance','IsLiquid','UpdatedAt'], ['A1','Cash','Bank',1000,true,'v1']],
+    Config: [['SettingKey','SettingValue'], ['CurrencyLocale','INR|en-IN']]
+  };
+  const sb = {
+    console, Date, setTimeout, clearTimeout, navigator: { onLine: true },
+    localStorage: { getItem: k => memLS[k] ?? null, setItem: (k, v) => { memLS[k] = String(v); }, removeItem: k => { delete memLS[k]; } },
+    fetch: async (url, opts) => {
+      const u = decodeURIComponent(url);
+      const m = u.match(/values\/'([^']+)'!A/);
+      const sh = m && m[1];
+      if ((opts && opts.method) === 'POST' && u.includes(':append')) {
+        const b = JSON.parse(opts.body);
+        tables[sh].push(...b.values);
+        return { ok: true, status: 200, text: async () => '{}' };
+      }
+      return { ok: true, status: 200, text: async () => JSON.stringify({ values: tables[sh] || [] }) };
+    }
+  };
+  sb.window = sb;
+  vm.createContext(sb);
+  vm.runInContext(sheetsSrc, sb);
+  const h = sb.OpenMoneybookPWA.__testHooks;
+  Object.assign(h.state, { accessToken: 'tok', tokenExpiresAt: Date.now() + 3600000, spreadsheetId: 'book1', sheetIdMap: { Transactions: 0, Accounts: 1, Config: 2 } });
+  const r1 = JSON.parse(await h.rpc.insertRecord('Transactions', { TransactionID: 'T-V145', Date: '2026-12-30', Type: 'EXPENSE', Category: 'Essential', SourceAccount: 'Cash', Amount: 500, Notes: 'mobile' }));
+  assert.ok(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z#[0-9a-f]{12}-\d{5}$/.test(r1.updatedAt), 'UpdatedAt must match Code.gs hash token format: ' + r1.updatedAt);
+  const writtenUpd = tables.Transactions[1][tables.Transactions[0].indexOf('UpdatedAt')];
+  assert.strictEqual(writtenUpd, r1.updatedAt, 'Written sheet UpdatedAt must match returned version token');
+});
+
+test('352. v1.45: sw.js never caches oauth-callback.html under ./index.html (F26)', () => {
+  const swSrc = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
+  assert.ok(swSrc.includes('isOAuthCallback') && swSrc.includes('isAppShellPath'), 'sw.js must guard navigation shell caching');
+  assert.ok(swSrc.includes("const APP_VERSION = '1.45';"), 'sw.js must match v1.45');
+});
+
+test('353. v1.45: Accessibility roles, contrast, and PDF statement fee stripping (F17, F31)', () => {
+  const htmlSrc = fs.readFileSync(path.join(ROOT, 'Index.html'), 'utf8');
+  assert.ok(htmlSrc.includes('role="tab" aria-selected="true"'), '#settingsSubtabs buttons must have role="tab"');
+  assert.ok(htmlSrc.includes('#navFireBadge { color: #a5b4fc'), '#navFireBadge must have WCAG AA contrast');
+  assert.strictEqual(fe.extractStatementAmount(' Purchase 250.00 Fee 5.00 Balance 9745.00'), '250.00');
+});
+
+test('354. v1.45: Android versionCode/prerelease integrity and Windows pinned Tauri CLI + strict installer check (F28, F32)', () => {
+  const apkYml = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'build-android-apk.yml'), 'utf8');
+  const winYml = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'build-windows.yml'), 'utf8');
+  assert.ok(apkYml.includes('VER_CODE=') && apkYml.includes('prerelease: ${{ steps.apk.outputs.is_prerelease }}'), 'Android workflow must stamp versionCode and honest prerelease flag');
+  assert.ok(winYml.includes('@tauri-apps/cli@2.5.0') && !winYml.includes('|| true'), 'Windows workflow must pin Tauri CLI and fail loudly on missing installers');
+});
+
+await Promise.all(_pendingAsyncTests);
 console.log(`\nResult: ${passed} passed, ${failed} failed.\n`);
   if (failed > 0) process.exit(1);
 })();

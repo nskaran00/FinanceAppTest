@@ -1,11 +1,11 @@
 /*
- * OpenMoneybook Service Worker (v1.44) — True Offline-First + Fast Auto-Update
+ * OpenMoneybook Service Worker (v1.45) — True Offline-First + Fast Auto-Update
  * -------------------------------------------------------------------------
  * Uses resilient per-asset pre-caching (Promise.allSettled), skipWaiting()
  * for immediate activation, and a 2.5s network timeout fallback so opening
  * the app offline or on flaky rural networks NEVER hangs.
  */
-const APP_VERSION = '1.44';
+const APP_VERSION = '1.45';
 const BUILD_STAMP = '__BUILD_SHA__';
 const CACHE_NAME = 'openmoneybook-shell-' + APP_VERSION + '-' + BUILD_STAMP;
 const CDN_CACHE_NAME = 'openmoneybook-cdn-v2';
@@ -111,10 +111,17 @@ self.addEventListener('fetch', (event) => {
 
   // Navigation requests: Network-First with 2.5s timeout + instant cached ./index.html fallback
   if (req.mode === 'navigate') {
+    const isOAuthCallback = /\/oauth-callback\.html$/i.test(url.pathname);
+    if (isOAuthCallback) {
+      // F26: Never cache oauth-callback.html under ./index.html!
+      event.respondWith(fetch(req).catch(() => caches.match('./oauth-callback.html')));
+      return;
+    }
+    const isAppShellPath = url.pathname === '/' || /\/(?:index\.html)?$/i.test(url.pathname);
     event.respondWith(
       fetchWithTimeout(req, 2500)
         .then((res) => {
-          if (res && res.status === 200) {
+          if (res && res.status === 200 && isAppShellPath) {
             const copy = res.clone();
             caches.open(CACHE_NAME).then((c) => c.put('./index.html', copy)).catch(() => {});
           }

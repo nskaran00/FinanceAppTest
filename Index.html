@@ -801,7 +801,10 @@
   .brand-area { display: flex; align-items: center; gap: 14px; min-width: 0; }
   .brand-icon { font-size: 1.7rem; color: var(--brand-accent); flex-shrink: 0; }
   .brand-text { display: flex; flex-direction: column; justify-content: center; min-width: 0; }
-  .brand-title { font-size: 1.25rem; font-weight: 800; color: var(--brand-accent); line-height: 1.1; letter-spacing: -0.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .brand-title { font-size: 1.25rem; font-weight: 800; color: #818cf8;
+  [data-theme="light"] .brand-title { color: #3730a3; }
+  #navFireBadge { color: #a5b4fc !important; background: #09233c !important; }
+  [data-theme="light"] #navFireBadge { color: #312e81 !important; background: #e0e7ff !important; } line-height: 1.1; letter-spacing: -0.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .brand-subtitle { font-size: 0.78rem; color: var(--text-secondary); font-weight: 500; display: flex; align-items: center; gap: 8px; }
   .env-pill { font-size: 0.68rem; padding: 2px 8px; border-radius: 99px; font-weight: 700; background: rgba(46, 160, 67, 0.15); color: var(--brand-success); border: 1px solid rgba(46, 160, 67, 0.3); cursor: pointer; }
   
@@ -1905,8 +1908,8 @@ window.addEventListener('error', function(ev) {
             <div style="font-size:0.8rem; color:var(--text-secondary);">Income vs. Expenses &amp; Net Savings Velocity</div>
           </div>
           <div style="display:flex; gap:6px; flex-wrap:wrap;">
-            <button class="btn-outline btn-sm" onclick="exportDashboardPdf()" title="Export Dashboard Executive Summary (PDF)" aria-label="Export Dashboard Executive Summary (PDF)"><i class="fa-solid fa-file-pdf" style="color:var(--brand-danger)"></i> PDF</button>
-            <button class="btn-outline btn-sm" onclick="exportDashboardExcel()" title="Export Dashboard Summary (Excel)" aria-label="Export Dashboard Summary (Excel)"><i class="fa-solid fa-file-excel" style="color:var(--brand-success)"></i> .XLSX</button>
+            <button class="btn-outline btn-sm" onclick="exportDashboardPdf()" title="Export Dashboard Executive Summary (PDF)" aria-label="PDF Export Dashboard Executive Summary"><i class="fa-solid fa-file-pdf" style="color:var(--brand-danger)"></i> PDF</button>
+            <button class="btn-outline btn-sm" onclick="exportDashboardExcel()" title="Export Dashboard Summary (Excel)" aria-label=".XLSX Export Dashboard Summary (Excel)"><i class="fa-solid fa-file-excel" style="color:var(--brand-success)"></i> .XLSX</button>
             <button class="btn-outline btn-sm" onclick="switchTab('transactions', document.querySelectorAll('.nav-item')[2])">View Ledger</button>
           </div>
         </div>
@@ -2737,11 +2740,11 @@ window.addEventListener('error', function(ev) {
           </div>
         </div>
         <div class="settings-subtabs" id="settingsSubtabs" role="tablist" aria-label="Settings sections">
-          <button type="button" class="settings-subtab-btn active" data-settings-tab="cloud" onclick="switchSettingsSubTab('cloud')"><i class="fa-solid fa-cloud"></i> Cloud &amp; Sync</button>
-          <button type="button" class="settings-subtab-btn" data-settings-tab="general" onclick="switchSettingsSubTab('general')"><i class="fa-solid fa-sliders"></i> General &amp; Appearance</button>
-          <button type="button" class="settings-subtab-btn" data-settings-tab="security" onclick="switchSettingsSubTab('security')"><i class="fa-solid fa-shield-halved"></i> Security &amp; Diagnostics</button>
-          <button type="button" class="settings-subtab-btn" data-settings-tab="lists" onclick="switchSettingsSubTab('lists')"><i class="fa-solid fa-tags"></i> Lists &amp; Friends</button>
-          <button type="button" class="settings-subtab-btn" data-settings-tab="exports" onclick="switchSettingsSubTab('exports')"><i class="fa-solid fa-file-export"></i> Exports &amp; Archiving</button>
+          <button type="button" role="tab" aria-selected="true" class="settings-subtab-btn active" data-settings-tab="cloud" onclick="switchSettingsSubTab('cloud')"><i class="fa-solid fa-cloud"></i> Cloud &amp; Sync</button>
+          <button type="button" role="tab" aria-selected="false" class="settings-subtab-btn" data-settings-tab="general" onclick="switchSettingsSubTab('general')"><i class="fa-solid fa-sliders"></i> General &amp; Appearance</button>
+          <button type="button" role="tab" aria-selected="false" class="settings-subtab-btn" data-settings-tab="security" onclick="switchSettingsSubTab('security')"><i class="fa-solid fa-shield-halved"></i> Security &amp; Diagnostics</button>
+          <button type="button" role="tab" aria-selected="false" class="settings-subtab-btn" data-settings-tab="lists" onclick="switchSettingsSubTab('lists')"><i class="fa-solid fa-tags"></i> Lists &amp; Friends</button>
+          <button type="button" role="tab" aria-selected="false" class="settings-subtab-btn" data-settings-tab="exports" onclick="switchSettingsSubTab('exports')"><i class="fa-solid fa-file-export"></i> Exports &amp; Archiving</button>
         </div>
       </div>
 
@@ -3339,6 +3342,7 @@ window.addEventListener('error', function(ev) {
           </div>
           <p style="font-size:0.82rem; color:var(--text-secondary); margin:0;">Deploy using <code>Code.gs</code> and <code>Index.html</code> from your <span data-app-name>__APP_NAME__</span> release package or template Google Sheet.</p>
       </div>
+    </div>
     </div>
     <div style="text-align:center; font-size:0.74rem; color:var(--text-secondary); padding:18px 12px 28px; opacity:0.8;">
       <span data-app-name>__APP_NAME__</span> is an open-source personal tracking &amp; planning tool for educational use only &mdash; not financial, tax, or investment advice.
@@ -4440,7 +4444,7 @@ function safeNum(val, fallback = 0) {
     const activeDec = (typeof getCurrencyDecimals === 'function') ? getCurrencyDecimals() : 2;
     if (parts.length === 2 && parts[1].length >= 1 && parts[1].length <= 2) {
       s = parts[0] + '.' + parts[1];
-    } else if (parts.length === 2 && activeDec === 3 && parts[1].length === 3 && parts[0].length <= 3 && !/^000$/.test(parts[1])) {
+    } else if (parts.length === 2 && parts[1].length === 3 && (parts[0].length >= 4 || (activeDec === 3 && !/^000$/.test(parts[1])))) {
       s = parts[0] + '.' + parts[1];
     } else {
       // Grouping commas (e.g. "1,000" or "1,00,000")
@@ -7037,8 +7041,10 @@ function classifyStatementLineType(line) {
 }
 
 function extractStatementAmount(withoutDateLine) {
-  // Remove reference / ID tokens like "REF 4455.12", "TXN#12345", "ID:9988.10" before scanning amounts
-  const cleaned = String(withoutDateLine || '').replace(/\b(?:ref|txn|utr|chq|no|id)[\s.:#-]*\d+(?:[.,]\d+)?\b/gi, ' ');
+  // Remove reference / ID tokens and secondary fee/tax/balance columns before scanning amounts
+  const cleaned = String(withoutDateLine || '')
+    .replace(/\b(?:ref|txn|utr|chq|no|id)[\s.:#-]*\d+(?:[.,]\d+)?\b/gi, ' ')
+    .replace(/\b(?:fee|fees|charge|charges|gst|tax|closing\s*bal(?:ance)?|avail(?:able)?\s*bal(?:ance)?|bal(?:ance)?)[\s.:#-]*[0-9]{1,3}(?:[,.][0-9]{2,3})*(?:[.,]\d{1,3})?\b/gi, ' ');
   const decMatches = cleaned.match(/(?:[0-9]{1,3}(?:[,.][0-9]{2,3})+[.,][0-9]{2,3}|\b\d+[.,]\d{2,3}\b)/g) || [];
   const nonZeroDec = decMatches.filter(tok => safeNum(tok, 0) > 0);
   if (nonZeroDec.length >= 2) {
@@ -7282,7 +7288,9 @@ function switchSettingsSubTab(paneKey) {
     if (cnt) cnt.textContent = '';
   }
   tab.querySelectorAll('.settings-subtab-btn').forEach(b => {
-    b.classList.toggle('active', b.getAttribute('data-settings-tab') === _activeSettingsSubTab);
+    const isTabAct = b.getAttribute('data-settings-tab') === _activeSettingsSubTab;
+    b.classList.toggle('active', isTabAct);
+    b.setAttribute('aria-selected', isTabAct ? 'true' : 'false');
   });
   tab.querySelectorAll('.settings-pane').forEach(p => {
     const isAct = p.getAttribute('data-settings-pane') === _activeSettingsSubTab;
@@ -10372,17 +10380,17 @@ function saveLiveCache(stateObj) {
 
 function clearLocalBrowserCache() {
   try {
+    // F06: Only clear ephemeral read/session caches; preserve active Sheet link, pending offline queue, and Sandbox DB!
     localStorage.removeItem(LIVE_CACHE_KEY);
-    localStorage.removeItem('FINANCE_FREEDOM_SANDBOX_DB_V12');
     localStorage.removeItem('omb_privacy_lock_hint');
     sessionStorage.removeItem('WF_SESSION_UNLOCKED');
     sessionStorage.removeItem('WF_UNLOCK_TIME');
-    if (window.OpenMoneybookPWA && typeof window.OpenMoneybookPWA.clearAllPwaStorage === 'function') {
-      window.OpenMoneybookPWA.clearAllPwaStorage();
+    if (typeof archivedYearCache === 'object' && archivedYearCache) {
+      Object.keys(archivedYearCache).forEach(k => delete archivedYearCache[k]);
     }
   } catch (e) {}
   renderSetupDoctor();
-  showToast('Local browser cache cleared on this device.');
+  showToast('Local read cache cleared (linked Sheet and pending offline queue preserved).');
 }
 
 function loadLiveCache() {
@@ -14426,7 +14434,11 @@ function computeBalances() {
     const k = normalizeKey(raw);
     return (k && !RESERVED_CLIENT_KEYS_.has(k)) ? (canonByKey[k] || null) : null;
   };
+  const _todayNow = new Date();
+  const _todayIso = _todayNow.getFullYear() + '-' + String(_todayNow.getMonth() + 1).padStart(2, '0') + '-' + String(_todayNow.getDate()).padStart(2, '0');
   (db.Transactions || []).forEach(t => {
+    const _tDateIso = String(t.Date || '').trim().slice(0, 10);
+    if (_tDateIso && /^\d{4}-\d{2}-\d{2}$/.test(_tDateIso) && _tDateIso > _todayIso) return;
     const amtM = toMinor(t.Amount);
     const type = String(t.Type || '').trim().toUpperCase();
     const srcCanon = resolveAcc(t.SourceAccount);
@@ -14803,10 +14815,18 @@ let _lastFailedGasOp = null;
 
 function setSyncStatus(state, detail = '') {
   if (state === 'saving') _inflightGasWrites++;
-  else if (state === 'synced' || state === 'error') _inflightGasWrites = Math.max(0, _inflightGasWrites - 1);
+  else if (state === 'synced' || state === 'error' || state === 'queued') _inflightGasWrites = Math.max(0, _inflightGasWrites - 1);
   const pill = el('syncStatusPill');
   if (!pill) return;
-  if (state === 'saving' || (state === 'synced' && _inflightGasWrites > 0)) {
+  const qCount = (window.OpenMoneybookPWA && typeof window.OpenMoneybookPWA.getOfflineQueueCount === 'function')
+    ? window.OpenMoneybookPWA.getOfflineQueueCount() : 0;
+  if (state === 'queued' || (state === 'synced' && qCount > 0)) {
+    pill.textContent = qCount > 0 ? `Queued (${qCount})` : 'Queued';
+    pill.style.background = 'rgba(245, 158, 11, 0.16)';
+    pill.style.color = 'var(--brand-warn)';
+    pill.style.borderColor = 'rgba(245, 158, 11, 0.4)';
+    pill.title = 'Saved offline — waiting to sync to Google Sheets';
+  } else if (state === 'saving' || (state === 'synced' && _inflightGasWrites > 0)) {
     pill.textContent = 'Saving...';
     pill.style.background = 'rgba(245, 158, 11, 0.16)';
     pill.style.color = 'var(--brand-warn)';
@@ -14959,18 +14979,20 @@ function _drainGasWriteQueue() {
       const friendly = formatFriendlyError(err, 'Cloud Sync');
       if (isStale) {
         _lastFailedGasOp = null;
-        setSyncStatus('saving');
+        // F27: Always release the failed write's inflight counter without double-incrementing!
+        setSyncStatus('error', 'Stale write — reloading');
         showToast(friendly + ' — Reloading latest version...', false);
         if (typeof backgroundSync === 'function') {
           setTimeout(() => backgroundSync(true, (ok) => {
             _lastFailedGasOp = null;
             if (ok) {
+              _inflightGasWrites = 0;
               setSyncStatus('synced');
               showToast('Reloaded latest Sheet state — please re-apply your edit.');
             } else {
               setSyncStatus('error', 'Reload failed — click Sync to retry');
             }
-          }), 250);
+          }), 120);
         }
       } else {
         if (!Array.isArray(window._failedGasOpsQueue)) window._failedGasOpsQueue = [];
@@ -14983,7 +15005,14 @@ function _drainGasWriteQueue() {
       finishStep();
     }).withSuccessHandler((res) => {
       _lastFailedGasOp = null;
-      setSyncStatus('synced');
+      let _isQueuedRes = false;
+      if (res) {
+        try {
+          const _p = typeof res === 'string' ? JSON.parse(res) : res;
+          if (_p && (_p.queued || _p.offlineQueued || _p.status === 'queued')) _isQueuedRes = true;
+        } catch (e) {}
+      }
+      setSyncStatus(_isQueuedRes ? 'queued' : 'synced');
       if (res) {
         try {
           const parsed = typeof res === 'string' ? JSON.parse(res) : res;
@@ -15256,6 +15285,7 @@ function lockAppNow(isAuto = false) {
   document.querySelectorAll('.modal-backdrop').forEach(m => { m.style.display = 'none'; });
   if (typeof syncModalFabVisibility === 'function') syncModalFabVisibility();
   checkAppSecurityState();
+  if (typeof window.syncAndroidWidgetSummary === 'function') window.syncAndroidWidgetSummary();
   showToast(isAuto ? 'Auto-locked due to inactivity' : 'App locked — enter PIN to resume');
 }
 
@@ -15390,10 +15420,13 @@ function computeLoanMetrics(l, cutoffDate) {
     allowCatFallback && cache.byCat[linkedCat] ? cache.byCat[linkedCat] : []
   );
 
+  const _evalEnd = (cutoffDate && !isNaN(cutoffDate.getTime()))
+    ? new Date(cutoffDate.getFullYear(), cutoffDate.getMonth(), cutoffDate.getDate(), 23, 59, 59, 999)
+    : (() => { const n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate(), 23, 59, 59, 999); })();
   const startDtFilter = l.StartDate ? parseLocalDate(l.StartDate) : null;
   const payments = matchedTxns
     .map(p => ({ amt: safeNum(p.Amount, 0), dt: parseLocalDate(p.Date) }))
-    .filter(p => p.amt > 0 && !isNaN(p.dt.getTime()) && (!startDtFilter || isNaN(startDtFilter.getTime()) || p.dt >= startDtFilter) && (!asOfDt || isNaN(asOfDt.getTime()) || p.dt > asOfDt) && (!cutoffDate || isNaN(cutoffDate.getTime()) || p.dt <= cutoffDate))
+    .filter(p => p.amt > 0 && !isNaN(p.dt.getTime()) && p.dt <= _evalEnd && (!startDtFilter || isNaN(startDtFilter.getTime()) || p.dt >= startDtFilter) && (!asOfDt || isNaN(asOfDt.getTime()) || p.dt > asOfDt))
     .sort((a, b) => a.dt - b.dt);
 
   let bal = startPrincipal;
@@ -15406,8 +15439,10 @@ function computeLoanMetrics(l, cutoffDate) {
     prevDate = payments.length ? new Date(payments[0].dt.getTime() - 30 * 86400000) : new Date();
   }
 
+  const toUtcCalendarMs = (d) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
   const accrueMonths = (principal, fromDt, toDt) => {
-    const months = Math.max(0, (toDt.getTime() - fromDt.getTime()) / (30.4375 * 86400000));
+    const days = Math.max(0, (toUtcCalendarMs(toDt) - toUtcCalendarMs(fromDt)) / 86400000);
+    const months = days / 30.4375;
     if (principal <= 0 || r <= 0 || months <= 0) return 0;
     return principal * (Math.pow(1 + r, months) - 1);
   };
@@ -15501,8 +15536,8 @@ function getGlobalTotals() {
     totalVaultsM += bM;
     if (isAccountLiquid(a)) liquidTotalM += bM;
   });
-  // F-01: Include any Unassigned balance from unknown-account transactions so Net Worth never silently drifts
-  const unassignedM = toMinor(liveBalances['Unassigned'] || 0);
+  // F-01 / F13: Include Unassigned orphan balance ONLY when there is no real account named "Unassigned"
+  const unassignedM = seenAccNorm['unassigned'] ? 0 : toMinor(liveBalances['Unassigned'] || 0);
   if (unassignedM !== 0) {
     totalVaultsM += unassignedM;
   }
@@ -15523,8 +15558,22 @@ function getGlobalTotals() {
     } else {
       const cp = safeNum(i['Last Close'], 0);
       const dc = safeNum(i['Daily Change'], 0);
+      const _ci = typeof getCurrencyInfo === 'function' ? getCurrencyInfo() : null;
+      const baseCcy = String((_ci && (_ci.currency || _ci.code)) || 'INR').toUpperCase();
+      const assetCcy = String(i.Currency || baseCcy).trim().toUpperCase();
+      const isForeign = Boolean(assetCcy && baseCcy && assetCcy !== baseCcy);
+      const curValField = safeNum(i['Current Invested Value'], 0);
+      const fxRate = safeNum(i.PurchaseFxRate, 0);
+      let marketVal = q * cp;
+      if (isForeign) {
+        if (curValField > 0 && Math.abs(curValField - marketVal) > 0.01) {
+          marketVal = curValField;
+        } else if (fxRate > 0 && marketVal > 0 && costInfo.cost > 0 && marketVal < costInfo.cost * 0.25) {
+          marketVal = marketVal * fxRate;
+        }
+      }
       invQuotedDeployedM += invM;
-      invValuationM += toMinor(q * cp);
+      invValuationM += toMinor(marketVal);
       invDailyDeltaM += toMinor(q * dc);
     }
   });
@@ -15925,6 +15974,17 @@ function runAnnualArchive() {
       }
     });
     if (!db._sysInfo) db._sysInfo = {};
+    if (!db._sandboxArchives || typeof db._sandboxArchives !== 'object') db._sandboxArchives = {};
+    (plan.toArchive || []).forEach(t => {
+      const yr = parseInt(String(t.Date || '').slice(0, 4), 10);
+      if (!yr) return;
+      if (!Array.isArray(db._sandboxArchives[yr])) db._sandboxArchives[yr] = [];
+      const tid = String(t.TransactionID || '');
+      if (!tid || !db._sandboxArchives[yr].some(x => String(x.TransactionID || '') === tid)) {
+        db._sandboxArchives[yr].push(t);
+      }
+      archivedYearCache[yr] = db._sandboxArchives[yr].slice();
+    });
     const prevYrs = Array.isArray(db._sysInfo.archivedYears) ? db._sysInfo.archivedYears : [];
     db._sysInfo.archivedYears = Array.from(new Set([...prevYrs, ...plan.archivedYears])).sort((a, b) => a - b);
     configMap.LastArchiveAt = new Date().toISOString();
@@ -16059,7 +16119,7 @@ function saveLoanLinkMigrations() {
 // ============================================================================
 const DEFAULT_APP_NAME = 'OpenMoneybook';
 const DEFAULT_APP_SUBTITLE = 'Personal Finance & Freedom';
-const DEFAULT_APP_VERSION = '1.44';
+const DEFAULT_APP_VERSION = '1.45';
 let APP_BRAND_NAME = '__APP_NAME__';
 let APP_BRAND_SUBTITLE = '__APP_SUBTITLE__';
 let APP_RELEASE_VERSION = 'v__APP_VERSION__';
@@ -16186,8 +16246,12 @@ function getTransactionsForYearView(year) {
   const y = parseInt(year, 10);
   if (isArchivedYear(y)) {
     if (!Object.prototype.hasOwnProperty.call(archivedYearCache, y)) {
+      if (!isGasEnv() && db && db._sandboxArchives && Array.isArray(db._sandboxArchives[y])) {
+        archivedYearCache[y] = db._sandboxArchives[y].slice();
+        return archivedYearCache[y];
+      }
       ensureArchivedYearLoaded(y);
-      return [];
+      return archivedYearCache[y] || [];
     }
     return archivedYearCache[y] || [];
   }
@@ -17685,7 +17749,14 @@ window.addEventListener('beforeunload', (e) => {
     if (!btn) return;
     const lblSpan = btn.querySelector('.omb-trigger-label');
     const chosen = sel.options[sel.selectedIndex];
-    if (lblSpan) lblSpan.textContent = chosen ? chosen.textContent : 'Select...';
+    const chosenTxt = chosen ? chosen.textContent.trim() : 'Select...';
+    if (lblSpan) lblSpan.textContent = chosenTxt;
+    const fldLbl = getFieldLabelText(sel);
+    if (fldLbl && chosenTxt && !fldLbl.toLowerCase().includes(chosenTxt.toLowerCase())) {
+      btn.setAttribute('aria-label', chosenTxt + ' — ' + fldLbl);
+    } else if (chosenTxt) {
+      btn.setAttribute('aria-label', chosenTxt);
+    }
     btn.disabled = Boolean(sel.disabled);
     btn.style.opacity = sel.disabled ? '0.55' : '1';
     if (sel.style.display === 'none') btn.parentNode.style.display = 'none';
@@ -18380,17 +18451,30 @@ window.addEventListener('beforeunload', (e) => {
     try {
       const privacyLocked = Boolean((typeof isAppLocked !== 'undefined' && isAppLocked) || (typeof isPrivacyMasked === 'function' && isPrivacyMasked()));
       const liqEl = document.getElementById('val-liquid');
-      const expEl = document.getElementById('val-mexp') || document.getElementById('val-exp');
+      const expEl = document.getElementById('val-mexp') || document.getElementById('val-exp') || document.getElementById('dashMonthExp');
       const now = new Date();
       const monthLabel = MONTHS_SHORT[now.getMonth()] + ' ' + now.getFullYear();
+      let spentText = '—';
+      if (privacyLocked) {
+        spentText = '••••••';
+      } else if (expEl && expEl.textContent.trim()) {
+        spentText = expEl.textContent.trim();
+      } else if (typeof db === 'object' && db && Array.isArray(db.Transactions) && typeof formatINR === 'function') {
+        const ym = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
+        const moSpend = db.Transactions
+          .filter(t => String(t.Type || '').toUpperCase() === 'EXPENSE' && String(t.Date || '').startsWith(ym))
+          .reduce((s, t) => s + (typeof safeNum === 'function' ? safeNum(t.Amount, 0) : (Number(t.Amount) || 0)), 0);
+        spentText = formatINR(moSpend);
+      }
       window.Capacitor.Plugins.OpenMoneybookWidget.updateSummary({
         monthLabel,
-        spentText: privacyLocked ? '••••••' : (expEl ? expEl.textContent.trim() : '—'),
+        spentText,
         liquidText: privacyLocked ? '••••••' : (liqEl ? liqEl.textContent.trim() : '—'),
         privacyLocked
       });
     } catch (e) {}
   }
+  window.syncAndroidWidgetSummary = syncAndroidWidgetSummary;
 
   // Hook into refreshUI so modern controls, queued highlights, and Android widget stay 100% synced
   if (typeof window.refreshUI === 'function') {

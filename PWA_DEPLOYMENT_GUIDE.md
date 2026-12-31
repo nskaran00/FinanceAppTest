@@ -4,7 +4,7 @@ This guide explains **how OpenMoneybook works as an installable Android, iOS, an
 
 ## 1. How Everything Works Under the Hood
 
-OpenMoneybook v1.44 runs in **Dual-Mode Hybrid Architecture** using the exact same repository:
+OpenMoneybook v1.45 runs in **Dual-Mode Hybrid Architecture** using the exact same repository:
 
 1. **Google Apps Script Mode (Legacy / Container-Bound)**
    - If you deploy `Code.gs` + `Index.html` inside a Google Sheet, `Index.html` detects Google’s native `google.script.run` runtime and operates identically to v1.36 with zero extra network calls.
@@ -24,8 +24,8 @@ OpenMoneybook v1.44 runs in **Dual-Mode Hybrid Architecture** using the exact sa
 
 ## 2. One-Time Activation Checklist (10 Minutes Total)
 
-### Step 1: Upload / Push v1.44 to Your GitHub Repository
-Push all files from `OpenMoneybook_v1.44_Final.zip` to your repository’s `main` branch, keeping the exact folder structure (`.github/workflows/deploy-pages.yml`, `Index.html`, `Code.gs`, `manifest.json`, `sw.js`, `pwa-config.js`, `sheets-api.js`, `icons/`, `AGENTS.md`, `tests/`).
+### Step 1: Upload / Push v1.45 to Your GitHub Repository
+Push all files from `OpenMoneybook_v1.45_Final.zip` to your repository’s `main` branch, keeping the exact folder structure (`.github/workflows/deploy-pages.yml`, `Index.html`, `Code.gs`, `manifest.json`, `sw.js`, `pwa-config.js`, `sheets-api.js`, `icons/`, `AGENTS.md`, `tests/`).
 
 ### Step 2: Enable GitHub Pages (GitHub Actions Source)
 1. Open your repository on GitHub → **Settings** → **Pages** (left sidebar).
@@ -87,21 +87,21 @@ This allows users to sign in with Google and read/write **their own** Google She
 
 ## 4. Building an Android `.apk` with Native Home Screen Widgets Automatically on GitHub
 
-You never need to install Android Studio or build `.apk` files manually. OpenMoneybook v1.44 includes Capacitor (`package.json`, `capacitor.config.json`), the native Kotlin Home Screen Widget (`android-widget/`), and the automated `.github/workflows/build-android-apk.yml` workflow.
+You never need to install Android Studio or build `.apk` files manually. OpenMoneybook v1.45 includes Capacitor (`package.json`, `capacitor.config.json`), the native Kotlin Home Screen Widget (`android-widget/`), and the automated `.github/workflows/build-android-apk.yml` workflow.
 
 ### How to Generate Your `.apk` in 2 Clicks (Debug-Signed — Ready Immediately)
-1. Push v1.44 to your GitHub repo (`main` branch).
+1. Push v1.45 to your GitHub repo (`main` branch).
 2. In GitHub, open the **Actions** tab → click **Build OpenMoneybook Android APK (with Home Screen Widget)** → click **Run workflow**.
 3. Wait ~3–4 minutes while GitHub’s Ubuntu runner runs all 319 automated tests, installs Capacitor, injects the native Kotlin Home Screen Widget (`OpenMoneybookWidgetProvider.kt`) + deep-link buttons (`+ Expense`, `+ Income`, `+ Split`), and compiles the `.apk`.
 4. Scroll to the bottom of the completed workflow run under **Artifacts** and download **`OpenMoneybook-Android-APK`** (`OpenMoneybook-Android.apk`).
 
 ### How to Publish Versioned Release `.apk` Files Automatically on GitHub Releases
 Whenever you want to ship a new version to Android users automatically:
-1. Create a Git tag and push it (or click **Releases → Draft a new release** on GitHub and create tag `v1.44`).
+1. Create a Git tag and push it (or click **Releases → Draft a new release** on GitHub and create tag `v1.45`).
 2. `.github/workflows/build-android-apk.yml` triggers automatically on any `v*` tag, builds the `.apk`, and attaches `OpenMoneybook-Android.apk` straight to that GitHub Release!
 
 ### Optional: Use Your Own Release Signing Key (Recommended for Seamless In-Place APK Upgrades)
-Without a signing keystore, GitHub builds a debug-signed `.apk`. To ensure Android lets users upgrade from `v1.44` → `v1.44` without uninstalling first:
+Without a signing keystore, GitHub builds a debug-signed `.apk`. To ensure Android lets users upgrade from `v1.45` → `v1.45` without uninstalling first:
 1. Generate a one-time keystore on any PC with Java installed:
    ```bash
    keytool -genkey -v -keystore openmoneybook-release.keystore -alias openmoneybook -keyalg RSA -keysize 2048 -validity 10000
@@ -118,8 +118,8 @@ Without a signing keystore, GitHub builds a debug-signed `.apk`. To ensure Andro
 After installing `OpenMoneybook-Android.apk`, long-press your Android Home Screen → **Widgets** → **OpenMoneybook** → drag **OpenMoneybook Quick Summary (4×2)** onto your home screen. It displays your live Monthly Spent & Liquid Balance and lets you tap **`+ Expense`**, **`+ Income`**, or **`+ Split`** to jump straight into that entry modal!
 
 
-## Android APK OAuth Setup & Least-Privilege Permissions (v1.44)
+## Android APK OAuth Setup & Least-Privilege Permissions (v1.45)
 - **Strict `drive.file` Scope by Default**: New sign-ins only request `https://www.googleapis.com/auth/drive.file`, restricting access exclusively to Sheets created by OpenMoneybook (never your unrelated Google Drive files).
 - **Linking an Existing Apps Script Sheet**: If you want to connect a pre-existing OpenMoneybook Google Sheet created via Apps Script, paste its URL in **Settings -> Cloud & Sync** and click **Authorize Existing Sheet** when prompted.
 - **Android APK Sign-In (`oauth-callback.html`)**: Add `https://<your-github-username>.github.io/<your-repo>/oauth-callback.html` under **Authorized redirect URIs** in your Google Cloud Web OAuth Client ID. The Android APK opens Google Sign-In in Chrome and redirects safely back to `openmoneybook://oauth`.
-- **Dual Android Home Screen Widgets**: Both the **4x2 Financial Summary Widget** and the **4x1 Quick-Add Bar Widget** (`- Expense`, `+ Income`, `Transfer`, `Voice`) are bundled automatically in `OpenMoneybook-v1.44-Android.apk`.
+- **Dual Android Home Screen Widgets**: Both the **4x2 Financial Summary Widget** and the **4x1 Quick-Add Bar Widget** (`- Expense`, `+ Income`, `Transfer`, `Voice`) are bundled automatically in `OpenMoneybook-v1.45-Android.apk`.

@@ -33,7 +33,7 @@ jobs:
       - name: Read APP_VERSION from Code.gs
         id: ver
         run: |
-          APP_VER=$(node -e 'const m=require("fs").readFileSync("Code.gs","utf8").match(/const\s+APP_VERSION\s*=\s*"([^"]+)"/); console.log(m?m[1]:"1.44");')
+          APP_VER=$(node -e 'const m=require("fs").readFileSync("Code.gs","utf8").match(/const\s+APP_VERSION\s*=\s*"([^"]+)"/); console.log(m?m[1]:"1.45");')
           echo "app_version=$APP_VER" >> "$GITHUB_OUTPUT"
           echo "Detected OpenMoneybook v$APP_VER"
 
@@ -71,6 +71,7 @@ jobs:
           npx cap sync android
 
       - name: Build Versioned Android APK
+        id: apk
         env:
           APP_VERSION: ${{ steps.ver.outputs.app_version }}
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -78,10 +79,13 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
+          # F28: Stamp monotonic Android versionCode and versionName from APP_VERSION
+          VER_CODE=$(node -e 'const p=process.argv[1].split(".").map(n=>parseInt(n,10)||0); console.log((p[0]||1)*10000 + (p[1]||0)*100 + (p[2]||0));' "$APP_VERSION")
+          python3 -c 'import re,sys; p="android/app/build.gradle"; s=open(p).read(); s=re.sub(r"versionCode\s+\d+","versionCode "+sys.argv[1],s); s=re.sub(r"versionName\s+\"[^\"]+\"","versionName \""+sys.argv[2]+"\"",s); open(p,"w").write(s)' "$VER_CODE" "$APP_VERSION"
           cd android
           chmod +x gradlew
-          APK_OUT="../OpenMoneybook-v${APP_VERSION}-Android.apk"
           if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            APK_OUT="../OpenMoneybook-v${APP_VERSION}-Android.apk"
             echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > app/release.keystore
             ./gradlew assembleRelease \
               -Pandroid.injected.signing.store.file="$(pwd)/app/release.keystore" \
@@ -89,9 +93,16 @@ jobs:
               -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
               -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD"
             cp app/build/outputs/apk/release/app-release.apk "$APK_OUT"
+            echo "apk_file=OpenMoneybook-v${APP_VERSION}-Android.apk" >> "$GITHUB_OUTPUT"
+            echo "is_prerelease=false" >> "$GITHUB_OUTPUT"
+            echo "make_latest=true" >> "$GITHUB_OUTPUT"
           else
+            APK_OUT="../OpenMoneybook-v${APP_VERSION}-Android-debug.apk"
             ./gradlew assembleDebug
             cp app/build/outputs/apk/debug/app-debug.apk "$APK_OUT"
+            echo "apk_file=OpenMoneybook-v${APP_VERSION}-Android-debug.apk" >> "$GITHUB_OUTPUT"
+            echo "is_prerelease=true" >> "$GITHUB_OUTPUT"
+            echo "make_latest=false" >> "$GITHUB_OUTPUT"
           fi
           ls -lh "$APK_OUT"
 
@@ -99,7 +110,7 @@ jobs:
         uses: actions/upload-artifact@v6
         with:
           name: OpenMoneybook-v${{ steps.ver.outputs.app_version }}-Android-APK
-          path: OpenMoneybook-v${{ steps.ver.outputs.app_version }}-Android.apk
+          path: ${{ steps.apk.outputs.apk_file }}
 
       - name: Publish Direct APK to GitHub Releases
         uses: softprops/action-gh-release@v2
@@ -107,5 +118,6 @@ jobs:
           tag_name: v${{ steps.ver.outputs.app_version }}
           name: OpenMoneybook v${{ steps.ver.outputs.app_version }}
           body: "Direct installer downloads for OpenMoneybook v${{ steps.ver.outputs.app_version }} (Android APK, Windows Setup EXE, and Windows MSI)."
-          files: OpenMoneybook-v${{ steps.ver.outputs.app_version }}-Android.apk
-          make_latest: true
+          files: ${{ steps.apk.outputs.apk_file }}
+          prerelease: ${{ steps.apk.outputs.is_prerelease }}
+          make_latest: ${{ steps.apk.outputs.make_latest }}
