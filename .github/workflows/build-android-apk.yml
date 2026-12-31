@@ -16,15 +16,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
-      - name: Set up Node.js 20
-        uses: actions/setup-node@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
         with:
-          node-version: "20"
+          node-version: "22"
+          package-manager-cache: false
 
       - name: Set up Java 17 (for Gradle Android build)
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: "temurin"
           java-version: "17"
@@ -45,7 +46,7 @@ jobs:
 
       - name: Install Capacitor & Assemble Web Bundle
         run: |
-          npm install
+          npm install --no-audit --no-fund
           npm run build:www
           npx cap add android
 
@@ -95,13 +96,16 @@ jobs:
           ls -lh "$APK_OUT"
 
       - name: Upload Versioned APK Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: OpenMoneybook-v${{ steps.ver.outputs.app_version }}-Android-APK
           path: OpenMoneybook-v${{ steps.ver.outputs.app_version }}-Android.apk
 
-      - name: Attach APK to GitHub Release (on version tag push)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Publish Direct APK to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: v${{ steps.ver.outputs.app_version }}
+          name: OpenMoneybook v${{ steps.ver.outputs.app_version }}
+          body: "Direct installer downloads for OpenMoneybook v${{ steps.ver.outputs.app_version }} (Android APK, Windows Setup EXE, and Windows MSI)."
           files: OpenMoneybook-v${{ steps.ver.outputs.app_version }}-Android.apk
+          make_latest: true

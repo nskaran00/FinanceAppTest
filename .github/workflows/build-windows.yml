@@ -17,15 +17,16 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
-      - name: Set up Node.js 20
-        uses: actions/setup-node@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
         with:
-          node-version: "20"
+          node-version: "22"
+          package-manager-cache: false
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.11"
 
@@ -89,13 +90,16 @@ jobs:
           ls -lh release-files/
 
       - name: Upload Windows Installer Artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: OpenMoneybook-v${{ steps.ver.outputs.app_version }}-Windows-Installers
           path: release-files/*
 
-      - name: Attach Installers to GitHub Release (on version tag push)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Publish Direct Windows Installers to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: v${{ steps.ver.outputs.app_version }}
+          name: OpenMoneybook v${{ steps.ver.outputs.app_version }}
+          body: "Direct installer downloads for OpenMoneybook v${{ steps.ver.outputs.app_version }} (Android APK, Windows Setup EXE, and Windows MSI)."
           files: release-files/*
+          make_latest: true
