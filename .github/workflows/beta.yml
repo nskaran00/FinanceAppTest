@@ -1,0 +1,127 @@
+name: OpenMoneybook Beta • PWA, Android and Windows
+on:
+  push:
+    branches: ['beta/**']
+permissions:
+  contents: read
+jobs:
+  web-android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Build local-only web app
+        run: |
+          npm install --no-audit --no-fund
+          node scripts/build_beta.js
+      - uses: actions/upload-artifact@v6
+        with:
+          name: OpenMoneybook-Beta-PWA
+          path: www/
+          if-no-files-found: error
+      - name: Build side-by-side Android test APK
+        run: |
+          python3 scripts/beta_android.py
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk ../OpenMoneybook-Beta.apk
+      - uses: actions/upload-artifact@v6
+        with:
+          name: OpenMoneybook-Beta-Android
+          path: OpenMoneybook-Beta.apk
+          if-no-files-found: error
+
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+          package-manager-cache: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+
+      - name: Set up Rust (for Tauri Windows build)
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Read APP_VERSION from Code.gs
+        id: ver
+        shell: bash
+        run: |
+          APP_VER=$(node -e 'const m=require("fs").readFileSync("Code.gs","utf8").match(/const\s+APP_VERSION\s*=\s*"([^"]+)"/); console.log(m?m[1]:"1.46");')
+          SEM_VER=$(node -e 'const p=process.argv[1].split("."); while(p.length<3) p.push("0"); console.log(p.slice(0,3).join("."));' "$APP_VER")
+          echo "app_version=$APP_VER" >> "$GITHUB_OUTPUT"
+          echo "sem_version=$SEM_VER" >> "$GITHUB_OUTPUT"
+          echo "Detected OpenMoneybook v$APP_VER (Windows SemVer: $SEM_VER)"
+
+      - name: Assemble Web Bundle (with Offline Chart.js & Font Awesome)
+        shell: bash
+        run: |
+          npm install --no-audit --no-fund
+          node scripts/build_beta.js
+
+      - name: Initialize Tauri Windows Wrapper, OAuth Bridge & App Icon
+        shell: bash
+        run: |
+          npm install --no-save @tauri-apps/cli@2.5.0
+          npx tauri init \
+            --ci \
+            --app-name "OpenMoneybook Beta" \
+            --window-title "OpenMoneybook Beta" \
+            --frontend-dist "../www" \
+            --dev-url "http://localhost:8080" \
+            --before-dev-command "" \
+            --before-build-command ""
+
+          node -e '
+            const fs = require("fs");
+            const conf = JSON.parse(fs.readFileSync("src-tauri/tauri.conf.json", "utf8"));
+            conf.version = "${{ steps.ver.outputs.sem_version }}";
+            conf.identifier = "org.openmoneybook.beta.desktop";
+            conf.app.withGlobalTauri = true;
+            conf.app.windows[0].width = 1200;
+            conf.app.windows[0].height = 800;
+            fs.writeFileSync("src-tauri/tauri.conf.json", JSON.stringify(conf, null, 2));
+          '
+
+          python scripts/inject_tauri_oauth.py
+          npx tauri icon icons/icon-512.png
+
+      - name: Build Windows Installer
+        shell: bash
+        run: npx tauri build
+
+      - name: Collect & Rename Windows Installers
+        shell: bash
+        run: |
+          mkdir -p release-files
+          VER="${{ steps.ver.outputs.app_version }}"
+          set -e
+          NSIS_EXE=$(ls src-tauri/target/release/bundle/nsis/*-setup.exe | head -n 1)
+          MSI_FILE=$(ls src-tauri/target/release/bundle/msi/*.msi | head -n 1)
+          test -f "$NSIS_EXE" && cp "$NSIS_EXE" "release-files/OpenMoneybook-Beta-v${VER}-Windows-Setup.exe"
+          test -f "$MSI_FILE" && cp "$MSI_FILE" "release-files/OpenMoneybook-Beta-v${VER}-Windows.msi"
+          ls -lh release-files/
+
+      - name: Upload Windows Installer Artifacts
+        uses: actions/upload-artifact@v6
+        with:
+          name: OpenMoneybook-Beta-v${{ steps.ver.outputs.app_version }}-Windows-Installers
+          path: release-files/*
