@@ -46,6 +46,18 @@ def main():
     with open(MF_PATH, "r", encoding="utf-8") as f:
         mf = f.read()
 
+    if "android.permission.RECORD_AUDIO" not in mf:
+        mf = mf.replace(
+            "<application",
+            '    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n'
+            '    <queries>\n'
+            '        <intent>\n'
+            '            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />\n'
+            '        </intent>\n'
+            '    </queries>\n'
+            '    <application',
+            1,
+        )
     if 'android:scheme="openmoneybook"' not in mf:
         mf = mf.replace("</activity>", DEEP_LINK_XML + "\n        </activity>", 1)
     if "OpenMoneybookWidgetProvider" not in mf:

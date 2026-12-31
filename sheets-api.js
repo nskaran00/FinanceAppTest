@@ -645,6 +645,12 @@
           }
           state.accessToken = resp.access_token;
           state.tokenExpiresAt = Date.now() + (Number(resp.expires_in || 3600) * 1000);
+          try {
+            if (typeof sessionStorage !== 'undefined') {
+              sessionStorage.setItem('omb_pwa_tok', state.accessToken);
+              sessionStorage.setItem('omb_pwa_tok_exp', String(state.tokenExpiresAt));
+            }
+          } catch (e) {}
           resolve(state.accessToken);
         },
         error_callback: (err) => {
@@ -680,6 +686,12 @@
       if (!token) return { ok: false, error: 'Missing access_token in OAuth callback.' };
       state.accessToken = token;
       state.tokenExpiresAt = Date.now() + (exp * 1000);
+      try {
+        if (typeof sessionStorage !== 'undefined') {
+          sessionStorage.setItem('omb_pwa_tok', state.accessToken);
+          sessionStorage.setItem('omb_pwa_tok_exp', String(state.tokenExpiresAt));
+        }
+      } catch (e) {}
       _nativeOAuthState = '';
       try { if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem('omb_oauth_nonce'); } catch (e) {}
       if (_pendingNativeOAuth) {
@@ -713,6 +725,7 @@
     if (res.status === 401) {
       state.accessToken = '';
       state.tokenExpiresAt = 0;
+      try { if (typeof sessionStorage !== 'undefined') { sessionStorage.removeItem('omb_pwa_tok'); sessionStorage.removeItem('omb_pwa_tok_exp'); } } catch (e) {}
       try {
         if (typeof global.onPwaAuthExpired === 'function') global.onPwaAuthExpired();
       } catch (e) {}
@@ -2342,7 +2355,9 @@
     };
     Object.keys(rpc).forEach((name) => {
       runner[name] = function (...args) {
-        if (!READ_ONLY_RPCS.has(name) && typeof navigator !== 'undefined' && navigator.onLine === false) {
+        const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+        const noValidTok = !state.accessToken || (state.tokenExpiresAt && Date.now() >= state.tokenExpiresAt - 15000);
+        if (!READ_ONLY_RPCS.has(name) && (isOffline || noValidTok)) {
           try {
             const qRes = queueOfflineOp(name, args);
             if (typeof successCb === 'function') setTimeout(() => successCb(qRes), 0);
@@ -2398,6 +2413,7 @@
     state.tokenExpiresAt = 0;
     state.email = '';
     state.spreadsheetId = '';
+    try { if (typeof sessionStorage !== 'undefined') { sessionStorage.removeItem('omb_pwa_tok'); sessionStorage.removeItem('omb_pwa_tok_exp'); } } catch (e) {}
     state.spreadsheetTitle = '';
     _outboxMem = [];
     _deadLetterMem = [];
@@ -2432,7 +2448,7 @@
     flushOfflineQueue,
     exportQueuedBackup: () => JSON.stringify({
       exportedAt: new Date().toISOString(),
-      appVersion: getConfig().APP_VERSION || '1.39',
+      appVersion: getConfig().APP_VERSION || '1.42',
       queuedOperations: loadOutbox(),
       failedOperations: loadDeadLetter()
     }, null, 2),
@@ -2441,7 +2457,9 @@
     extractSpreadsheetId,
     clearAllPwaStorage,
     getAuthStatus: () => ({
-      connected: Boolean(state.accessToken && state.spreadsheetId),
+      connected: Boolean(state.accessToken && state.spreadsheetId && (!state.tokenExpiresAt || Date.now() < state.tokenExpiresAt - 15000)),
+      linked: Boolean(state.spreadsheetId),
+      legacySheetsScope: Boolean(_useLegacySheetsScope),
       email: state.email || '',
       spreadsheetId: state.spreadsheetId || '',
       spreadsheetTitle: state.spreadsheetTitle || '',
@@ -2511,7 +2529,8 @@
       if (typeof localStorage !== 'undefined') {
         try { localStorage.removeItem(STORAGE_KEYS.EMAIL); } catch (e) {}
       }
-      uninstallBridge();
+      try { if (typeof sessionStorage !== 'undefined') { sessionStorage.removeItem('omb_pwa_tok'); sessionStorage.removeItem('omb_pwa_tok_exp'); } } catch (e) {}
+      if (!state.spreadsheetId) uninstallBridge();
       if (tok && global.google && global.google.accounts && global.google.accounts.oauth2) {
         try { global.google.accounts.oauth2.revoke(tok, () => {}); } catch (e) {}
       }
@@ -2531,4 +2550,19 @@
       excelSerialToIsoDate
     }
   };
+
+  // v1.42: Restore valid in-session token and mount offline-capable bridge immediately when a Sheet is linked
+  try {
+    if (typeof sessionStorage !== 'undefined') {
+      const savedTok = sessionStorage.getItem('omb_pwa_tok') || '';
+      const savedExp = Number(sessionStorage.getItem('omb_pwa_tok_exp') || 0);
+      if (savedTok && savedExp && Date.now() < savedExp - 30000) {
+        state.accessToken = savedTok;
+        state.tokenExpiresAt = savedExp;
+      }
+    }
+  } catch (e) {}
+  if (state.spreadsheetId) {
+    installBridge();
+  }
 })(typeof window !== 'undefined' ? window : globalThis);

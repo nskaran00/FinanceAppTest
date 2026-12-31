@@ -8,13 +8,18 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.net.Uri;
+import android.speech.RecognizerIntent;
 import android.view.Window;
+import androidx.activity.result.ActivityResult;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
+import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import java.util.ArrayList;
 
 @CapacitorPlugin(name = "OpenMoneybookWidget")
 public class OpenMoneybookWidgetPlugin extends Plugin {
@@ -103,5 +108,39 @@ public class OpenMoneybookWidgetPlugin extends Plugin {
             } catch (Exception ignored) {}
             call.resolve();
         });
+    }
+
+    @PluginMethod
+    public void startNativeVoiceRecognition(PluginCall call) {
+        String lang = call.getString("lang", "en-IN");
+        String prompt = call.getString("prompt", "Speak your transaction (e.g. Coffee 450 via Instant Pay)");
+        try {
+            Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang != null && !lang.isEmpty() ? lang : "en-IN");
+            intent.putExtra(RecognizerIntent.EXTRA_PROMPT, prompt != null ? prompt : "Speak your transaction");
+            intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+            startActivityForResult(call, intent, "handleNativeVoiceResult");
+        } catch (Exception e) {
+            call.reject("Voice dictation service unavailable on this device: " + e.getMessage());
+        }
+    }
+
+    @ActivityCallback
+    private void handleNativeVoiceResult(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        if (result == null || result.getResultCode() != Activity.RESULT_OK || result.getData() == null) {
+            JSObject ret = new JSObject();
+            ret.put("transcript", "");
+            ret.put("cancelled", true);
+            call.resolve(ret);
+            return;
+        }
+        ArrayList<String> matches = result.getData().getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+        String transcript = (matches != null && !matches.isEmpty() && matches.get(0) != null) ? matches.get(0) : "";
+        JSObject ret = new JSObject();
+        ret.put("transcript", transcript);
+        ret.put("cancelled", false);
+        call.resolve(ret);
     }
 }

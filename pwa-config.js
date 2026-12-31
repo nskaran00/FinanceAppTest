@@ -21,5 +21,5 @@ window.OPENMONEYBOOK_PWA_CONFIG = {
   DEFAULT_SPREADSHEET_NAME: "OpenMoneybook Ledger",
   SCOPES: "https://www.googleapis.com/auth/drive.file openid email profile",
   LEGACY_SHEETS_SCOPE: "https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.file openid email profile",
-  APP_VERSION: "1.41"
+  APP_VERSION: "1.42"
 };

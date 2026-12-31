@@ -64,7 +64,7 @@ try:
     """)
     print("RENAME MODAL SMOKE:", json.dumps(rename_res, indent=2))
     assert rename_res.get("foundBtn") and rename_res.get("openOk") and rename_res.get("closedOk") and rename_res.get("stackedOk")
-    assert not res["bootErr"] and res["version"] == "v1.41"
+    assert not res["bootErr"] and res["version"] == "v1.42"
     # NEW-01 Regression Gate: Press Enter on #navItemSplits & verify zero SEVERE console errors
     nav_el = driver.find_element(By.ID, "navItemSplits")
     driver.execute_script("arguments[0].focus();", nav_el)
@@ -197,7 +197,74 @@ try:
     assert v141_res["catPreserved"] is True, f"setVal historical value failed: {v141_res}"
     assert v141_res["hasInvalidClass"] is True, f"Required field highlight failed: {v141_res}"
     assert v141_res["voiceOverflow"] <= 2, f"Voice modal horizontal overflow on mobile: {v141_res}"
-    assert v141_res["ver"] == "1.41", f"Expected version 1.41, got {v141_res}"
+    assert v141_res["ver"] == "1.42", f"Expected version 1.41, got {v141_res}"
+
+
+    # v1.42 End-to-End Lifecycle Smoke Checks (Linked Cache Persistence, Offline Banner, Fresh-Sheet Onboarding, Always-Visible Currency Lock, PWA Mic Notice)
+    v142_res = driver.execute_script('''
+      // 1. Always-visible Base Currency Lock (Unlocked when empty, Locked when data exists)
+      switchTab('settings');
+      switchSettingsSubTab('general');
+      db.Transactions = [];
+      db.Accounts = [];
+      db.Investments = [];
+      db.Liabilities = [];
+      db.Splits = [];
+      db.Goals = [];
+      db.PendingReview = [];
+      document.getElementById('cfgCurrencyUnlockCheck').checked = false;
+      syncCurrencyLockUI();
+      const lockWrapVisibleEmpty = getComputedStyle(document.getElementById('cfgCurrencyLockWrap')).display !== 'none';
+      const lockTextEmpty = document.getElementById('cfgCurrencyLockStatus').textContent;
+
+      db.Transactions = [{ TransactionID: 'T1', Date: '2026-12-30', Type: 'EXPENSE', Amount: 100 }];
+      syncCurrencyLockUI();
+      const lockWrapVisibleData = getComputedStyle(document.getElementById('cfgCurrencyLockWrap')).display !== 'none';
+      const lockTextData = document.getElementById('cfgCurrencyLockStatus').textContent;
+
+      // 2. Voice modal in PWA bridge mode must NOT show Google Apps Script iframe warning
+      window.google = { script: { run: { __isPwaBridge: true } } };
+      openVoiceModal();
+      const gasNoticeDisplayPwa = document.getElementById('voiceGasNotice').style.display;
+      closeVoiceModal();
+
+      // 3. Fresh empty Sheet resets OnboardingDone cleanly
+      db = hydrateApplicationPayload({ Config: [], Transactions: [], Accounts: [], Liabilities: [], Investments: [], Splits: [], Goals: [], PendingReview: [], History: [] });
+      parseConfig();
+      const onboardReset = configMap.OnboardingDone === '';
+
+      // 4. Linked Sheet with cached live data NEVER falls back to Sandbox Demo Data
+      const realCache = {
+        Config: [{ SettingKey: 'CurrencyLocale', SettingValue: 'INR|en-IN' }, { SettingKey: 'OnboardingDone', SettingValue: 'true' }],
+        Transactions: [{ TransactionID: 'REAL-999', Date: '2026-12-30', Type: 'EXPENSE', Category: 'Groceries', SourceAccount: 'MyRealBank', Amount: 777, Notes: 'Real Cached Entry' }],
+        Accounts: [{ AccountID: 'ACC-R1', AccountName: 'MyRealBank', AccountType: 'Bank', InitialBalance: 5000, IsLiquid: true }],
+        Liabilities: [], Investments: [], Splits: [], Goals: [], PendingReview: [], History: []
+      };
+      const _origLoadLiveCache = window.loadLiveCache;
+      window.loadLiveCache = () => realCache;
+      window.OpenMoneybookPWA = {
+        getAuthStatus: () => ({ connected: false, linked: true, spreadsheetId: 'real_sheet_id_123', spreadsheetTitle: 'Real Sheet' }),
+        getOfflineQueueCount: () => 0,
+        getQueuedRecordIds: () => new Set()
+      };
+      backgroundSync(true);
+      const loadedRealTxn = (db.Transactions || []).some(t => t.TransactionID === 'REAL-999');
+      const badgeAfterPaused = document.getElementById('envModeBadge').textContent;
+
+      // Cleanup mock globals
+      window.loadLiveCache = _origLoadLiveCache;
+      delete window.google;
+      delete window.OpenMoneybookPWA;
+
+      return { lockWrapVisibleEmpty, lockTextEmpty, lockWrapVisibleData, lockTextData, gasNoticeDisplayPwa, onboardReset, loadedRealTxn, badgeAfterPaused };
+    ''')
+    print("v1.42 LIFECYCLE SMOKE:", json.dumps(v142_res))
+    assert v142_res["lockWrapVisibleEmpty"] is True and "Unlocked" in v142_res["lockTextEmpty"], f"Empty currency lock failed: {v142_res}"
+    assert v142_res["lockWrapVisibleData"] is True and "Locked" in v142_res["lockTextData"], f"Data currency lock failed: {v142_res}"
+    assert v142_res["gasNoticeDisplayPwa"] == "none", f"Voice GAS notice wrongly shown in PWA mode: {v142_res}"
+    assert v142_res["onboardReset"] is True, f"OnboardingDone did not reset on fresh Sheet: {v142_res}"
+    assert v142_res["loadedRealTxn"] is True, f"Linked Sheet fell back to sandbox instead of real cached data: {v142_res}"
+    assert "Reconnect" in v142_res["badgeAfterPaused"] or "Offline" in v142_res["badgeAfterPaused"], f"Unexpected badge: {v142_res}"
 
     print("ALL BROWSER SMOKE ASSERTIONS PASSED (4 VIEWPORTS)!")
 finally:

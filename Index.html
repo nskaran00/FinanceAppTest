@@ -2748,47 +2748,59 @@ window.addEventListener('error', function(ev) {
       <div class="settings-pane active" data-settings-pane="cloud">
         <div class="settings-pane-stack">
         <div class="card" id="pwaSyncCard" style="margin-bottom:0; border-color:rgba(14,165,233,0.4);">
-          <h3 class="settings-section-title"><i class="fa-solid fa-mobile-screen-button" style="color:var(--brand-accent)"></i> Mobile App (PWA) &amp; Google Sheets Sync</h3>
-          <div class="setting-hint" style="margin-top:-4px;">Sign in with your Google Account to store your ledger privately in your own Google Sheet. Updates pushed to GitHub install automatically on Android, iOS, and Desktop.</div>
+          <h3 class="settings-section-title"><i class="fa-solid fa-mobile-screen-button" style="color:var(--brand-accent)"></i> Cloud Sync &amp; Google Sheets Database</h3>
+          <div class="setting-hint" style="margin-top:-4px;">Your data is stored 100% privately in your own Google Sheet (zero third-party servers). Choose <strong>one</strong> of the two connection paths below.</div>
           <div id="pwaStatusRow" style="background:var(--bg-main); border:1px solid var(--surface-border); border-radius:8px; padding:10px 12px; margin-bottom:10px; font-size:0.82rem; color:var(--text-secondary);">
             Status: <strong id="pwaStatusText" style="color:var(--text-primary);">Local Mode (Not connected)</strong>
           </div>
-                    <div id="pwaScopeBadge" style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; background:rgba(46,160,67,0.10); border:1px solid rgba(46,160,67,0.32); border-radius:8px; padding:8px 12px; margin-bottom:10px; font-size:0.77rem;">
+          <div id="pwaScopeBadge" style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; background:rgba(46,160,67,0.10); border:1px solid rgba(46,160,67,0.32); border-radius:8px; padding:8px 12px; margin-bottom:10px; font-size:0.77rem;">
             <span><i class="fa-solid fa-shield-halved" style="color:var(--brand-success);"></i> <strong id="pwaScopeText">Privacy Mode: Restricted to OpenMoneybook Sheets only (drive.file)</strong></span>
-            <button type="button" class="btn-outline btn-sm" id="btnPwaLegacyOptIn" onclick="pwaAuthorizeLegacyScopeAction()" style="font-size:0.72rem; padding:4px 9px;"><i class="fa-solid fa-key"></i> Authorize Existing Sheet</button>
-          </div>
-          <div id="pwaLegacyScopeBox" style="display:none; background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.4); border-radius:8px; padding:10px 12px; margin-bottom:12px; font-size:0.78rem; line-height:1.45;">
-            <strong style="color:var(--brand-warn);"><i class="fa-solid fa-lock"></i> Existing Sheet Permission Needed</strong>
-            <div style="margin:4px 0 8px 0; color:var(--text-primary);">Your current sign-in uses strict least-privilege mode (<code>drive.file</code>), which only allows access to Sheets created by OpenMoneybook. To link a pre-existing Apps Script Sheet, click below to grant Sheets access, or sign in normally to create a fresh private Sheet.</div>
-            <button type="button" class="btn-primary btn-sm" onclick="pwaAuthorizeLegacyScopeAction()"><i class="fa-solid fa-unlock-keyhole"></i> Authorize Existing Sheet Access</button>
           </div>
           <div id="pwaLinkedSheetBox" style="display:none; background:var(--surface-elevated); border:1px solid var(--surface-border); border-radius:8px; padding:10px 12px; margin-bottom:12px; font-size:0.78rem;">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
               <div>
-                <div style="color:var(--text-secondary); font-weight:600;">Linked Google Sheet (Saved on This Device)</div>
+                <div style="color:var(--text-secondary); font-weight:600;">Active Linked Google Sheet (Saved on This Device)</div>
                 <div id="pwaLinkedSheetTitle" style="color:var(--text-primary); font-weight:700; margin-top:2px;"></div>
                 <code id="pwaLinkedSheetId" style="font-size:0.74rem; color:var(--brand-accent); word-break:break-all;"></code>
               </div>
-              <button type="button" class="btn-outline btn-sm" onclick="pwaCopySheetLinkAction()"><i class="fa-regular fa-copy"></i> Copy Sheet URL</button>
+              <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                <button type="button" class="btn-outline btn-sm" onclick="pwaCopySheetLinkAction()"><i class="fa-regular fa-copy"></i> Copy Sheet URL</button>
+                <a class="btn-outline btn-sm" id="btnPwaOpenSheet" href="#" target="_blank" rel="noopener" style="display:none; text-decoration:none;"><i class="fa-solid fa-table"></i> Open Sheet</a>
+              </div>
             </div>
           </div>
-          <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
-            <button type="button" class="btn-primary btn-sm" id="btnPwaSignIn" onclick="pwaSignInAction()"><i class="fa-brands fa-google"></i> Connect Google Sheets</button>
-            <button type="button" class="btn-outline btn-sm" id="btnPwaSignOut" onclick="openPwaDisconnectModal()" style="display:none;"><i class="fa-solid fa-pause"></i> Pause Sync / Sign Out</button>
-            <a class="btn-outline btn-sm" id="btnPwaOpenSheet" href="#" target="_blank" rel="noopener" style="display:none; text-decoration:none;"><i class="fa-solid fa-table"></i> Open My Google Sheet</a>
-            <button type="button" class="btn-outline btn-sm" id="btnPwaInstallSettings" onclick="triggerPwaInstall()"><i class="fa-solid fa-download"></i> Install on This Device</button>
-            <button type="button" class="btn-outline btn-sm" id="btnPwaUnlinkSheet" onclick="openPwaUnlinkModal()" style="display:none; border-color:rgba(218,54,51,0.5); color:var(--brand-danger);"><i class="fa-solid fa-link-slash"></i> Unlink Sheet</button>
-          </div>
-          <div class="form-row" style="margin-bottom:10px;">
-            <label for="pwaExistingSheetInput">Link Existing OpenMoneybook Google Sheet (Optional — Paste URL or Sheet ID)</label>
-            <div style="display:flex; gap:8px;">
-              <input type="text" id="pwaExistingSheetInput" placeholder="https://docs.google.com/spreadsheets/d/... or Sheet ID">
-              <button type="button" class="btn-outline btn-sm" onclick="pwaLinkExistingSheetAction()" style="white-space:nowrap;">Link Sheet</button>
+
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:12px; margin-bottom:12px;">
+            <div style="background:var(--bg-main); border:1px solid var(--surface-border); border-radius:10px; padding:12px;">
+              <div style="font-weight:700; font-size:0.84rem; color:var(--text-primary); margin-bottom:4px;"><i class="fa-solid fa-sparkles" style="color:var(--brand-accent)"></i> Option 1: Start Fresh (Auto-Managed Private Sheet)</div>
+              <div style="font-size:0.76rem; color:var(--text-secondary); line-height:1.45; margin-bottom:10px;">Creates a brand-new Google Sheet managed by OpenMoneybook (or reconnects your existing auto-managed Sheet). Uses strict <code>drive.file</code> permission — Google blocks this app from seeing any other Drive files.</div>
+              <div style="display:flex; flex-wrap:wrap; gap:8px;">
+                <button type="button" class="btn-primary btn-sm" id="btnPwaSignIn" onclick="pwaSignInAction()"><i class="fa-brands fa-google"></i> Connect Google Sheets</button>
+                <button type="button" class="btn-outline btn-sm" id="btnPwaSignOut" onclick="openPwaDisconnectModal()" style="display:none;"><i class="fa-solid fa-pause"></i> Pause Sync</button>
+                <button type="button" class="btn-outline btn-sm" id="btnPwaInstallSettings" onclick="triggerPwaInstall()"><i class="fa-solid fa-download"></i> Install App</button>
+                <button type="button" class="btn-outline btn-sm" id="btnPwaUnlinkSheet" onclick="openPwaUnlinkModal()" style="display:none; border-color:rgba(218,54,51,0.5); color:var(--brand-danger);"><i class="fa-solid fa-link-slash"></i> Unlink Sheet</button>
+              </div>
             </div>
-            <div class="setting-hint" style="margin-bottom:0;">Already using OpenMoneybook via Google Apps Script? Paste your Sheet URL here to sync your existing history directly on your phone.</div>
+
+            <div style="background:var(--bg-main); border:1px solid var(--surface-border); border-radius:10px; padding:12px;">
+              <div style="font-weight:700; font-size:0.84rem; color:var(--text-primary); margin-bottom:4px;"><i class="fa-solid fa-link" style="color:var(--brand-success)"></i> Option 2: Link an Existing Sheet (Apps Script / Other Device)</div>
+              <div style="font-size:0.76rem; color:var(--text-secondary); line-height:1.45; margin-bottom:8px;">Already have an OpenMoneybook Sheet from Google Apps Script or another device? Paste its URL or ID below. Extra Sheets authorization is requested <strong>only</strong> if Google blocks access (<code>403</code>) to that pre-existing file.</div>
+              <div style="display:flex; gap:8px;">
+                <input type="text" id="pwaExistingSheetInput" aria-label="Existing Google Sheet URL or ID" placeholder="https://docs.google.com/spreadsheets/d/... or Sheet ID">
+                <button type="button" class="btn-outline btn-sm" onclick="pwaLinkExistingSheetAction()" style="white-space:nowrap;">Link Sheet</button>
+              </div>
+              <div id="pwaLegacyScopeBox" style="display:none; background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.4); border-radius:8px; padding:9px 10px; margin-top:8px; font-size:0.76rem; line-height:1.45;">
+                <strong style="color:var(--brand-warn);"><i class="fa-solid fa-lock"></i> One-Time Authorization Needed for Existing Sheet</strong>
+                <div style="margin:4px 0 8px 0; color:var(--text-primary);">Because this Sheet was created outside this PWA/APK, strict <code>drive.file</code> cannot open it. Click below to authorize Google Sheets read/write access and link this Sheet automatically.</div>
+                <button type="button" class="btn-primary btn-sm" onclick="pwaAuthorizeLegacyScopeAction()"><i class="fa-solid fa-unlock-keyhole"></i> Authorize &amp; Link This Sheet</button>
+              </div>
+            </div>
           </div>
+
+          <div class="setting-hint" style="margin-top:0; margin-bottom:8px;"><strong>Using both options?</strong> Nothing is ever deleted or merged. This device simply syncs with whichever Sheet you connected most recently; any other Sheet stays safely untouched in your Google Drive.</div>
+
           <details style="margin-top:8px;">
-            <summary style="cursor:pointer; font-size:0.78rem; color:var(--text-secondary); font-weight:600;">Advanced: Override Google Cloud OAuth Client ID</summary>
+            <summary style="cursor:pointer; font-size:0.78rem; color:var(--text-secondary); font-weight:600;">Advanced: Override Google Cloud OAuth Client ID &amp; Redirect URI</summary>
             <div class="form-row" style="margin-top:8px; margin-bottom:0;">
               <label for="pwaClientIdInput">Google Cloud Web OAuth Client ID</label>
               <div style="display:flex; gap:8px;">
@@ -2871,8 +2883,9 @@ window.addEventListener('error', function(ev) {
                 <option value="ar-AE">ar-AE — UAE / Gulf</option>
               </select>
             </div>
-            <div id="cfgCurrencyLockWrap" style="display:none; margin-top:6px;">
-              <label class="db-checkbox" style="font-size:0.78rem; color:var(--brand-warn);"><input type="checkbox" id="cfgCurrencyUnlockCheck" onchange="syncCurrencyLockUI()"> Unlock Base Currency Override (Advanced — only if you typed numbers in the right currency under the wrong symbol)</label>
+            <div id="cfgCurrencyLockWrap" style="margin-top:8px; padding:8px 10px; border-radius:8px; background:var(--bg-main); border:1px solid var(--surface-border);">
+              <div id="cfgCurrencyLockStatus" style="font-size:0.76rem; font-weight:700; color:var(--brand-success); margin-bottom:4px;"><i class="fa-solid fa-lock-open"></i> Base Currency Unlocked — No transactions yet (free to change)</div>
+              <label id="cfgCurrencyUnlockLabel" class="db-checkbox" style="display:none; font-size:0.78rem; color:var(--brand-warn);"><input type="checkbox" id="cfgCurrencyUnlockCheck" onchange="syncCurrencyLockUI()"> Unlock Base Currency Override (Advanced — only if you typed numbers in the right currency under the wrong symbol)</label>
             </div>
             <div class="setting-hint" style="margin-bottom:0;"><strong>Important:</strong> Automatic currency conversion is not possible once you start using the app. To switch to a different real currency or region later, create a new Google Sheet database with the correct currency and region.</div>
           </div>
@@ -4347,6 +4360,7 @@ const setText = (id, v) => { if(el(id)) el(id).textContent = v; };
 const setHtml = (id, v) => { if(el(id)) el(id).innerHTML = v; };
 
 const isGasEnv = () => typeof google !== 'undefined' && google.script && google.script.run;
+const isRealAppsScriptEnv = () => isGasEnv() && !(window.google && window.google.script && window.google.script.run && window.google.script.run.__isPwaBridge);
 
 let db = { _sysInfo: {}, Transactions: [], Accounts: [], Liabilities: [], Investments: [], Splits: [], Goals: [], PendingReview: [], History: [], Config: [] };
 let configMap = {
@@ -6561,11 +6575,17 @@ function initSpeechEngine() {
   recognizer.onerror = (evt) => {
     isVoiceListening = false;
     updateVoiceUIState(false);
-    if (evt.error === 'not-allowed' || evt.error === 'service-not-allowed' || evt.error === 'audio-capture') {
-      setText('voiceStatusText', 'Google Apps Script iframe blocks direct mic. Tap the box below & use your keyboard mic (Gboard / iOS / Win+H)!');
+    if (isRealAppsScriptEnv() && (evt.error === 'not-allowed' || evt.error === 'service-not-allowed')) {
+      setText('voiceStatusText', 'Google Apps Script iframe blocks direct mic. Tap the box below & use your keyboard mic (Gboard / iOS / Win+H).');
       if (el('voiceTranscript')) el('voiceTranscript').focus();
+    } else if (evt.error === 'not-allowed' || evt.error === 'service-not-allowed') {
+      setText('voiceStatusText', 'Microphone permission denied — allow mic access in your browser/app settings, then tap the mic again.');
+    } else if (evt.error === 'audio-capture') {
+      setText('voiceStatusText', 'No active microphone detected. Check your device mic or type/dictate in the transcript box below.');
+    } else if (evt.error === 'no-speech') {
+      setText('voiceStatusText', 'No speech heard. Tap the blue mic button and speak clearly.');
     } else {
-      setText('voiceStatusText', `Mic paused (${evt.error}). Tap mic to speak again or use keyboard dictation below.`);
+      setText('voiceStatusText', `Mic paused (${evt.error}). Tap mic to speak again or type in the box below.`);
     }
   };
 
@@ -6580,9 +6600,9 @@ function initSpeechEngine() {
 function openVoiceModal() {
   closeOtherPrimaryModals('voiceModal'); if (el('voiceModal')) el('voiceModal').style.display = 'flex'; syncModalFabVisibility();
   renderVoiceModalQueue();
-  const inGas = isGasEnv();
-  if (el('voiceGasNotice')) el('voiceGasNotice').style.display = inGas ? 'block' : 'none';
-  if (inGas) {
+  const inRealGas = isRealAppsScriptEnv();
+  if (el('voiceGasNotice')) el('voiceGasNotice').style.display = inRealGas ? 'block' : 'none';
+  if (inRealGas) {
     setText('voiceStatusText', 'Tap the transcript box below & press your keyboard mic (Gboard / iOS / Win+H)');
     setTimeout(() => { if (el('voiceTranscript')) el('voiceTranscript').focus(); }, 80);
   } else {
@@ -6615,9 +6635,39 @@ function changeVoiceLanguage(langCode) {
 }
 
 function startVoiceListening() {
+  const selLang = val('voiceLangSelect') || getCurrencyInfo().locale || (typeof navigator !== 'undefined' && navigator.language) || 'en-IN';
+  // Native Android APK Speech Recognition (bypasses WebView SpeechRecognition & Gboard mic limits)
+  if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.OpenMoneybookWidget && typeof window.Capacitor.Plugins.OpenMoneybookWidget.startNativeVoiceRecognition === 'function') {
+    isVoiceListening = true;
+    updateVoiceUIState(true);
+    setText('voiceStatusText', 'Listening via Android Voice...');
+    window.Capacitor.Plugins.OpenMoneybookWidget.startNativeVoiceRecognition({
+      lang: selLang,
+      prompt: 'Speak transaction(s) e.g. Coffee 450 via Instant Pay'
+    }).then((res) => {
+      isVoiceListening = false;
+      updateVoiceUIState(false);
+      const spoken = res && res.transcript ? String(res.transcript).trim() : '';
+      if (spoken) {
+        const existing = val('voiceTranscript');
+        const combined = existing ? (existing.trim() + ' ; ' + spoken) : spoken;
+        setVal('voiceTranscript', combined);
+        parseVoiceInputText(combined);
+        setText('voiceStatusText', 'Captured! Tap mic again to add more, or click Add & Next.');
+      } else {
+        setText('voiceStatusText', 'Tap the blue microphone button to start speaking');
+      }
+    }).catch((err) => {
+      isVoiceListening = false;
+      updateVoiceUIState(false);
+      setText('voiceStatusText', (err && err.message) ? err.message : 'Android voice recognition unavailable. Type below instead.');
+    });
+    return;
+  }
+
   const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SpeechRec) {
-    setText('voiceStatusText', 'Speech API unsupported in this browser. Tap the box below & use your keyboard mic (Gboard / iOS / Win+H).');
+    setText('voiceStatusText', 'Browser Speech API unsupported here. Type in the box below or use Chrome/Edge.');
     if (el('voiceTranscript')) el('voiceTranscript').focus();
     return;
   }
@@ -6627,14 +6677,13 @@ function startVoiceListening() {
   }
   if (!speechRecognizer) return;
 
-  const selLang = val('voiceLangSelect') || getCurrencyInfo().locale || (typeof navigator !== 'undefined' && navigator.language) || 'en-US';
   speechRecognizer.lang = selLang;
 
   if (isVoiceListening) return;
   try {
     speechRecognizer.start();
   } catch(e) {
-    setText('voiceStatusText', 'Direct mic blocked by host iframe. Tap the box below & use your keyboard mic (Gboard / iOS / Win+H).');
+    setText('voiceStatusText', isRealAppsScriptEnv() ? 'Direct mic blocked by Google Apps Script iframe. Tap the box below & use your keyboard mic.' : 'Could not start microphone. Check browser mic permissions and tap the mic button again.');
     if (el('voiceTranscript')) el('voiceTranscript').focus();
   }
 }
@@ -7128,7 +7177,19 @@ function bootApplication() {
   initAccessibilityEnhancements();
   updateStagingBadges();
   if (el('btnDownloadLiveDb')) el('btnDownloadLiveDb').style.display = isGasEnv() ? 'inline-flex' : 'none';
-  backgroundSync(true);
+  const isHttpPwaHost = (location.protocol === 'http:' || location.protocol === 'https:') && !isRealAppsScriptEnv();
+  if (isHttpPwaHost && !window.__ombPwaScriptsLoaded) {
+    // Wait briefly for pwa-config.js + sheets-api.js to mount before initial sync (prevents Sandbox flash on linked sheets)
+    setTimeout(() => {
+      if (!window.__ombInitialSyncDone) {
+        window.__ombInitialSyncDone = true;
+        backgroundSync(true);
+      }
+    }, 2500);
+  } else {
+    window.__ombInitialSyncDone = true;
+    backgroundSync(true);
+  }
 }
 
 if (document.readyState === 'loading') {
@@ -10118,11 +10179,28 @@ function hasFinancialData() {
 function syncCurrencyLockUI() {
   const sel = el('cfgCurrency');
   const wrap = el('cfgCurrencyLockWrap');
+  const statusEl = el('cfgCurrencyLockStatus');
+  const lblEl = el('cfgCurrencyUnlockLabel');
   const chk = el('cfgCurrencyUnlockCheck');
   if (!sel) return;
   const locked = hasFinancialData();
-  if (wrap) wrap.style.display = locked ? 'block' : 'none';
+  if (wrap) wrap.style.display = 'block';
+  if (lblEl) lblEl.style.display = locked ? 'flex' : 'none';
+  if (!locked && chk) chk.checked = false;
   sel.disabled = locked && !(chk && chk.checked);
+  if (statusEl) {
+    if (!locked) {
+      statusEl.style.color = 'var(--brand-success)';
+      statusEl.innerHTML = '<i class="fa-solid fa-lock-open"></i> Base Currency Unlocked — No transactions yet (change currency freely)';
+    } else if (chk && chk.checked) {
+      statusEl.style.color = 'var(--brand-danger)';
+      statusEl.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i> Base Currency Override Active — Symbol changes without converting amounts';
+    } else {
+      statusEl.style.color = 'var(--brand-warn)';
+      statusEl.innerHTML = '<i class="fa-solid fa-lock"></i> Base Currency Locked (financial data exists) — Tick below to override';
+    }
+  }
+  if (sel._ombTrigger) sel._ombTrigger.disabled = Boolean(sel.disabled);
 }
 
 
@@ -10271,7 +10349,9 @@ function backgroundSync(isInitial = false, onComplete = null) {
   if (!isGasEnv()) {
     const pwaSt = (window.OpenMoneybookPWA && typeof window.OpenMoneybookPWA.getAuthStatus === 'function')
       ? window.OpenMoneybookPWA.getAuthStatus() : null;
-    const hasLinkedSheet = Boolean(pwaSt && pwaSt.spreadsheetId);
+    let storedSheetId = '';
+    try { storedSheetId = localStorage.getItem('omb_pwa_sheet_id') || ''; } catch (e) {}
+    const hasLinkedSheet = Boolean((pwaSt && pwaSt.spreadsheetId) || storedSheetId);
     const cachedLive = hasLinkedSheet ? loadLiveCache() : null;
     if (hasLinkedSheet && cachedLive) {
       if (badge) {
@@ -10321,20 +10401,57 @@ function backgroundSync(isInitial = false, onComplete = null) {
     return;
   }
 
+  const isPwaBridge = Boolean(window.google && window.google.script && window.google.script.run && window.google.script.run.__isPwaBridge);
+  const pwaAuth = (isPwaBridge && window.OpenMoneybookPWA && typeof window.OpenMoneybookPWA.getAuthStatus === 'function')
+    ? window.OpenMoneybookPWA.getAuthStatus() : null;
+  const isOfflineNow = typeof navigator !== 'undefined' && navigator.onLine === false;
+
+  // Always hydrate cached real Sheet data immediately on initial boot, offline, or paused/expired token (NEVER fall back to Sandbox!)
+  if (isInitial || (isPwaBridge && (isOfflineNow || (pwaAuth && !pwaAuth.connected)))) {
+    const cached = loadLiveCache();
+    if (cached && (cached.Config || cached.Transactions || cached.Accounts)) {
+      db = hydrateApplicationPayload(cached);
+      parseConfig(); applyBranding(); refreshUI();
+      renderChips('Categories', 'chipCatContainer');
+      renderChips('PayModes', 'chipModeContainer');
+      renderChips('Tags', 'chipTagContainer');
+      applyAppVersion();
+    }
+  }
+
+  if (isPwaBridge && isOfflineNow) {
+    if (badge) {
+      badge.textContent = "Offline Mode (Cached Sheet)";
+      badge.style.background = "rgba(245, 158, 11, 0.18)";
+      badge.style.color = "var(--brand-warn)";
+      badge.style.borderColor = "rgba(245, 158, 11, 0.42)";
+    }
+    if (btn) btn.classList.remove('spin-anim');
+    if (typeof window.refreshOfflineQueueUi === 'function') window.refreshOfflineQueueUi();
+    if (!isInitial) showToast('Offline Mode — showing cached Sheet data. Changes will auto-sync when online.');
+    if (typeof onComplete === 'function') try { onComplete(true); } catch (e) {}
+    return;
+  }
+
+  if (isPwaBridge && pwaAuth && !pwaAuth.connected) {
+    if (badge) {
+      badge.textContent = "Linked — Tap to Reconnect";
+      badge.style.background = "rgba(245, 158, 11, 0.18)";
+      badge.style.color = "var(--brand-warn)";
+      badge.style.borderColor = "rgba(245, 158, 11, 0.42)";
+    }
+    if (btn) btn.classList.remove('spin-anim');
+    if (typeof window.refreshOfflineQueueUi === 'function') window.refreshOfflineQueueUi();
+    if (!isInitial) showToast('Google session paused/expired — tap Settings -> Cloud & Sync -> Reconnect.', false);
+    if (typeof onComplete === 'function') try { onComplete(true); } catch (e) {}
+    return;
+  }
+
   if (badge) {
-    badge.textContent = (window.google && window.google.script && window.google.script.run && window.google.script.run.__isPwaBridge) ? "Google Sheets Live (PWA)" : "Google Sheets Live";
+    badge.textContent = isPwaBridge ? "Google Sheets Live (PWA)" : "Google Sheets Live";
     badge.style.background = "rgba(46, 160, 67, 0.15)";
     badge.style.color = "var(--brand-success)";
     badge.style.borderColor = "rgba(46, 160, 67, 0.3)";
-  }
-
-  // Instant Stale-While-Revalidate paint on initial boot
-  if (isInitial) {
-    const cached = loadLiveCache();
-    if (cached && cached.Config) {
-      db = hydrateApplicationPayload(cached);
-      parseConfig(); applyBranding(); refreshUI();
-    }
   }
 
   const syncStartGen = typeof _writeGeneration === 'number' ? _writeGeneration : 0;
@@ -10500,7 +10617,8 @@ function parseConfig() {
   populateArchiveYears();
   syncCurrencyLockUI();
   checkDeploymentAccessWarning();
-  if (isGasEnv() && configMap.OnboardingDone !== 'true' && (db.Transactions || []).length === 0) { setTimeout(() => openFirstRunSetupModal(false), 250); }
+  const _pwaOk = !(window.google && window.google.script && window.google.script.run && window.google.script.run.__isPwaBridge) || (window.OpenMoneybookPWA && window.OpenMoneybookPWA.getAuthStatus().connected);
+  if (isGasEnv() && _pwaOk && configMap.OnboardingDone !== 'true' && (db.Transactions || []).length === 0) { setTimeout(() => openFirstRunSetupModal(false), 250); }
 }
 
 function updateExpenseUnmaskHeaderUI() {
@@ -15852,7 +15970,7 @@ function saveLoanLinkMigrations() {
 // ============================================================================
 const DEFAULT_APP_NAME = 'OpenMoneybook';
 const DEFAULT_APP_SUBTITLE = 'Personal Finance & Freedom';
-const DEFAULT_APP_VERSION = '1.41';
+const DEFAULT_APP_VERSION = '1.42';
 let APP_BRAND_NAME = '__APP_NAME__';
 let APP_BRAND_SUBTITLE = '__APP_SUBTITLE__';
 let APP_RELEASE_VERSION = 'v__APP_VERSION__';
@@ -17048,7 +17166,36 @@ window.addEventListener('beforeunload', (e) => {
       document.head.appendChild(s);
     });
     loadScript('./pwa-config.js').then(() => loadScript('./sheets-api.js')).then(() => {
+      window.__ombPwaScriptsLoaded = true;
       window.refreshPwaSettingsUi();
+      if (typeof window.refreshOfflineQueueUi === 'function') window.refreshOfflineQueueUi();
+      if (!window.__ombInitialSyncDone) {
+        window.__ombInitialSyncDone = true;
+        if (typeof backgroundSync === 'function') backgroundSync(true);
+      } else if (window.OpenMoneybookPWA && window.OpenMoneybookPWA.getAuthStatus().linked) {
+        if (typeof backgroundSync === 'function') backgroundSync(true);
+      }
+    });
+    window.addEventListener('offline', () => {
+      if (typeof window.refreshOfflineQueueUi === 'function') window.refreshOfflineQueueUi();
+      const b = document.getElementById('envModeBadge');
+      const linked = Boolean((window.OpenMoneybookPWA && window.OpenMoneybookPWA.getAuthStatus().linked) || (function(){ try { return localStorage.getItem('omb_pwa_sheet_id'); } catch(e){ return ''; } })());
+      if (b && linked) {
+        b.textContent = 'Offline Mode (Cached Sheet)';
+        b.style.background = 'rgba(245, 158, 11, 0.18)';
+        b.style.color = 'var(--brand-warn)';
+        b.style.borderColor = 'rgba(245, 158, 11, 0.42)';
+      }
+      if (typeof showToast === 'function') showToast('You are offline — new entries will queue locally and sync when reconnected.', false);
+    });
+    window.addEventListener('online', () => {
+      if (typeof window.refreshOfflineQueueUi === 'function') window.refreshOfflineQueueUi();
+      const pwa = window.OpenMoneybookPWA;
+      if (pwa && typeof pwa.getOfflineQueueCount === 'function' && pwa.getOfflineQueueCount() > 0 && pwa.getAuthStatus().connected) {
+        if (typeof window.ombManualFlushOfflineQueue === 'function') window.ombManualFlushOfflineQueue();
+      } else if (pwa && pwa.getAuthStatus().connected) {
+        if (typeof backgroundSync === 'function') backgroundSync(false);
+      }
     });
 
     if ('serviceWorker' in navigator) {
