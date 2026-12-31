@@ -3003,10 +3003,24 @@
       return global.OpenMoneybookPWA.getAuthStatus();
     },
     unlinkSpreadsheet() {
+      if (state.spreadsheetId && typeof localStorage !== 'undefined') {
+        try {
+          localStorage.setItem('omb_pwa_last_sheet_id', state.spreadsheetId);
+          localStorage.setItem('omb_pwa_last_sheet_title', state.spreadsheetTitle || 'OpenMoneybook Ledger');
+        } catch (e) {}
+      }
       setSpreadsheetId('', '');
       setLinkMode('');
       uninstallBridge();
       return global.OpenMoneybookPWA.getAuthStatus();
+    },
+    getLastUnlinkedSheet() {
+      if (typeof localStorage === 'undefined') return null;
+      try {
+        const id = localStorage.getItem('omb_pwa_last_sheet_id') || '';
+        if (!id) return null;
+        return { id, title: localStorage.getItem('omb_pwa_last_sheet_title') || 'OpenMoneybook Ledger' };
+      } catch (e) { return null; }
     },
     signOut() {
       const tok = state.accessToken;
