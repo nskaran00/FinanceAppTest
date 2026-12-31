@@ -4825,6 +4825,7 @@ function customConfirm(message, callback, opts = {}) {
 function closeConfirm(wasConfirmed = false) {
   _requiredConfirmPhrase = '';
   if(el('customConfirmModal')) el('customConfirmModal').style.display = 'none';
+  if (typeof syncModalFabVisibility === 'function') syncModalFabVisibility();
   confirmCallback = null;
   const cancelCb = window._confirmCancelCallback;
   window._confirmCancelCallback = null;
@@ -6643,33 +6644,57 @@ function changeVoiceLanguage(langCode) {
   showToast(`Voice recognition language set to ${langCode}`);
 }
 
+let _nativeVoiceListenersBound = false;
+let _nativeVoicePrefix = '';
+function ensureNativeVoiceListeners(plugin) {
+  if (_nativeVoiceListenersBound || !plugin || typeof plugin.addListener !== 'function') return;
+  _nativeVoiceListenersBound = true;
+  plugin.addListener('voicePartial', (ev) => {
+    const partial = ev && ev.transcript ? String(ev.transcript).trim() : '';
+    if (!partial) return;
+    const combined = _nativeVoicePrefix ? (_nativeVoicePrefix + ' ; ' + partial) : partial;
+    setVal('voiceTranscript', combined);
+    parseVoiceInputText(combined);
+    setText('voiceStatusText', 'Listening... (live transcript)');
+  });
+  plugin.addListener('voiceFinal', (ev) => {
+    isVoiceListening = false;
+    updateVoiceUIState(false);
+    const spoken = ev && ev.transcript ? String(ev.transcript).trim() : '';
+    if (spoken) {
+      const combined = _nativeVoicePrefix ? (_nativeVoicePrefix + ' ; ' + spoken) : spoken;
+      setVal('voiceTranscript', combined);
+      parseVoiceInputText(combined);
+      setText('voiceStatusText', 'Captured! Tap mic again to add more, or click Add & Next.');
+    } else {
+      setText('voiceStatusText', 'Tap the blue microphone button to start speaking');
+    }
+  });
+  plugin.addListener('voiceEnd', () => {
+    isVoiceListening = false;
+    updateVoiceUIState(false);
+  });
+  plugin.addListener('voiceError', (ev) => {
+    isVoiceListening = false;
+    updateVoiceUIState(false);
+    setText('voiceStatusText', (ev && ev.message) ? ev.message : 'Mic paused. Tap the mic button to speak again.');
+  });
+}
+
 function startVoiceListening() {
   const selLang = val('voiceLangSelect') || getCurrencyInfo().locale || (typeof navigator !== 'undefined' && navigator.language) || 'en-IN';
-  // Native Android APK Speech Recognition (bypasses WebView SpeechRecognition & Gboard mic limits)
-  if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.OpenMoneybookWidget && typeof window.Capacitor.Plugins.OpenMoneybookWidget.startNativeVoiceRecognition === 'function') {
+  // Native Android APK Headless Real-Time SpeechRecognizer (ZERO system popup dialog; live streaming into transcript box)
+  const capPlugin = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.OpenMoneybookWidget;
+  if (capPlugin && typeof capPlugin.startNativeVoiceRecognition === 'function') {
+    ensureNativeVoiceListeners(capPlugin);
+    _nativeVoicePrefix = (val('voiceTranscript') || '').trim();
     isVoiceListening = true;
     updateVoiceUIState(true);
-    setText('voiceStatusText', 'Listening via Android Voice...');
-    window.Capacitor.Plugins.OpenMoneybookWidget.startNativeVoiceRecognition({
-      lang: selLang,
-      prompt: 'Speak transaction(s) e.g. Coffee 450 via Instant Pay'
-    }).then((res) => {
+    setText('voiceStatusText', 'Listening... Speak now (live transcript)');
+    capPlugin.startNativeVoiceRecognition({ lang: selLang }).catch((err) => {
       isVoiceListening = false;
       updateVoiceUIState(false);
-      const spoken = res && res.transcript ? String(res.transcript).trim() : '';
-      if (spoken) {
-        const existing = val('voiceTranscript');
-        const combined = existing ? (existing.trim() + ' ; ' + spoken) : spoken;
-        setVal('voiceTranscript', combined);
-        parseVoiceInputText(combined);
-        setText('voiceStatusText', 'Captured! Tap mic again to add more, or click Add & Next.');
-      } else {
-        setText('voiceStatusText', 'Tap the blue microphone button to start speaking');
-      }
-    }).catch((err) => {
-      isVoiceListening = false;
-      updateVoiceUIState(false);
-      setText('voiceStatusText', (err && err.message) ? err.message : 'Android voice recognition unavailable. Type below instead.');
+      setText('voiceStatusText', (err && err.message) ? err.message : 'Microphone unavailable. Type in the box below.');
     });
     return;
   }
@@ -6698,6 +6723,10 @@ function startVoiceListening() {
 }
 
 function stopVoiceListening() {
+  const capPlugin = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.OpenMoneybookWidget;
+  if (capPlugin && typeof capPlugin.stopNativeVoiceRecognition === 'function' && isVoiceListening) {
+    try { capPlugin.stopNativeVoiceRecognition(); } catch(e) {}
+  }
   if (speechRecognizer && isVoiceListening) {
     try { speechRecognizer.stop(); } catch(e) {}
   }
@@ -7170,6 +7199,7 @@ function bootApplication() {
   if (_appHasBooted) return;
   _appHasBooted = true;
   document.querySelectorAll('.modal-backdrop').forEach(m => { m.style.display = 'none'; });
+  if (typeof syncModalFabVisibility === 'function') syncModalFabVisibility();
   viewState.tab = 'dashboard';
   document.querySelectorAll('.view-tab').forEach(t => t.classList.remove('active'));
   if (el('tab-dashboard')) el('tab-dashboard').classList.add('active');
@@ -7401,7 +7431,16 @@ function syncModalFabVisibility() {
     } else {
       f.style.visibility = '';
       f.style.pointerEvents = '';
+      f.style.opacity = '';
     }
+  });
+}
+if (typeof document !== 'undefined' && typeof MutationObserver !== 'undefined') {
+  document.addEventListener('DOMContentLoaded', () => {
+    const obs = new MutationObserver(() => syncModalFabVisibility());
+    document.querySelectorAll('.modal-backdrop').forEach(m => {
+      if (m.id !== 'appLockScreen') obs.observe(m, { attributes: true, attributeFilter: ['style'] });
+    });
   });
 }
 function closeOtherPrimaryModals(keepId) {
@@ -7936,6 +7975,7 @@ function refreshUI() {
   }
   const ws = document.querySelector('.workspace');
   if (ws) ws.style.visibility = 'visible';
+  if (typeof syncModalFabVisibility === 'function') syncModalFabVisibility();
   populateGlobalCurrencySelects();
   syncIncompleteArchiveBanner();
   updateStagingBadges();
@@ -8265,7 +8305,7 @@ function renderDashboard(totals, firePct, cTheme) {
   }
   safeDestroyChart('cashflowBar');
   if (typeof Chart !== 'undefined' && el('cashflowBarChart')) {
-    chartsRepo['cashflowBar'] = new Chart(el('cashflowBarChart').getContext('2d'), {
+    if (typeof Chart === 'function' && el('cashflowBarChart')) chartsRepo['cashflowBar'] = new Chart(el('cashflowBarChart').getContext('2d'), {
       type: 'bar',
       data: {
         labels: cfLabels,
@@ -8298,7 +8338,7 @@ function renderDashboard(totals, firePct, cTheme) {
   safeDestroyChart('globalAlloc');
   const cvs = el('globalAllocChart');
   if(typeof Chart !== 'undefined' && cvs) {
-    chartsRepo['globalAlloc'] = new Chart(cvs.getContext('2d'), {
+    if (typeof Chart === 'function' && cvs) chartsRepo['globalAlloc'] = new Chart(cvs.getContext('2d'), {
       type: 'doughnut',
       data: { labels: Object.keys(classMap), datasets: [{ data: Object.values(classMap), backgroundColor: [...CHART_COLORS], borderWidth: 0 }] },
       options: makePieChartOptions('globalAlloc', 'globalAllocLegend', true)
@@ -8316,7 +8356,7 @@ function renderDashboard(totals, firePct, cTheme) {
   const topCats = Object.entries(curCatMap).sort((a,b) => b[1] - a[1]).slice(0, 6);
   safeDestroyChart('dashTopCat');
   if (typeof Chart !== 'undefined' && el('dashTopCatChart')) {
-    chartsRepo['dashTopCat'] = new Chart(el('dashTopCatChart').getContext('2d'), {
+    if (typeof Chart === 'function' && el('dashTopCatChart')) chartsRepo['dashTopCat'] = new Chart(el('dashTopCatChart').getContext('2d'), {
       type: 'bar',
       data: {
         labels: topCats.map(c => c[0]),
@@ -8462,7 +8502,7 @@ function renderFreedomEngine() {
   const projTarget = proj.series15Yr.map(p => p.target);
   safeDestroyChart('fireProj');
   if (typeof Chart !== 'undefined' && el('fireProjectionChart')) {
-    chartsRepo['fireProj'] = new Chart(el('fireProjectionChart').getContext('2d'), {
+    if (typeof Chart === 'function' && el('fireProjectionChart')) chartsRepo['fireProj'] = new Chart(el('fireProjectionChart').getContext('2d'), {
       type: 'line',
       data: {
         labels: projLabels,
@@ -8644,7 +8684,7 @@ function renderAssetAnalytics() {
 
   safeDestroyChart('astAllocPie');
   if(typeof Chart !== 'undefined' && el('astAllocPie')) {
-    chartsRepo['astAllocPie'] = new Chart(el('astAllocPie').getContext('2d'), {
+    if (typeof Chart === 'function' && el('astAllocPie')) chartsRepo['astAllocPie'] = new Chart(el('astAllocPie').getContext('2d'), {
       type: 'doughnut', data: { labels: Object.keys(allocMap), datasets: [{ data: Object.values(allocMap), backgroundColor: [...CHART_COLORS], borderWidth: 0 }] },
       options: makePieChartOptions('astAllocPie', 'astAllocPieLegend', true)
     });
@@ -8653,7 +8693,7 @@ function renderAssetAnalytics() {
 
   safeDestroyChart('astPerfBar');
   if(typeof Chart !== 'undefined' && el('astPerfBar')) {
-    chartsRepo['astPerfBar'] = new Chart(el('astPerfBar').getContext('2d'), {
+    if (typeof Chart === 'function' && el('astPerfBar')) chartsRepo['astPerfBar'] = new Chart(el('astPerfBar').getContext('2d'), {
       type: 'bar', data: { labels: perfLabels, datasets: [{ data: perfData, backgroundColor: perfColors, borderRadius: 4, maxBarThickness: 42 }] },
       options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => isPrivacyMasked() ? ' ••••' : ` ${c.raw}%` } } }, scales: { x: { grid: { color: cTheme.grid }, ticks: { color: cTheme.text } }, y: { grid: { color: cTheme.grid }, ticks: { color: cTheme.text, callback: chartPctTick } } } }
     });
@@ -8670,7 +8710,7 @@ function renderAssetAnalytics() {
     const data = catGroup[c];
     safeDestroyChart(`astCatPie_${idx}`);
     if(typeof Chart !== 'undefined' && el(`astCatPie_${idx}`)) {
-      chartsRepo[`astCatPie_${idx}`] = new Chart(el(`astCatPie_${idx}`).getContext('2d'), {
+      if (typeof Chart === 'function' && el(`astCatPie_${idx}`)) chartsRepo[`astCatPie_${idx}`] = new Chart(el(`astCatPie_${idx}`).getContext('2d'), {
         type: 'doughnut', data: { labels: data.map(d=>d.name), datasets: [{ data: data.map(d=>d.val), backgroundColor: [...CHART_COLORS], borderWidth: 0 }] },
         options: makePieChartOptions(`astCatPie_${idx}`, `astCatPieLegend_${idx}`, true)
       });
@@ -8800,7 +8840,7 @@ function renderPies(catMap, modeMap, cTheme) {
   const cVals = Object.values(catMap);
   safeDestroyChart('tCatPie');
   if(typeof Chart !== 'undefined' && el('txnCatPie') && cKeys.length) {
-    chartsRepo['tCatPie'] = new Chart(el('txnCatPie').getContext('2d'), {
+    if (typeof Chart === 'function' && el('txnCatPie')) chartsRepo['tCatPie'] = new Chart(el('txnCatPie').getContext('2d'), {
       type: 'doughnut',
       data: { labels: cKeys, datasets: [{ data: cVals, backgroundColor: [...CHART_COLORS], borderWidth: 0 }] },
       options: makePieChartOptions('tCatPie', 'txnCatPieLegend', true)
@@ -8812,7 +8852,7 @@ function renderPies(catMap, modeMap, cTheme) {
   const mVals = Object.values(modeMap);
   safeDestroyChart('tModePie');
   if(typeof Chart !== 'undefined' && el('txnModePie') && mKeys.length) {
-    chartsRepo['tModePie'] = new Chart(el('txnModePie').getContext('2d'), {
+    if (typeof Chart === 'function' && el('txnModePie')) chartsRepo['tModePie'] = new Chart(el('txnModePie').getContext('2d'), {
       type: 'doughnut',
       data: { labels: mKeys, datasets: [{ data: mVals, backgroundColor: CHART_COLORS.slice().reverse(), borderWidth: 0 }] },
       options: makePieChartOptions('tModePie', 'txnModePieLegend', true)
@@ -9080,6 +9120,7 @@ document.addEventListener('keydown', (e) => {
   }
   if (e.key === 'Escape') {
     document.querySelectorAll('.modal-backdrop').forEach(m => { m.style.display = 'none'; });
+    if (typeof syncModalFabVisibility === 'function') syncModalFabVisibility();
     closeMobileMoreDrawer();
     stopVoiceListening();
     return;
@@ -9718,7 +9759,7 @@ function renderSplitsAnalyticsCharts() {
   });
   safeDestroyChart('splitCatPie');
   if (el('splitCatPie')) {
-    chartsRepo['splitCatPie'] = new Chart(el('splitCatPie').getContext('2d'), {
+    if (typeof Chart === 'function' && el('splitCatPie')) chartsRepo['splitCatPie'] = new Chart(el('splitCatPie').getContext('2d'), {
       type: 'doughnut',
       data: {
         labels: Object.keys(catMap),
@@ -9744,7 +9785,7 @@ function renderSplitsAnalyticsCharts() {
   const topGrps = Object.entries(grpMap).sort((a,b) => b[1] - a[1]).slice(0, 7);
   safeDestroyChart('splitGroupBar');
   if (el('splitGroupBarChart')) {
-    chartsRepo['splitGroupBar'] = new Chart(el('splitGroupBarChart').getContext('2d'), {
+    if (typeof Chart === 'function' && el('splitGroupBarChart')) chartsRepo['splitGroupBar'] = new Chart(el('splitGroupBarChart').getContext('2d'), {
       type: 'bar',
       data: {
         labels: topGrps.map(x => x[0]),
@@ -9784,7 +9825,7 @@ function renderSplitsAnalyticsCharts() {
   }
   safeDestroyChart('splitTrend');
   if (el('splitTrendChart')) {
-    chartsRepo['splitTrend'] = new Chart(el('splitTrendChart').getContext('2d'), {
+    if (typeof Chart === 'function' && el('splitTrendChart')) chartsRepo['splitTrend'] = new Chart(el('splitTrendChart').getContext('2d'), {
       type: 'bar',
       data: {
         labels,
@@ -12970,6 +13011,7 @@ function setupEdgeSnappingFab(btnId, storageKey, defaultYOffset, onClickFn) {
   }
 
   function snapToEdge(curX, curY, animate = true) {
+    if (window.innerWidth < 100 || window.innerHeight < 100) return;
     const w = btn.offsetWidth || 56;
     const { h, minTop, maxTop } = getYBounds();
     const minGap = Math.max(68, h + 14);
@@ -15208,10 +15250,11 @@ function lockAppNow(isAuto = false) {
   try {
     sessionStorage.removeItem('WF_SESSION_UNLOCKED');
     sessionStorage.removeItem('WF_UNLOCK_TIME');
-    localStorage.removeItem(LIVE_CACHE_KEY);
+    if (String(configMap.SharedDeviceMode) === 'true') localStorage.removeItem(LIVE_CACHE_KEY);
   } catch (e) {}
   // Close any open modals so nothing is visible behind the lock screen
   document.querySelectorAll('.modal-backdrop').forEach(m => { m.style.display = 'none'; });
+  if (typeof syncModalFabVisibility === 'function') syncModalFabVisibility();
   checkAppSecurityState();
   showToast(isAuto ? 'Auto-locked due to inactivity' : 'App locked — enter PIN to resume');
 }
@@ -16016,7 +16059,7 @@ function saveLoanLinkMigrations() {
 // ============================================================================
 const DEFAULT_APP_NAME = 'OpenMoneybook';
 const DEFAULT_APP_SUBTITLE = 'Personal Finance & Freedom';
-const DEFAULT_APP_VERSION = '1.43';
+const DEFAULT_APP_VERSION = '1.44';
 let APP_BRAND_NAME = '__APP_NAME__';
 let APP_BRAND_SUBTITLE = '__APP_SUBTITLE__';
 let APP_RELEASE_VERSION = 'v__APP_VERSION__';
@@ -16113,7 +16156,7 @@ function renderSetupDoctor() {
   const accessWarn = gas && sys.deploymentAccessWarning === true;
   const items = [
     { k: 'App & Version', v: `${getAppName()} v${getAppVersion()} (Schema v${(db && db._schemaVersion) || '2.21'})`, ok: true },
-    { k: 'Environment', v: gas ? (sys.pwaMode ? (window.Capacitor ? 'Android App (Direct Google Sheets)' : 'PWA Web App (Direct Google Sheets)') : (sys.spreadsheetBound === false ? 'Apps Script (Standalone)' : 'Apps Script (Sheet-Bound)')) : 'Local Interactive Sandbox', ok: true },
+    { k: 'Environment', v: gas ? (sys.pwaMode ? (window.Capacitor ? 'Android App (Direct Google Sheets)' : ((window.__TAURI_INTERNALS__ || window.__TAURI__) ? 'Windows Desktop App (Direct Google Sheets)' : 'PWA Web App (Direct Google Sheets)')) : (sys.spreadsheetBound === false ? 'Apps Script (Standalone)' : 'Apps Script (Sheet-Bound)')) : 'Local Interactive Sandbox', ok: true },
     { k: 'Access Identity', v: !gas ? 'Local preview' : (accessWarn ? 'Email blank — verify "Only myself"' : 'Owner email verified'), ok: !accessWarn },
     { k: 'Pending Journals', v: pendingCount === 0 ? 'None (Clean)' : `${pendingCount} unfinished — Resume above`, ok: pendingCount === 0 },
     { k: 'Browser Cache', v: configMap.SharedDeviceMode === 'true' ? 'Disabled (Shared Device Mode)' : 'Enabled for offline & fast startup', ok: true }
@@ -16970,7 +17013,7 @@ window.addEventListener('beforeunload', (e) => {
   window.refreshPwaSettingsUi = function () {
     const card = document.getElementById('pwaSyncCard');
     if (!card) return;
-    if (location.protocol === 'http:' || location.protocol === 'https:') {
+    if (location.protocol === 'http:' || location.protocol === 'https:' || location.protocol === 'tauri:') {
       card.style.display = 'block';
     }
     const pwa = window.OpenMoneybookPWA;
@@ -17271,8 +17314,8 @@ window.addEventListener('beforeunload', (e) => {
     if (typeof showToast === 'function') showToast('OAuth Client ID saved locally. Click "Connect Google Sheets" to sign in.');
   };
 
-  // Only load external PWA helper scripts & register Service Worker on http/https (never file:// or GAS)
-  if (location.protocol === 'http:' || location.protocol === 'https:') {
+  // Load external PWA/Desktop helper scripts on http/https/tauri (never file:// or GAS)
+  if (location.protocol === 'http:' || location.protocol === 'https:' || location.protocol === 'tauri:') {
     if (isIosSafari() && !isStandaloneMode()) {
       const btn = document.getElementById('btnInstallPwa');
       if (btn) btn.style.display = 'inline-flex';

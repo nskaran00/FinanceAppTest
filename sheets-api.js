@@ -536,7 +536,7 @@
       GOOGLE_CLIENT_ID: '',
       DEFAULT_SPREADSHEET_NAME: 'OpenMoneybook Ledger',
       SCOPES: 'https://www.googleapis.com/auth/drive.file openid email profile', LEGACY_SHEETS_SCOPE: 'https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.file openid email profile',
-      APP_VERSION: '1.43'
+      APP_VERSION: '1.44'
     };
   }
 
@@ -604,6 +604,20 @@
       _useLegacySheetsScope = true;
     }
   } catch (e) {}
+
+  function isNativeTauriApp() {
+    try {
+      return Boolean(
+        global && (
+          global.__TAURI_INTERNALS__ ||
+          global.__TAURI__ ||
+          (global.location && (global.location.protocol === 'tauri:' || global.location.hostname === 'tauri.localhost'))
+        )
+      );
+    } catch (e) {
+      return false;
+    }
+  }
 
   function isNativeCapacitorApp() {
     try {
@@ -703,6 +717,39 @@
       });
     }
 
+    if (isNativeTauriApp()) {
+      const redirectUri = getOAuthRedirectUri();
+      if (!redirectUri) {
+        throw new Error('Desktop OAuth Redirect URI is not configured. Set OAUTH_REDIRECT_URI in Settings -> Cloud & Sync.');
+      }
+      const tauriInvoke = (global.__TAURI_INTERNALS__ && typeof global.__TAURI_INTERNALS__.invoke === 'function')
+        ? global.__TAURI_INTERNALS__.invoke.bind(global.__TAURI_INTERNALS__)
+        : (global.__TAURI__ && global.__TAURI__.core && typeof global.__TAURI__.core.invoke === 'function'
+          ? global.__TAURI__.core.invoke.bind(global.__TAURI__.core)
+          : null);
+      if (!tauriInvoke) {
+        throw new Error('Desktop browser sign-in bridge is unavailable in this build. Please reinstall the latest Windows installer.');
+      }
+      const nonce = makeOAuthNonce();
+      _nativeOAuthState = nonce;
+      persistOAuthNonce(nonce);
+      const authUrlBase = 'https://accounts.google.com/o/oauth2/v2/auth'
+        + '?client_id=' + encodeURIComponent(clientId)
+        + '&redirect_uri=' + encodeURIComponent(redirectUri)
+        + '&response_type=token'
+        + '&scope=' + encodeURIComponent(scopeStr)
+        + '&include_granted_scopes=true'
+        + (state.email ? ('&login_hint=' + encodeURIComponent(state.email)) : '')
+        + (interactive ? '&prompt=select_account' : '');
+
+      const callbackPath = await tauriInvoke('start_windows_oauth', { authUrlBase, nonce });
+      const res = handleNativeOAuthCallback(callbackPath);
+      if (!res || !res.ok) {
+        throw new Error((res && res.error) || 'Desktop Google Sign-In failed.');
+      }
+      return state.accessToken;
+    }
+
     await loadGisScript();
     return new Promise((resolve, reject) => {
       state.tokenClient = global.google.accounts.oauth2.initTokenClient({
@@ -742,7 +789,9 @@
       const err = params.get('error');
       const expectedNonce = _nativeOAuthState || readOAuthNonce() || '';
       const gotState = params.get('state') || '';
-      if (expectedNonce && gotState !== expectedNonce) {
+      const winMatch = gotState.match(/^win_\d{4,5}_([a-zA-Z0-9_-]+)$/);
+      const effectiveGotState = winMatch ? winMatch[1] : gotState;
+      if (expectedNonce && effectiveGotState !== expectedNonce) {
         const mismatchErr = new Error('OAuth state verification failed. Please retry Google Sign-In.');
         if (_pendingNativeOAuth) { const p = _pendingNativeOAuth; _pendingNativeOAuth = null; p.reject(mismatchErr); }
         return { ok: false, error: mismatchErr.message };
@@ -2517,7 +2566,7 @@
     flushOfflineQueue,
     exportQueuedBackup: () => JSON.stringify({
       exportedAt: new Date().toISOString(),
-      appVersion: getConfig().APP_VERSION || '1.43',
+      appVersion: getConfig().APP_VERSION || '1.44',
       queuedOperations: loadOutbox(),
       failedOperations: loadDeadLetter()
     }, null, 2),
@@ -2536,7 +2585,7 @@
       spreadsheetUrl: state.spreadsheetId ? ('https://docs.google.com/spreadsheets/d/' + state.spreadsheetId + '/edit') : '',
       clientIdConfigured: Boolean(getClientId()),
       tokenExpiresAt: state.tokenExpiresAt || 0,
-      isNativeApp: isNativeCapacitorApp()
+      isNativeApp: isNativeCapacitorApp() || isNativeTauriApp()
     }),
     handleNativeOAuthCallback,
     getOAuthRedirectUri,
@@ -2568,7 +2617,7 @@
       if (typeof navigator !== 'undefined' && navigator.onLine === false) {
         return { ok: false, reason: 'offline' };
       }
-      if (isNativeCapacitorApp()) {
+      if (isNativeCapacitorApp() || isNativeTauriApp()) {
         return { ok: false, reason: 'native_requires_tap' };
       }
       if (!getClientId()) return { ok: false, reason: 'no_client_id' };
@@ -2672,7 +2721,7 @@
     }
   };
 
-  // v1.43: Restore valid persisted token from localStorage (survives app close/reopen) with sessionStorage fallback,
+  // v1.44: Restore valid persisted token from localStorage (survives app close/reopen) with sessionStorage fallback,
   // and mount offline-capable bridge immediately whenever a Sheet is linked.
   try {
     let savedTok = '';

@@ -1,11 +1,11 @@
 /*
- * OpenMoneybook Service Worker (v1.43) — True Offline-First + Fast Auto-Update
+ * OpenMoneybook Service Worker (v1.44) — True Offline-First + Fast Auto-Update
  * -------------------------------------------------------------------------
  * Uses resilient per-asset pre-caching (Promise.allSettled), skipWaiting()
  * for immediate activation, and a 2.5s network timeout fallback so opening
  * the app offline or on flaky rural networks NEVER hangs.
  */
-const APP_VERSION = '1.43';
+const APP_VERSION = '1.44';
 const BUILD_STAMP = '__BUILD_SHA__';
 const CACHE_NAME = 'openmoneybook-shell-' + APP_VERSION + '-' + BUILD_STAMP;
 const CDN_CACHE_NAME = 'openmoneybook-cdn-v2';

@@ -52,6 +52,9 @@ jobs:
         with:
           node-version: "20"
 
+      - name: Install offline vendor assets (Chart.js & Font Awesome)
+        run: npm install --no-audit --no-fund
+
       - name: Assemble GitHub Pages PWA bundle (with resolved title, CSP & SW stamp)
         run: |
           SHORT_SHA="${GITHUB_SHA::8}"

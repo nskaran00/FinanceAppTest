@@ -64,7 +64,7 @@ try:
     """)
     print("RENAME MODAL SMOKE:", json.dumps(rename_res, indent=2))
     assert rename_res.get("foundBtn") and rename_res.get("openOk") and rename_res.get("closedOk") and rename_res.get("stackedOk")
-    assert not res["bootErr"] and res["version"] == "v1.43"
+    assert not res["bootErr"] and res["version"] == "v1.44"
     # NEW-01 Regression Gate: Press Enter on #navItemSplits & verify zero SEVERE console errors
     nav_el = driver.find_element(By.ID, "navItemSplits")
     driver.execute_script("arguments[0].focus();", nav_el)
@@ -197,10 +197,10 @@ try:
     assert v141_res["catPreserved"] is True, f"setVal historical value failed: {v141_res}"
     assert v141_res["hasInvalidClass"] is True, f"Required field highlight failed: {v141_res}"
     assert v141_res["voiceOverflow"] <= 2, f"Voice modal horizontal overflow on mobile: {v141_res}"
-    assert v141_res["ver"] == "1.43", f"Expected version 1.41, got {v141_res}"
+    assert v141_res["ver"] == "1.44", f"Expected version 1.41, got {v141_res}"
 
 
-    # v1.43 End-to-End Lifecycle Smoke Checks (Linked Cache Persistence, Offline Banner, Fresh-Sheet Onboarding, Always-Visible Currency Lock, PWA Mic Notice)
+    # v1.44 End-to-End Lifecycle Smoke Checks (Linked Cache Persistence, Offline Banner, Fresh-Sheet Onboarding, Always-Visible Currency Lock, PWA Mic Notice)
     v142_res = driver.execute_script('''
       // 1. Always-visible Base Currency Lock (Unlocked when empty, Locked when data exists)
       switchTab('settings');
@@ -258,7 +258,7 @@ try:
 
       return { lockWrapVisibleEmpty, lockTextEmpty, lockWrapVisibleData, lockTextData, gasNoticeDisplayPwa, onboardReset, loadedRealTxn, badgeAfterPaused };
     ''')
-    print("v1.43 LIFECYCLE SMOKE:", json.dumps(v142_res))
+    print("v1.44 LIFECYCLE SMOKE:", json.dumps(v142_res))
     assert v142_res["lockWrapVisibleEmpty"] is True and "Unlocked" in v142_res["lockTextEmpty"], f"Empty currency lock failed: {v142_res}"
     assert v142_res["lockWrapVisibleData"] is True and "Locked" in v142_res["lockTextData"], f"Data currency lock failed: {v142_res}"
     assert v142_res["gasNoticeDisplayPwa"] == "none", f"Voice GAS notice wrongly shown in PWA mode: {v142_res}"
@@ -267,7 +267,7 @@ try:
     assert "Reconnect" in v142_res["badgeAfterPaused"] or "Offline" in v142_res["badgeAfterPaused"], f"Unexpected badge: {v142_res}"
 
 
-    # v1.43 Mutually Exclusive Cloud & Sync Options + Setup Doctor Cache Smoke
+    # v1.44 Mutually Exclusive Cloud & Sync Options + Setup Doctor Cache Smoke
     v143_res = driver.execute_script('''
       // 1. Setup Doctor shows offline cache enabled even when AuthEnabled=true (Privacy Screen Cover)
       configMap.AuthEnabled = 'true';
@@ -315,11 +315,52 @@ try:
       delete window.OpenMoneybookPWA;
       return { cacheEnabledWithPrivacyCover, opt1ActiveOpt2Disabled, opt2ActiveOpt1Disabled, bothEnabledUnlinked };
     ''')
-    print("v1.43 SMOKE:", json.dumps(v143_res))
+    print("v1.44 SMOKE:", json.dumps(v143_res))
     assert v143_res["cacheEnabledWithPrivacyCover"] is True, f"Setup Doctor wrongly says cache disabled with Privacy Cover: {v143_res}"
     assert v143_res["opt1ActiveOpt2Disabled"] is True, f"Option 1 active did not disable Option 2: {v143_res}"
     assert v143_res["opt2ActiveOpt1Disabled"] is True, f"Option 2 active did not disable Option 1: {v143_res}"
     assert v143_res["bothEnabledUnlinked"] is True, f"Unlinking did not re-enable both options: {v143_res}"
+
+
+    # v1.44 FAB Persistence After Confirm/Escape + Offline Missing-Chart Resilience Smoke
+    v144_res = driver.execute_script('''
+      // 1. Open customConfirmModal (hides FABs), then close via closeConfirm() -> FABs MUST reappear
+      const cm = document.getElementById('customConfirmModal');
+      cm.style.display = 'flex';
+      syncModalFabVisibility();
+      const hiddenWhileConfirmOpen = document.getElementById('floatingAddBtn').style.visibility === 'hidden';
+      closeConfirm(false);
+      const visibleAfterConfirmClose = (
+        document.getElementById('floatingAddBtn').style.visibility !== 'hidden' &&
+        document.getElementById('floatingMicBtn').style.visibility !== 'hidden'
+      );
+
+      // 2. Open modal, close via Escape key -> FABs MUST reappear
+      openModal('txnModal', 'Test Esc');
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      const visibleAfterEscape = (
+        document.getElementById('floatingAddBtn').style.visibility !== 'hidden' &&
+        document.getElementById('floatingMicBtn').style.visibility !== 'hidden'
+      );
+
+      // 3. Simulate offline missing Chart global -> refreshUI() must NOT crash and must still render KPIs
+      const _origChart = window.Chart;
+      window.Chart = undefined;
+      let chartOfflineThrew = false;
+      try {
+        refreshUI();
+      } catch (e) {
+        chartOfflineThrew = true;
+      }
+      window.Chart = _origChart;
+
+      return { hiddenWhileConfirmOpen, visibleAfterConfirmClose, visibleAfterEscape, chartOfflineThrew };
+    ''')
+    print("v1.44 SMOKE:", json.dumps(v144_res))
+    assert v144_res["hiddenWhileConfirmOpen"] is True, f"FAB should hide while confirm modal open: {v144_res}"
+    assert v144_res["visibleAfterConfirmClose"] is True, f"FAB stayed hidden after closeConfirm: {v144_res}"
+    assert v144_res["visibleAfterEscape"] is True, f"FAB stayed hidden after Escape: {v144_res}"
+    assert v144_res["chartOfflineThrew"] is False, f"refreshUI threw when Chart is undefined: {v144_res}"
 
     print("ALL BROWSER SMOKE ASSERTIONS PASSED (4 VIEWPORTS)!")
 finally:

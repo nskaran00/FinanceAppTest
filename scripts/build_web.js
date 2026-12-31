@@ -2,13 +2,14 @@
 'use strict';
 
 /**
- * Shared PWA & Capacitor Android Web Bundle Assembler (v1.43)
+ * Shared PWA, Capacitor Android & Tauri Windows Web Bundle Assembler (v1.44)
  * Usage: node scripts/build_web.js <output_dir> [build_sha]
  * - Reads APP_NAME, APP_SUBTITLE, APP_VERSION from Code.gs (single source of truth).
  * - Stamps APP_VERSION into both index.html and pwa-config.js.
  * - Auto-populates OAUTH_REDIRECT_URI from GITHUB_REPOSITORY when unset in pwa-config.js.
- * - Injects strict Content-Security-Policy <meta> tag for PWA/APK builds.
- * - Copies oauth-callback.html, manifest.json, sheets-api.js, sw.js, and icons.
+ * - Bundles local Chart.js and Font Awesome into vendor/ when installed via npm,
+ *   guaranteeing 100% offline charts & icons on PWA, Android APK, and Windows Desktop.
+ * - Injects strict Content-Security-Policy <meta> tag for PWA/APK/Desktop builds.
  */
 const fs = require('fs');
 const path = require('path');
@@ -24,7 +25,7 @@ const pick = (name, fallback) => {
 
 const appName = pick('APP_NAME', 'OpenMoneybook');
 const appSubtitle = pick('APP_SUBTITLE', 'Personal Finance & Freedom');
-const appVersion = pick('APP_VERSION', '1.43');
+const appVersion = pick('APP_VERSION', '1.44');
 
 const cspPolicy = [
   "default-src 'self'",
@@ -32,7 +33,7 @@ const cspPolicy = [
   "style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://fonts.googleapis.com",
   "font-src 'self' data: https://cdnjs.cloudflare.com https://fonts.gstatic.com",
   "img-src 'self' data: blob: https://lh3.googleusercontent.com",
-  "connect-src 'self' https://sheets.googleapis.com https://www.googleapis.com https://accounts.google.com https://oauth2.googleapis.com https://cdnjs.cloudflare.com https://cdn.sheetjs.com",
+  "connect-src 'self' http://127.0.0.1:* https://sheets.googleapis.com https://www.googleapis.com https://accounts.google.com https://oauth2.googleapis.com https://cdnjs.cloudflare.com https://cdn.sheetjs.com",
   "worker-src 'self' blob: https://cdnjs.cloudflare.com",
   "frame-src https://accounts.google.com https://docs.google.com",
   "object-src 'none'",
@@ -50,6 +51,38 @@ html = html
   .replace(/__APP_SUBTITLE__/g, appSubtitle)
   .replace(/__APP_VERSION__/g, appVersion);
 
+// Bundle local offline vendor assets (Chart.js + Font Awesome) when installed via npm
+const bundledVendorPaths = [];
+const chartSrc = path.join('node_modules', 'chart.js', 'dist', 'chart.umd.js');
+if (fs.existsSync(chartSrc)) {
+  fs.mkdirSync(path.join(outDir, 'vendor'), { recursive: true });
+  fs.copyFileSync(chartSrc, path.join(outDir, 'vendor', 'chart.umd.min.js'));
+  html = html.replace(
+    /<script[^>]*src="https:\/\/cdnjs\.cloudflare\.com\/ajax\/libs\/Chart\.js\/[^"]+"[^>]*><\/script>/i,
+    '<script src="./vendor/chart.umd.min.js"></script>'
+  );
+  bundledVendorPaths.push('./vendor/chart.umd.min.js');
+}
+
+const faCssSrc = path.join('node_modules', '@fortawesome', 'fontawesome-free', 'css', 'all.min.css');
+const faFontsSrc = path.join('node_modules', '@fortawesome', 'fontawesome-free', 'webfonts');
+if (fs.existsSync(faCssSrc) && fs.existsSync(faFontsSrc)) {
+  fs.mkdirSync(path.join(outDir, 'vendor', 'fa', 'css'), { recursive: true });
+  fs.mkdirSync(path.join(outDir, 'vendor', 'fa', 'webfonts'), { recursive: true });
+  fs.copyFileSync(faCssSrc, path.join(outDir, 'vendor', 'fa', 'css', 'all.min.css'));
+  bundledVendorPaths.push('./vendor/fa/css/all.min.css');
+  fs.readdirSync(faFontsSrc).forEach((wf) => {
+    if (wf.endsWith('.woff2') || wf.endsWith('.ttf')) {
+      fs.copyFileSync(path.join(faFontsSrc, wf), path.join(outDir, 'vendor', 'fa', 'webfonts', wf));
+      if (wf.endsWith('.woff2')) bundledVendorPaths.push('./vendor/fa/webfonts/' + wf);
+    }
+  });
+  html = html.replace(
+    /<link[^>]*href="https:\/\/cdnjs\.cloudflare\.com\/ajax\/libs\/font-awesome\/[^"]+"[^>]*>/i,
+    '<link rel="stylesheet" href="./vendor/fa/css/all.min.css">'
+  );
+}
+
 if (!html.includes('http-equiv="Content-Security-Policy"')) {
   html = html.replace('<meta charset="UTF-8">', '<meta charset="UTF-8">\n' + cspMeta);
 }
@@ -58,16 +91,16 @@ fs.writeFileSync(path.join(outDir, 'index.html'), html, 'utf8');
 
 // Stamp APP_VERSION (and auto OAUTH_REDIRECT_URI from GITHUB_REPOSITORY if blank) into pwa-config.js
 let pwaCfg = fs.readFileSync('pwa-config.js', 'utf8');
-pwaCfg = pwaCfg.replace(/APP_VERSION:\s*"[^"]*"/, 'APP_VERSION: "' + appVersion + '"');
+pwaCfg = pwaCfg.replace(/APP_VERSION:\s*['"][^'"]*['"]/, "APP_VERSION: '" + appVersion + "'");
 const ghRepo = process.env.GITHUB_REPOSITORY || '';
-if (ghRepo && ghRepo.includes('/') && /OAUTH_REDIRECT_URI:\s*""/.test(pwaCfg)) {
+if (ghRepo && ghRepo.includes('/') && /OAUTH_REDIRECT_URI:\s*['"]['"]/.test(pwaCfg)) {
   const parts = ghRepo.split('/');
   const owner = parts[0].toLowerCase();
   const repo = parts[1];
   const autoRedirect = (repo.toLowerCase() === owner + '.github.io')
     ? ('https://' + owner + '.github.io/oauth-callback.html')
     : ('https://' + owner + '.github.io/' + repo + '/oauth-callback.html');
-  pwaCfg = pwaCfg.replace(/OAUTH_REDIRECT_URI:\s*""/, 'OAUTH_REDIRECT_URI: "' + autoRedirect + '"');
+  pwaCfg = pwaCfg.replace(/OAUTH_REDIRECT_URI:\s*['"]['"]/, "OAUTH_REDIRECT_URI: '" + autoRedirect + "'");
 }
 fs.writeFileSync(path.join(outDir, 'pwa-config.js'), pwaCfg, 'utf8');
 
@@ -75,7 +108,11 @@ fs.writeFileSync(path.join(outDir, 'pwa-config.js'), pwaCfg, 'utf8');
   if (fs.existsSync(f)) fs.copyFileSync(f, path.join(outDir, f));
 });
 
-const sw = fs.readFileSync('sw.js', 'utf8').replace(/__BUILD_SHA__/g, buildSha);
+let sw = fs.readFileSync('sw.js', 'utf8').replace(/__BUILD_SHA__/g, buildSha);
+if (bundledVendorPaths.length > 0) {
+  const vendorEntries = bundledVendorPaths.map((p) => "  '" + p + "'").join(',\n');
+  sw = sw.replace("  './oauth-callback.html',", "  './oauth-callback.html',\n" + vendorEntries + ",");
+}
 fs.writeFileSync(path.join(outDir, 'sw.js'), sw, 'utf8');
 
 fs.readdirSync('icons').forEach((f) => {
@@ -83,4 +120,4 @@ fs.readdirSync('icons').forEach((f) => {
 });
 
 fs.writeFileSync(path.join(outDir, '.nojekyll'), '', 'utf8');
-console.log(`Built ${outDir}/ bundle for ${appName} v${appVersion} (sha=${buildSha})`);
+console.log(`Built ${outDir}/ bundle for ${appName} v${appVersion} (sha=${buildSha}, bundledVendor=${bundledVendorPaths.length})`);

@@ -24,6 +24,11 @@ jobs:
         with:
           node-version: "20"
 
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
       - name: Set up Rust (for Tauri Windows build)
         uses: dtolnay/rust-toolchain@stable
 
@@ -31,19 +36,19 @@ jobs:
         id: ver
         shell: bash
         run: |
-          APP_VER=$(node -e 'const m=require("fs").readFileSync("Code.gs","utf8").match(/const\s+APP_VERSION\s*=\s*"([^"]+)"/); console.log(m?m[1]:"1.41");')
+          APP_VER=$(node -e 'const m=require("fs").readFileSync("Code.gs","utf8").match(/const\s+APP_VERSION\s*=\s*"([^"]+)"/); console.log(m?m[1]:"1.44");')
           SEM_VER=$(node -e 'const p=process.argv[1].split("."); while(p.length<3) p.push("0"); console.log(p.slice(0,3).join("."));' "$APP_VER")
           echo "app_version=$APP_VER" >> "$GITHUB_OUTPUT"
           echo "sem_version=$SEM_VER" >> "$GITHUB_OUTPUT"
           echo "Detected OpenMoneybook v$APP_VER (Windows SemVer: $SEM_VER)"
 
-      - name: Assemble Web Bundle
+      - name: Assemble Web Bundle (with Offline Chart.js & Font Awesome)
         shell: bash
         run: |
-          npm install
+          npm install --no-audit --no-fund
           npm run build:www
 
-      - name: Initialize Tauri Windows Wrapper & App Icon
+      - name: Initialize Tauri Windows Wrapper, OAuth Bridge & App Icon
         shell: bash
         run: |
           npm install --no-save @tauri-apps/cli@^2
@@ -61,11 +66,13 @@ jobs:
             const conf = JSON.parse(fs.readFileSync("src-tauri/tauri.conf.json", "utf8"));
             conf.version = "${{ steps.ver.outputs.sem_version }}";
             conf.identifier = "org.openmoneybook.desktop";
+            conf.app.withGlobalTauri = true;
             conf.app.windows[0].width = 1200;
             conf.app.windows[0].height = 800;
             fs.writeFileSync("src-tauri/tauri.conf.json", JSON.stringify(conf, null, 2));
           '
 
+          python scripts/inject_tauri_oauth.py
           npx tauri icon icons/icon-512.png
 
       - name: Build Windows Installer

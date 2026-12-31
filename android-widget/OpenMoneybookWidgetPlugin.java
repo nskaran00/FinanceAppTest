@@ -1,5 +1,6 @@
 package org.openmoneybook.app;
 
+import android.Manifest;
 import android.app.Activity;
 import android.appwidget.AppWidgetManager;
 import android.content.ComponentName;
@@ -8,21 +9,33 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.net.Uri;
+import android.os.Bundle;
+import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
 import android.view.Window;
-import androidx.activity.result.ActivityResult;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.JSObject;
+import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
-import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
 import java.util.ArrayList;
 
-@CapacitorPlugin(name = "OpenMoneybookWidget")
+@CapacitorPlugin(
+    name = "OpenMoneybookWidget",
+    permissions = {
+        @Permission(alias = "microphone", strings = { Manifest.permission.RECORD_AUDIO })
+    }
+)
 public class OpenMoneybookWidgetPlugin extends Plugin {
+
+    private SpeechRecognizer speechRecognizer;
+    private boolean isListening = false;
 
     @PluginMethod
     public void updateSummary(PluginCall call) {
@@ -112,35 +125,144 @@ public class OpenMoneybookWidgetPlugin extends Plugin {
 
     @PluginMethod
     public void startNativeVoiceRecognition(PluginCall call) {
-        String lang = call.getString("lang", "en-IN");
-        String prompt = call.getString("prompt", "Speak your transaction (e.g. Coffee 450 via Instant Pay)");
-        try {
-            Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang != null && !lang.isEmpty() ? lang : "en-IN");
-            intent.putExtra(RecognizerIntent.EXTRA_PROMPT, prompt != null ? prompt : "Speak your transaction");
-            intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
-            startActivityForResult(call, intent, "handleNativeVoiceResult");
-        } catch (Exception e) {
-            call.reject("Voice dictation service unavailable on this device: " + e.getMessage());
+        if (getPermissionState("microphone") != PermissionState.GRANTED) {
+            requestPermissionForAlias("microphone", call, "micPermissionCallback");
+            return;
+        }
+        beginHeadlessSpeech(call);
+    }
+
+    @PermissionCallback
+    private void micPermissionCallback(PluginCall call) {
+        if (getPermissionState("microphone") == PermissionState.GRANTED) {
+            beginHeadlessSpeech(call);
+        } else {
+            call.reject("Microphone permission denied. Please allow Microphone access in Android App Settings.");
         }
     }
 
-    @ActivityCallback
-    private void handleNativeVoiceResult(PluginCall call, ActivityResult result) {
-        if (call == null) return;
-        if (result == null || result.getResultCode() != Activity.RESULT_OK || result.getData() == null) {
-            JSObject ret = new JSObject();
-            ret.put("transcript", "");
-            ret.put("cancelled", true);
-            call.resolve(ret);
+    private void beginHeadlessSpeech(PluginCall call) {
+        final String lang = call.getString("lang", "en-IN");
+        Activity activity = getActivity();
+        if (activity == null) {
+            call.reject("Activity unavailable");
             return;
         }
-        ArrayList<String> matches = result.getData().getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
-        String transcript = (matches != null && !matches.isEmpty() && matches.get(0) != null) ? matches.get(0) : "";
-        JSObject ret = new JSObject();
-        ret.put("transcript", transcript);
-        ret.put("cancelled", false);
-        call.resolve(ret);
+        activity.runOnUiThread(() -> {
+            try {
+                if (!SpeechRecognizer.isRecognitionAvailable(getContext())) {
+                    call.reject("Speech recognition service unavailable on this device.");
+                    return;
+                }
+                destroyRecognizerLocked();
+                speechRecognizer = SpeechRecognizer.createSpeechRecognizer(getContext());
+                speechRecognizer.setRecognitionListener(new RecognitionListener() {
+                    @Override public void onReadyForSpeech(Bundle params) {
+                        isListening = true;
+                        JSObject ev = new JSObject();
+                        ev.put("listening", true);
+                        notifyListeners("voiceState", ev);
+                    }
+                    @Override public void onBeginningOfSpeech() {}
+                    @Override public void onRmsChanged(float rmsdB) {}
+                    @Override public void onBufferReceived(byte[] buffer) {}
+                    @Override public void onEndOfSpeech() {
+                        isListening = false;
+                        JSObject ev = new JSObject();
+                        ev.put("listening", false);
+                        notifyListeners("voiceEnd", ev);
+                    }
+                    @Override public void onError(int error) {
+                        isListening = false;
+                        JSObject ev = new JSObject();
+                        ev.put("code", error);
+                        ev.put("message", mapSpeechError(error));
+                        notifyListeners("voiceError", ev);
+                    }
+                    @Override public void onResults(Bundle results) {
+                        isListening = false;
+                        ArrayList<String> matches = results != null ? results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION) : null;
+                        String text = (matches != null && !matches.isEmpty() && matches.get(0) != null) ? matches.get(0) : "";
+                        JSObject ev = new JSObject();
+                        ev.put("transcript", text);
+                        notifyListeners("voiceFinal", ev);
+                    }
+                    @Override public void onPartialResults(Bundle partialResults) {
+                        ArrayList<String> matches = partialResults != null ? partialResults.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION) : null;
+                        String text = (matches != null && !matches.isEmpty() && matches.get(0) != null) ? matches.get(0) : "";
+                        if (!text.isEmpty()) {
+                            JSObject ev = new JSObject();
+                            ev.put("transcript", text);
+                            notifyListeners("voicePartial", ev);
+                        }
+                    }
+                    @Override public void onEvent(int eventType, Bundle params) {}
+                });
+
+                Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+                intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+                intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang != null && !lang.isEmpty() ? lang : "en-IN");
+                intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+                intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+
+                isListening = true;
+                speechRecognizer.startListening(intent);
+                JSObject ok = new JSObject();
+                ok.put("started", true);
+                call.resolve(ok);
+            } catch (Exception e) {
+                isListening = false;
+                call.reject("Could not start live microphone: " + e.getMessage());
+            }
+        });
+    }
+
+    @PluginMethod
+    public void stopNativeVoiceRecognition(PluginCall call) {
+        Activity activity = getActivity();
+        if (activity != null) {
+            activity.runOnUiThread(() -> {
+                try {
+                    if (speechRecognizer != null) {
+                        speechRecognizer.stopListening();
+                    }
+                } catch (Exception ignored) {}
+                isListening = false;
+                call.resolve();
+            });
+        } else {
+            isListening = false;
+            call.resolve();
+        }
+    }
+
+    private void destroyRecognizerLocked() {
+        try {
+            if (speechRecognizer != null) {
+                speechRecognizer.cancel();
+                speechRecognizer.destroy();
+                speechRecognizer = null;
+            }
+        } catch (Exception ignored) {}
+        isListening = false;
+    }
+
+    private String mapSpeechError(int code) {
+        switch (code) {
+            case SpeechRecognizer.ERROR_AUDIO: return "Audio recording error. Check your microphone.";
+            case SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS: return "Microphone permission required.";
+            case SpeechRecognizer.ERROR_NETWORK:
+            case SpeechRecognizer.ERROR_NETWORK_TIMEOUT: return "Speech recognition requires a brief network connection or offline voice pack.";
+            case SpeechRecognizer.ERROR_NO_MATCH:
+            case SpeechRecognizer.ERROR_SPEECH_TIMEOUT: return "No speech heard. Tap the mic button and speak clearly.";
+            case SpeechRecognizer.ERROR_RECOGNIZER_BUSY: return "Microphone is busy — tap again in a second.";
+            default: return "Mic paused. Tap the mic button to speak again.";
+        }
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        destroyRecognizerLocked();
+        super.handleOnDestroy();
     }
 }

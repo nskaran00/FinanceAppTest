@@ -28,12 +28,26 @@
         msg.textContent = 'No authorization response was received. You can close this tab and try again in OpenMoneybook.';
         return;
       }
-      var target = 'openmoneybook://oauth?' + payload;
+      var params = new URLSearchParams(payload);
+      var st = params.get('state') || '';
+      var winMatch = st.match(/^win_(\d{4,5})_([a-zA-Z0-9_-]+)$/);
+      var target = '';
+      if (winMatch) {
+        var port = parseInt(winMatch[1], 10);
+        if (port >= 1024 && port <= 65535) {
+          target = 'http://127.0.0.1:' + port + '/callback?' + payload;
+          msg.textContent = 'Handing sign-in back to OpenMoneybook Desktop…';
+          btn.textContent = 'Complete Desktop Sign-In';
+        }
+      }
+      if (!target) {
+        target = 'openmoneybook://oauth?' + payload;
+      }
       btn.href = target;
       btn.style.display = 'inline-block';
       try { window.location.replace(target); } catch (e) {}
       setTimeout(function () {
-        msg.textContent = 'If OpenMoneybook did not reopen automatically, tap the button below.';
+        msg.textContent = 'If OpenMoneybook did not reopen automatically, click the button below.';
       }, 1200);
     })();
   </script>
