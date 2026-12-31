@@ -5462,12 +5462,47 @@ test('354. v1.45: Android versionCode/prerelease integrity and Windows pinned Ta
 });
 
 
-test('355. v1.47: SEC-NEW-01 Windows OAuth uses POST loopback + history scrub + Rust state validation', () => {
+test('355. v1.47: SEC-NEW-01 Windows & Android oauth-callback.html execute cleanly against real DOM IDs + Rust state validation', async () => {
   const cbHtml = fs.readFileSync(path.join(ROOT, 'oauth-callback.html'), 'utf8');
   const tauriPy = fs.readFileSync(path.join(ROOT, 'scripts', 'inject_tauri_oauth.py'), 'utf8');
   assert.ok(cbHtml.includes("method: 'POST'") && cbHtml.includes('history.replaceState'), 'oauth-callback.html must POST to 127.0.0.1 and scrub history');
   assert.ok(!cbHtml.includes("'/callback?' + payload"), 'oauth-callback.html must not pass access_token in GET query string');
   assert.ok(tauriPy.includes('read_http_request') && tauriPy.includes('received_state == state_val') && tauriPy.includes('Access-Control-Allow-Private-Network'), 'Rust OAuth listener must read full POST body, validate state, and send CORS/PNA headers');
+
+  // Execute oauth-callback.html script against its actual HTML element IDs (heading, statusMsg, openAppBtn)
+  const scriptMatch = cbHtml.match(/<script>([\s\S]*?)<\/script>/);
+  assert.ok(scriptMatch, 'oauth-callback.html must have inline script');
+  const htmlIds = new Set([...cbHtml.matchAll(/id="([^"]+)"/g)].map(m => m[1]));
+  const runCallback = async (hashStr) => {
+    const els = {};
+    htmlIds.forEach(id => { els[id] = { textContent: '', href: '', style: {} }; });
+    let fetchCall = null, replacedUrl = null, historyReplaced = false;
+    const sb = {
+      URLSearchParams, parseInt, setTimeout: () => {},
+      document: { getElementById: (id) => els[id] || null },
+      history: { replaceState: () => { historyReplaced = true; } },
+      location: { hash: hashStr, search: '', pathname: '/FinanceAppTest/oauth-callback.html', replace: (u) => { replacedUrl = u; } },
+      fetch: async (url, opts) => { fetchCall = { url, opts }; return { ok: true, status: 200 }; },
+      close: () => {}
+    };
+    sb.window = sb;
+    vm.createContext(sb);
+    vm.runInContext(scriptMatch[1], sb);
+    await new Promise(r => setTimeout(r, 10));
+    return { els, fetchCall, replacedUrl, historyReplaced };
+  };
+
+  // Windows Desktop POST loopback flow
+  const winRun = await runCallback('#access_token=tok_win_1&state=win_45678_nonce12345&expires_in=3600');
+  assert.strictEqual(winRun.historyReplaced, true, 'Windows callback must scrub URL hash from history');
+  assert.ok(winRun.fetchCall && winRun.fetchCall.url === 'http://127.0.0.1:45678/callback' && winRun.fetchCall.opts.method === 'POST', 'Windows callback must POST to 127.0.0.1:<port>/callback');
+  assert.ok(winRun.els.heading.textContent.includes('Signed in'), 'Windows callback must update heading after POST succeeds');
+
+  // Android Capacitor deep-link flow
+  const andRun = await runCallback('#access_token=tok_and_1&state=android_nonce12345&expires_in=3600');
+  assert.strictEqual(andRun.historyReplaced, true, 'Android callback must scrub URL hash from history');
+  assert.strictEqual(andRun.replacedUrl, 'openmoneybook://oauth?access_token=tok_and_1&state=android_nonce12345&expires_in=3600', 'Android callback must redirect to openmoneybook://oauth?');
+  assert.strictEqual(andRun.els.openAppBtn.style.display, 'inline-block', 'Android callback must show openAppBtn fallback');
 });
 
 test('356. v1.47: SEC-NEW-02 Android launchOAuthUrl strictly allows accounts.google.com/o/oauth2/', () => {
