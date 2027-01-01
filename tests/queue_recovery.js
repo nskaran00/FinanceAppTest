@@ -59,7 +59,7 @@ test('case and whitespace in a Sheet cannot disable a true lock',()=>{
 });
 function fakeCloud(fetch) {
   const h=boot({},false,async(url,options)=>({
-    status:200,ok:true,text:async()=>JSON.stringify(await fetch(url,options))
+    status:200,ok:true,text:async()=>JSON.stringify(url.includes('/userinfo')?{email:'owner@example.invalid'}:await fetch(url,options))
   }));
   Object.assign(h.state,{accessToken:'fake',tokenExpiresAt:Date.now()+1000000,sheetIdMap:{Sample:1}});
   return h;

@@ -1,41 +1,17 @@
-# Privacy Policy & Data Disclosure
+# Where OpenMoneybook keeps data
 
-## 1. Zero-Server Personal Ownership
-OpenMoneybook runs 100% inside your browser and your own Google Apps Script deployment.
-- **No developer server:** Zero transactions, balances, loans, goals, or personal notes are ever sent to or stored by the project authors.
-- **Full ownership:** Every record resides exclusively in your private Google Sheet inside your own Google Drive.
+A local ledger lives in the browser or app profile. In connected mode the ledger is on the selected Google Sheet. Apps Script runs in the owner's project. Direct clients use Google's APIs. Operational metadata may also appear in Config, History, annual archives and hidden revision or recovery tabs.
 
-## 2. External Network Requests
-When you open the web app, your browser makes requests only to:
-1. **Your own Google Apps Script Web App & Google Sheet** (reading/writing your data under `@OnlyCurrentDoc`).
-2. **Public CDNs** for static UI/export libraries (`Chart.js`, `jsPDF`, `jsPDF-AutoTable`, `SheetJS`, `PDF.js`, `Font Awesome`, and `Google Fonts`).
-3. **Google Sheets `GOOGLEFINANCE()`** (executed by Google's servers inside your spreadsheet when you track stock/ETF tickers or foreign currencies).
+## On this device
 
-4. **GitHub Releases**. The app checks the public release endpoint for nskaran00/FinanceAppTest on startup or resume, with a daily cache. The request omits cookies, referrer and financial records. GitHub receives normal network metadata including IP address. Following a release link opens GitHub in your browser.
+- The app can retain a snapshot, spreadsheet ID and title, user email, settings, ownership markers and a privacy-cover hint. The privacy cover is a display control. It does not encrypt the ledger or its local copies.
+- Pending, failed and reviewed changes can include previous and submitted values. They are stored in IndexedDB or browser storage. They can survive sign-out, clearing the read cache and changing workbooks. Older unbound entries stay isolated. Preserve the device until you reconcile them. Uninstalling, deleting site data, running out of space or losing a device may destroy local-only data.
+- Shared Device Mode suppresses the normal read cache and native session persistence. It does not erase offline work, all local metadata or downloaded files. A shared computer needs separate operating system or browser profiles.
+- Web sign-in may use session storage. Native sessions use protected device stores where available. An installed update can keep the original link when a token has expired. An account chooser, login or consent may still be needed.
+- The Android widget may retain a local summary. Locking requests masking. Verify it on the launcher you use. Statement parsing runs on device. Optional speech input depends on the browser or operating system and may use its provider's services.
 
-## 3. Local Browser Storage
-- When **Privacy Screen (PBKDF2 PIN Lock)** is disabled, the app caches the latest synced snapshot in `localStorage` for instant startup and stores UI preferences (sidebar pin, edge-snapped button positions).
-- The privacy cover hides the dashboard. It does not encrypt local storage. Shared Device Mode clears the cached snapshot on lock.
-- The recovery link exposes the linked workbook URL to anyone with device access. Google sharing rules determine who can open or edit the Sheet. Keep the Sheet restricted to trusted users. Changing Config affects all devices after synchronization.
+## Network and exports
 
-## 4. Educational Disclaimer
-OpenMoneybook is an educational personal tracking and modeling tool—not certified financial, investment, tax, or legal advice.
+Google receives authorization and workbook requests. A newly created workbook normally uses drive.file. Linking existing files can require broader spreadsheet permission. The app may contact the web host, public library and font providers, GitHub for update metadata, and Google for chart or price-related resources. Third parties may receive standard connection information. This source adds no financial telemetry backend.
 
-## 5. Voice Entry (`SpeechRecognition` API)
-- Optional Voice Dictation uses your browser's built-in `SpeechRecognition` API. Depending on your browser and operating system (for example, Chrome or Safari), voice audio may be processed by the browser vendor's remote speech-to-text service rather than purely on-device. If you prefer strictly offline entry, type or paste into the transcript box instead of using the microphone.
-
-## Shared Device Mode & Local Cache Control
-- Enable **Shared Device Mode** in Settings to prevent storing synced Sheet state in browser `localStorage`, or click **Clear Local Cache** at any time to wipe cached data on the current device.
-
-
-## PWA, Android APK & Offline Outbox Storage (v1.47)
-- **Direct Browser-to-Google Communication**: In PWA and Android APK modes, your device communicates directly with Google Identity Services (`accounts.google.com`), Google Sheets API (`sheets.googleapis.com`), and Google Drive API (`www.googleapis.com`). No OpenMoneybook server or third-party proxy ever sees your tokens or ledger data.
-- **OAuth Scopes Requested**: `spreadsheets` (to read/write your linked Google Sheet), `drive.file` (to locate or create your ledger spreadsheet), and `openid email profile` (to display your signed-in account in Settings).
-- **Local Device Storage**: Offline pending edits are stored locally in browser IndexedDB (`OpenMoneybookOfflineDB`) with a `localStorage` fallback until synced. Your Google OAuth Client ID and linked Spreadsheet ID are stored locally on your device. Clearing the read cache preserves pending operations and the workbook link. Unbound legacy operations remain isolated on the device.
-- **Android Home Screen Widget**: Displays only your current month's spent total and liquid cash summary stored in private Android `SharedPreferences`. Whenever **Privacy Screen Lock** or **Privacy Masking** is active, widget balances are automatically redacted to `••••••`, and quick-add deep links require unlocking before opening entry forms.
-
-## Local Caching & OAuth Token Retention (v1.47)
-
-- **Offline Cache & Outbox**: When connected to Google Sheets in PWA, Android, or Windows Desktop mode, OpenMoneybook caches your active ledger snapshot and any pending offline edits locally in your browser/WebView (`localStorage` and IndexedDB) so the app works offline without losing edits.
-- **OAuth Access Tokens**: Short-lived Google OAuth access tokens (~1 hour lifetime) are held locally in browser/WebView storage so reopening the installed app does not repeatedly prompt for sign-in while the token is valid. Tokens are automatically cleared on expiry, sign-out, or unlink.
-- **Privacy Screen Lock & Android Widgets**: Locking the app immediately masks on-screen balances and pushes a redacted snapshot (`••••••`) to Android home-screen widgets. In Shared Device Mode, locking also purges the cached ledger snapshot.
+Both JSON formats, downloaded reports, spreadsheets, exported PIN verifiers and ledger history are sensitive. Keep them private. Never attach them to public issues. To remove data, reconcile queued entries, verify independent backups, sign out, unlink and remove the relevant local profile, downloads and Google files as intended. Check provider retention separately.

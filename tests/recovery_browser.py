@@ -1,0 +1,99 @@
+from pathlib import Path
+import os,http.server,functools,threading
+from playwright.sync_api import sync_playwright
+class Handler(http.server.SimpleHTTPRequestHandler):
+ def log_message(self,*args):pass
+srv=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Handler,directory='_site'))
+threading.Thread(target=srv.serve_forever,daemon=True).start()
+url=f'http://127.0.0.1:{srv.server_port}/'
+with sync_playwright() as pw:
+ b=pw.chromium.launch(executable_path=os.getenv('CHROME'),args=['--no-sandbox','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'])
+ ctx=b.new_context()
+ ctx.route('**/*',lambda r:r.continue_() if r.request.url.startswith(url) else r.abort())
+ errors=[]
+ ctx.on('page',lambda page:page.on('pageerror',lambda err:errors.append(str(err))))
+ p=ctx.new_page()
+ p.set_default_timeout(5000)
+ def check(name,actual,expected):
+    assert actual==expected,(name,actual,expected)
+    print('PASS',name)
+ p.on('pageerror',lambda e:print('page error',e))
+ p.goto(url);p.wait_for_timeout(900)
+ check('before reload',p.evaluate("""()=>{db.Transactions=[{TransactionID:'OLD',Date:'2024-03-01',Type:'EXPENSE',Category:'Food',Amount:100,SourceAccount:'Bank'}];db.Accounts=[{AccountID:'A',AccountName:'Bank',InitialBalance:1000}];db.Liabilities=[];db.Splits=[];db.Investments=[];db._sysInfo={archivedYears:[]};window.customConfirm=(m,f)=>f();let e=document.getElementById('archiveCutoffYear');e.innerHTML='<option value="2025">2025</option>';e.value='2025';runAnnualArchive();return [db.Transactions.length,db.Accounts[0].InitialBalance,db._sysInfo.archivedYears,db._sandboxArchives?.[2024]?.length,JSON.parse(localStorage.FINANCE_FREEDOM_SANDBOX_DB_V12)._sandboxArchives?.[2024]?.length]}"""),[0,900,[2024],1,1])
+ p.reload();p.wait_for_timeout(800)
+ check('reloaded',p.evaluate("""()=>[db.Transactions.length,db.Accounts[0].InitialBalance,db._sysInfo.archivedYears,getTransactionsForYearView(2024).length,JSON.parse(localStorage.FINANCE_FREEDOM_SANDBOX_DB_V12)._sandboxArchives?.[2024]?.length]"""),[0,900,[2024],1,1])
+ check('after next save',p.evaluate("""()=>{db.Accounts[0].AccountName='Checking';saveLocalSandboxState();return JSON.parse(localStorage.FINANCE_FREEDOM_SANDBOX_DB_V12)._sandboxArchives?.[2024]?.length||0}"""),1)
+ check('quota failure',p.evaluate("""()=>{const old=Storage.prototype.setItem;Storage.prototype.setItem=()=>{throw Error('QuotaExceededError')};db.Accounts[0].InitialBalance=999;let threw=false;try{saveLocalSandboxState()}catch{threw=true}Storage.prototype.setItem=old;return [threw,db.Accounts[0].InitialBalance,JSON.parse(localStorage.FINANCE_FREEDOM_SANDBOX_DB_V12).Accounts[0].InitialBalance]}"""),[True,900,900])
+ with p.expect_download() as full:
+    p.evaluate("()=>exportLedgerJson()")
+ backup=full.value.path().read_text()
+ check('restore full snapshot with archived records',p.evaluate("""async raw=>{
+   window.customConfirm=(message,doRestore)=>doRestore(); db.Accounts[0].InitialBalance=888;
+   await restoreLedgerJson(new File([raw],'saved.json'));
+   const broken=JSON.parse(raw);delete broken.archives['2024'];
+   db.Accounts[0].InitialBalance=777;
+   await restoreLedgerJson(new File([JSON.stringify(broken)],'broken.json'));
+   const protectedValue=db.Accounts[0].InitialBalance;
+   await restoreLedgerJson(new File([raw],'saved.json'));
+   return [protectedValue,db.Accounts[0].InitialBalance,getTransactionsForYearView(2024).length];
+ }""",backup),[777,900,1])
+ check('hydrated journal' ,p.evaluate("""()=>{db=hydrateApplicationPayload({...db,_sysInfo:{pendingArchiveOp:{status:'IN_PROGRESS',cutoffYear:2025}}});syncIncompleteArchiveBanner();return [db._sysInfo.pendingArchiveOp.cutoffYear,typeof window._sysInfo,getComputedStyle(document.getElementById('incompleteArchiveBanner')).display,typeof syncWithCloud]}"""),[2025,'undefined','flex','undefined'])
+ check('widget lock stub' ,p.evaluate("""()=>{let calls=[];window.Capacitor={Plugins:{OpenMoneybookWidget:{updateSummary:x=>calls.push(x.privacyLocked)}}};configMap.AuthEnabled='true';configMap.AuthPassphraseHash='pbkdf2$stub';syncAndroidWidgetSummary();lockAppNow(false);return [isAppLocked,calls]}"""),[True,[False,True]])
+ index_len=(p.evaluate("""async()=> (await (await caches.match('./index.html')).text()).length"""))
+ p.goto(url+'oauth-callback.html');p.wait_for_timeout(400)
+ assert index_len==(p.evaluate("""async()=> (await (await caches.match('./index.html')).text()).length"""))
+ ctx.set_offline(True);p.goto(url);p.wait_for_timeout(600)
+ assert 'OpenMoneybook' in p.title()
+ print('PASS cached shell survives callback and offline restart')
+ ctx.set_offline(False)
+ ctx=b.new_context()
+ ctx.route('**/*',lambda r:r.continue_() if r.request.url.startswith(url) else r.abort())
+ ctx.on('page',lambda page:page.on('pageerror',lambda err:errors.append(str(err))))
+ p=ctx.new_page()
+ p.set_default_timeout(6000)
+ p.add_init_script("""(()=>{
+   if(location.hostname!=='127.0.0.1')return;
+   localStorage.clear();localStorage.omb_pwa_sheet_id='book';localStorage.omb_pwa_user_email='owner@example.invalid';
+   localStorage.omb_queue_v3=JSON.stringify({pending:[{method:'insertRecord',qid:'q1',spreadsheetId:'book',accountEmail:'owner@example.invalid',args:['Transactions',JSON.stringify({TransactionID:'T',Amount:42,Notes:'Coffee'})],recordIds:['T'],queuedAt:'2026-01-02'}],failed:[]});
+   Object.defineProperty(navigator,'onLine',{get:()=>false,configurable:true});
+ })()""")
+ p.goto(url)
+ def wait_check(expr):
+    for _ in range(60):
+        if p.evaluate('()=>'+expr):return
+        p.wait_for_timeout(80)
+    raise AssertionError((expr,p.locator('body').inner_text()[:300],errors))
+ wait_check("window.__ombPwaScriptsLoaded && OpenMoneybookPWA.getOfflineQueueCount()===1")
+ assert p.locator('#sheetUnavailable').is_visible()
+ p.locator('#ombOfflineBanner').get_by_text('View changes',exact=True).click()
+ p.locator('#queueItems summary').click()
+ content=p.locator('#queueItems').inner_text()
+ for word in ('Transactions','Coffee','42','2026-01-02'): assert word in content,content
+ p.locator('#queueInspector').get_by_text('Sync now',exact=True).click()
+ wait_check("document.getElementById('queueInspectorStatus').textContent.includes('Offline')")
+ with p.expect_download() as saved:
+    p.locator('#queueInspector').get_by_text('Backup (.json)',exact=True).click()
+ import json
+ raw=json.loads(saved.value.path().read_text())
+ assert json.loads(raw['queuedOperations'][0]['args'][1])['Amount']==42
+ print('PASS no false balances, visible queued change, offline sync feedback and real JSON download')
+ p.evaluate("""async()=>{
+  closeModal('queueInspector');
+  Object.defineProperty(navigator,'onLine',{get:()=>true});
+  const hash=await derivePbkdf2Hash('1234',generateRandomSaltHex());
+  const status={connected:false,linked:true,email:'owner@example.invalid',spreadsheetId:'book'};
+  const fresh={Config:[{SettingKey:'AuthEnabled',SettingValue:'true'},{SettingKey:'AuthPassphraseHash',SettingValue:hash}],_sysInfo:{dbUrl:'https://docs.google.com/spreadsheets/d/book/edit',userEmail:status.email}};
+  window.OpenMoneybookPWA.getAuthStatus=()=>status;
+  window.OpenMoneybookPWA.signIn=async()=>{status.connected=true;return status};
+  const runner={__isPwaBridge:true,withSuccessHandler(f){this.done=f;return this},withFailureHandler(){return this},getApplicationState(){this.done(JSON.stringify(fresh))}};
+  window.google.script.run=runner;
+  isAppLocked=true;document.documentElement.classList.add('omb-boot-locked');setupRecovery();
+ }""")
+ p.locator('#lockReconnect').click()
+ wait_check("document.getElementById('lockConnectionStatus').textContent.includes('Connected.')")
+ assert p.locator('#appLockScreen').is_visible()
+ assert not p.locator('#queueInspector').is_visible()
+ check('reconnect retains lock until PIN',p.evaluate("""async()=>{const was=isAppLocked;el('lockInputPin').value='1234';await verifyUnlockPin();return [was,isAppLocked,OpenMoneybookPWA.getOfflineQueueCount()]}"""),[True,False,1])
+ assert not errors,errors
+ b.close()
+srv.shutdown()

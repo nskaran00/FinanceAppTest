@@ -15,6 +15,9 @@ jobs:
       - name: Run Regression Suite (UTC, America/Los_Angeles, Asia/Kolkata)
         run: |
           node --test tests/queue_recovery.js
+          node --test tests/remediation.js
+          node tests/gas_interruptions.js
+          TZ=UTC node tests/math_reference.js
           TZ=UTC node tests/run_tests.js
           TZ=America/Los_Angeles node tests/run_tests.js
           TZ=Asia/Kolkata node tests/run_tests.js
@@ -22,10 +25,17 @@ jobs:
         run: |
           bash -n pin_sri.sh
           node -e 'const fs=require("fs"); ["Code.gs","pwa-config.js","sheets-api.js","sw.js","scripts/build_web.js"].forEach(f=>{ new Function(fs.readFileSync(f,"utf8").replace(/^#![^\r\n]*\r?\n/,"")); });'
-          node scripts/build_web.js _site_ci ci_test
-          test -f _site_ci/index.html && grep -q "Content-Security-Policy" _site_ci/index.html
-          ! grep -q "__APP_NAME__" _site_ci/index.html
+          npm ci --ignore-scripts --no-audit --no-fund
+          node scripts/build_web.js _site ci_test
+          test -f _site/index.html && grep -q "Content-Security-Policy" _site/index.html
+          ! grep -q "__APP_NAME__" _site/index.html
       - name: Run 4-Viewport Headless Chromium Smoke Test
         run: |
           pip install --quiet selenium
           python3 tests/browser_smoke.py
+
+      - name: Check recovery on a clean Chromium profile
+        run: |
+          pip install --quiet playwright
+          python -m playwright install --with-deps chromium
+          python tests/recovery_browser.py

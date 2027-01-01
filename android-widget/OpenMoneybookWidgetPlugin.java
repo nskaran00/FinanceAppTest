@@ -34,6 +34,68 @@ import java.util.ArrayList;
 )
 public class OpenMoneybookWidgetPlugin extends Plugin {
 
+    // Keep the workbook binding and the unexpired session in app-private encrypted storage.
+    private javax.crypto.SecretKey sessionKey() throws Exception {
+        String alias = "omb-session-v1";
+        java.security.KeyStore store = java.security.KeyStore.getInstance("AndroidKeyStore");
+        store.load(null);
+        if (store.containsAlias(alias)) return (javax.crypto.SecretKey)store.getKey(alias, null);
+        javax.crypto.KeyGenerator gen = javax.crypto.KeyGenerator.getInstance("AES", "AndroidKeyStore");
+        gen.init(new android.security.keystore.KeyGenParameterSpec.Builder(alias, 3)
+            .setBlockModes("GCM").setEncryptionPaddings("NoPadding").setKeySize(256).build());
+        return gen.generateKey();
+    }
+
+    @PluginMethod
+    public void sessionVault(PluginCall call) {
+        if (android.os.Build.VERSION.SDK_INT < 23) {
+            call.reject("Secure session storage requires Android 6 or above."); return;
+        }
+        try {
+            SharedPreferences prefs = getContext().getSharedPreferences("omb-secure", Context.MODE_PRIVATE);
+            JSObject result = new JSObject();
+            String value = call.getString("value");
+            if (value != null && value.isEmpty()) {
+                if (!prefs.edit().clear().commit()) throw new java.io.IOException();
+            } else {
+                javax.crypto.Cipher cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
+                if (value != null) {
+                    cipher.init(javax.crypto.Cipher.ENCRYPT_MODE, sessionKey());
+                    byte[] body = cipher.doFinal(value.getBytes("UTF-8"));
+                    if (!prefs.edit().putString("iv", android.util.Base64.encodeToString(cipher.getIV(), 2))
+                        .putString("value", android.util.Base64.encodeToString(body, 2)).commit()) throw new java.io.IOException();
+                } else if (prefs.contains("value")) {
+                    cipher.init(javax.crypto.Cipher.DECRYPT_MODE, sessionKey(), new javax.crypto.spec.GCMParameterSpec(
+                        128, android.util.Base64.decode(prefs.getString("iv", ""), 2)));
+                    result.put("value", new String(cipher.doFinal(android.util.Base64.decode(prefs.getString("value", ""), 2)), "UTF-8"));
+                }
+            }
+            call.resolve(result);
+        } catch (Exception e) { call.reject("Device storage unavailable. Reconnect the existing workbook."); }
+    }
+
+    @PluginMethod
+    public void saveJson(PluginCall call) {
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("application/json");
+        intent.putExtra(Intent.EXTRA_TITLE, call.getString("filename", "OpenMoneybook.json"));
+        startActivityForResult(call, intent, "saveJsonResult");
+    }
+
+    @com.getcapacitor.annotation.ActivityCallback
+    private void saveJsonResult(PluginCall call, androidx.activity.result.ActivityResult result) {
+        if (call == null) return;
+        if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null) {
+            call.reject("Backup cancelled. No changes removed."); return;
+        }
+        try (java.io.OutputStream output = getContext().getContentResolver().openOutputStream(result.getData().getData(), "wt")) {
+            output.write(call.getString("json").getBytes("UTF-8"));
+            output.flush();
+        } catch (Exception e) { call.reject("Backup could not be saved."); return; }
+        call.resolve();
+    }
+
     private SpeechRecognizer speechRecognizer;
     private boolean isListening = false;
 
@@ -264,33 +326,5 @@ public class OpenMoneybookWidgetPlugin extends Plugin {
     protected void handleOnDestroy() {
         destroyRecognizerLocked();
         super.handleOnDestroy();
-    }
-
-    @PluginMethod
-    public void openExternalUrl(PluginCall call) {
-        String url = call.getString("url", "");
-        boolean allowed = url != null && (
-            url.startsWith("https://docs.google.com/spreadsheets/d/") ||
-            url.startsWith("https://github.com/nskaran00/FinanceAppTest/releases/tag/")
-        );
-        if (!allowed) {
-            call.reject("Unsupported external URL");
-            return;
-        }
-        Activity activity = getActivity();
-        if (activity == null) {
-            call.reject("Activity unavailable");
-            return;
-        }
-        activity.runOnUiThread(() -> {
-            try {
-                Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                activity.startActivity(intent);
-                call.resolve();
-            } catch (Exception e) {
-                call.reject("Failed to open URL: " + e.getMessage());
-            }
-        });
     }
 }

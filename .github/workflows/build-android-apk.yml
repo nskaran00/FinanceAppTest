@@ -4,12 +4,11 @@ on:
   push:
     branches:
       - "main"
-    tags:
-      - "v*"
   workflow_dispatch:
+  workflow_call:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build-apk:
@@ -33,7 +32,7 @@ jobs:
       - name: Read APP_VERSION from Code.gs
         id: ver
         run: |
-          APP_VER=$(node -e 'const m=require("fs").readFileSync("Code.gs","utf8").match(/const\s+APP_VERSION\s*=\s*"([^"]+)"/); console.log(m?m[1]:"1.47");')
+          APP_VER=$(node -e 'const m=require("fs").readFileSync("Code.gs","utf8").match(/const\s+APP_VERSION\s*=\s*"([^"]+)"/); console.log(m?m[1]:"1.48");')
           echo "app_version=$APP_VER" >> "$GITHUB_OUTPUT"
           echo "Detected OpenMoneybook v$APP_VER"
 
@@ -41,13 +40,16 @@ jobs:
         run: |
           node -e 'const fs=require("fs"); ["Code.gs","pwa-config.js","sheets-api.js","sw.js","scripts/build_web.js"].forEach(f=>{ new Function(fs.readFileSync(f,"utf8").replace(/^#![^\r\n]*\r?\n/,"")); });'
           node --test tests/queue_recovery.js
+          node --test tests/remediation.js
+          node tests/gas_interruptions.js
+          TZ=UTC node tests/math_reference.js
           TZ=UTC node tests/run_tests.js
           TZ=America/Los_Angeles node tests/run_tests.js
           TZ=Asia/Kolkata node tests/run_tests.js
 
       - name: Install Capacitor & Assemble Web Bundle
         run: |
-          npm install --no-audit --no-fund
+          npm ci --ignore-scripts --no-audit --no-fund
           npm run build:www
           npx cap add android
 
@@ -112,13 +114,3 @@ jobs:
         with:
           name: OpenMoneybook-v${{ steps.ver.outputs.app_version }}-Android-APK
           path: ${{ steps.apk.outputs.apk_file }}
-
-      - name: Publish Direct APK to GitHub Releases
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v${{ steps.ver.outputs.app_version }}
-          name: OpenMoneybook v${{ steps.ver.outputs.app_version }}
-          body: "Direct installer downloads for OpenMoneybook v${{ steps.ver.outputs.app_version }} (Android APK, Windows Setup EXE, and Windows MSI)."
-          files: ${{ steps.apk.outputs.apk_file }}
-          prerelease: ${{ steps.apk.outputs.is_prerelease }}
-          make_latest: ${{ steps.apk.outputs.make_latest }}

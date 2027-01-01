@@ -34,6 +34,12 @@ jobs:
 
       - name: Run 3-Timezone Automated Test Matrix
         run: |
+          node --test tests/queue_recovery.js
+          node --test tests/remediation.js
+          node tests/gas_interruptions.js
+          TZ=UTC node tests/math_reference.js
+          python3 -m pip install selenium==4.55.0
+          python3 tests/browser_smoke.py
           TZ=UTC node tests/run_tests.js
           TZ=America/Los_Angeles node tests/run_tests.js
           TZ=Asia/Kolkata node tests/run_tests.js
@@ -52,7 +58,7 @@ jobs:
           package-manager-cache: false
 
       - name: Install offline vendor assets (Chart.js & Font Awesome)
-        run: npm install --no-audit --no-fund
+        run: npm ci --ignore-scripts --no-audit --no-fund
 
       - name: Assemble GitHub Pages PWA bundle (with resolved title, CSP & SW stamp)
         run: |

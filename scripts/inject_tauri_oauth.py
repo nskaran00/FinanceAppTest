@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Injects zero-dependency Rust loopback OAuth handler (start_windows_oauth)
+Injects Rust loopback OAuth handler (start_windows_oauth)
 into Tauri v2 src-tauri/src/lib.rs so OpenMoneybook Windows Desktop opens
 the user's real system browser for Google Sign-In and receives the callback
 on 127.0.0.1:<ephemeral_port> via GitHub Pages oauth-callback.html.
@@ -237,15 +237,44 @@ async fn start_windows_oauth(auth_url_base: String, nonce: String) -> Result<Str
     .map_err(|e| format!("OAuth task join error: {}", e))?
 }
 
+#[tauri::command]
+fn session_vault(value: Option<String>) -> Result<String, String> {
+    let entry = keyring::Entry::new("org.openmoneybook.desktop", "sheet-session-v1")
+        .map_err(|_| "Windows credential store unavailable")?;
+    match value {
+        Some(v) if v.is_empty() => match entry.delete_credential() {
+            Ok(_) | Err(keyring::Error::NoEntry) => Ok(String::new()),
+            Err(_) => Err("Could not clear saved connection".into()),
+        },
+        Some(v) => entry.set_password(&v).map(|_| String::new()).map_err(|_| "Could not save connection".into()),
+        None => match entry.get_password() {
+            Ok(s) => Ok(s),
+            Err(keyring::Error::NoEntry) => Ok(String::new()),
+            Err(_) => Err("Could not read connection".into()),
+        },
+    }
+}
+
+#[tauri::command]
+async fn save_json(json: String) -> Result<(), String> {
+    let file = rfd::AsyncFileDialog::new().set_file_name("OpenMoneybook.json")
+        .add_filter("JSON", &["json"]).save_file().await.ok_or("Backup cancelled")?;
+    file.write(json.as_bytes()).await.map_err(|_| "Backup could not be saved".into())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![start_windows_oauth, open_moneybook_page])
+        .invoke_handler(tauri::generate_handler![start_windows_oauth, open_moneybook_page, session_vault, save_json])
         .run(tauri::generate_context!())
         .expect("error while running OpenMoneybook desktop application");
 }
 """
 
+import re
+repository=os.getenv("GITHUB_REPOSITORY","")
+if re.fullmatch(r"[\w.-]+/[\w.-]+",repository):
+    LIB_RS=LIB_RS.replace("nskaran00/FinanceAppTest/releases/",repository+"/releases/")
 lib_path = os.path.join("src-tauri", "src", "lib.rs")
 os.makedirs(os.path.dirname(lib_path), exist_ok=True)
 with open(lib_path, "w", encoding="utf-8") as f:
@@ -261,3 +290,9 @@ if os.path.exists(conf_path):
     with open(conf_path, "w", encoding="utf-8") as f:
         json.dump(conf, f, indent=2)
     print(f"Enabled withGlobalTauri in {conf_path}")
+
+from pathlib import Path
+cargo = Path("src-tauri/Cargo.toml")
+manifest = cargo.read_text(encoding="utf-8")
+if "keyring =" not in manifest:
+    cargo.write_text(manifest.replace("[dependencies]", '[dependencies]\nkeyring = { version = "=3.6.3", features = ["windows-native"] }\nrfd = "=0.15.4"'), encoding="utf-8")

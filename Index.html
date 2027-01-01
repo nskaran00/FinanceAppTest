@@ -821,6 +821,7 @@
   .content-container { flex: 1; padding: 26px; overflow-y: auto; overflow-x: hidden; scroll-behavior: smooth; overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch; }
   .view-tab { display: none; animation: fadeUp 0.25s ease forwards; }
   .view-tab.active { display: block; }
+  html.omb-unverified .view-tab:not(#tab-settings), html.omb-unverified .fab-container { display:none !important; }
   @keyframes fadeUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
   
   .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin-bottom: 20px; width: 100%; max-width: 100%; }
@@ -972,7 +973,22 @@ html.omb-boot-locked .sidebar,
 html.omb-boot-locked .main-content,
 html.omb-boot-locked .fab-container,
 html.omb-boot-locked .top-bar { visibility: hidden !important; }
-#appLockScreen {
+#envModeBadge, #uiBrandTitle {color:var(--text-primary) !important;}
+  #appLockScreen .lock-card { max-height: 94dvh; overflow-y:auto; }
+  #ombOfflineBanner, #ombOfflineBanner > div { flex-wrap:wrap; }
+  /* Keep the original fills and layouts. Raise foreground contrast on dark cards. */
+  :root:not(.light-mode) :is(.splits-view-btn.active,.sub-nav-btn.active,
+    .pie-legend-pct,.pie-legend-total span,.debt-guide-details summary span,
+    td[style*="color:var(--brand-accent)"],td[style*="color: var(--brand-accent)"],
+    span[style*="color:var(--brand-accent)"],span[style*="color: var(--brand-accent)"]) {
+      color: color-mix(in srgb,var(--brand-accent) 46%,white) !important;
+  }
+  :root:not(.light-mode) .card-label .table-chip {color:var(--text-primary) !important}
+  :root:not(.light-mode) strong[style*="color:var(--brand-accent)"] {color:color-mix(in srgb,var(--brand-accent) 46%,white)!important}
+  :root:not(.light-mode) :is(.aging-danger,.btn-outline[style*="color:var(--brand-danger)"],.table-chip[style*="color:var(--brand-danger)"],strong[style*="color:var(--brand-danger)"]) {color:#ff9795!important}
+  :root:not(.light-mode) :is(strong,.table-chip)[style*="color:var(--brand-purple)"] {color:#c8aeff!important}
+  .btn-primary[style*="background:var(--brand-success)"] {color:#071409 !important}
+  #appLockScreen {
     position: fixed;
     inset: 0;
     background: var(--bg-main);
@@ -1059,21 +1075,9 @@ html.omb-boot-locked .top-bar { visibility: hidden !important; }
   #lockHelp { margin-top:12px; font-size:.85rem; line-height:1.5; color:var(--text-secondary); }
   #lockHelp summary,#lockHelp a { display:block; padding:12px 0; cursor:pointer; color:var(--text-primary); }
   #lockHelp button { min-height:44px; width:100%; }
-  #accentPalette { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
-  #accentPalette button { width:38px; height:38px; border-radius:50%; border:2px solid var(--surface-border); color:white; font-size:15px; font-weight:700; cursor:pointer; transition:transform 0.15s ease, box-shadow 0.15s ease; display:inline-flex; align-items:center; justify-content:center; }
-  #accentPalette button:hover { transform:scale(1.08); }
-  #accentPalette button[aria-pressed=true] { outline:2px solid var(--text-primary); outline-offset:2px; transform:scale(1.06); }
-  .omb-modern-input { flex:1; min-width:0; width:100%; padding:10px 14px; border-radius:10px; background:var(--bg-main); border:1px solid var(--surface-border); color:var(--text-primary); font-size:0.84rem; font-family:inherit; outline:none; transition:border-color 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease; }
-  .omb-modern-input:focus { border-color:var(--brand-accent); box-shadow:0 0 0 3px color-mix(in srgb, var(--brand-accent) 22%, transparent); }
-  .omb-modern-input:disabled { opacity:0.48; cursor:not-allowed; background:var(--surface-elevated); }
-  #btnPwaLinkExisting:disabled, #btnPwaSignIn:disabled { opacity:0.45; cursor:not-allowed; pointer-events:none; }
-  .omb-accent-trigger { width:44px; height:44px; border-radius:50%; border:2px solid var(--surface-border); cursor:pointer; flex-shrink:0; box-shadow:0 2px 10px rgba(0,0,0,0.22); transition:transform 0.15s ease, box-shadow 0.15s ease; position:relative; }
-  .omb-accent-trigger:hover { transform:scale(1.06); box-shadow:0 0 0 3px color-mix(in srgb, var(--brand-accent) 28%, transparent); }
-  .omb-cp-panel { max-width:360px !important; padding:22px !important; display:flex; flex-direction:column; gap:14px; background:var(--surface-light); }
-  .omb-cp-sv { width:100%; height:168px; border-radius:12px; position:relative; cursor:crosshair; touch-action:none; overflow:hidden; border:1px solid var(--surface-border); }
-  .omb-cp-sv-thumb { width:16px; height:16px; border-radius:50%; border:2.5px solid #fff; box-shadow:0 0 0 1.5px rgba(0,0,0,0.55); position:absolute; transform:translate(-50%,-50%); pointer-events:none; }
-  .omb-cp-hue { width:100%; height:18px; border-radius:99px; background:linear-gradient(to right,#f00 0%,#ff0 17%,#0f0 33%,#0ff 50%,#00f 67%,#f0f 83%,#f00 100%); position:relative; cursor:ew-resize; touch-action:none; border:1px solid var(--surface-border); }
-  .omb-cp-hue-thumb { width:18px; height:18px; border-radius:50%; border:2.5px solid #fff; box-shadow:0 0 0 1.5px rgba(0,0,0,0.55); position:absolute; top:50%; transform:translate(-50%,-50%); pointer-events:none; }
+  #accentPalette { display:flex; flex-wrap:wrap; gap:6px; margin-top:12px; }
+  #accentPalette button { width:44px; height:44px; border-radius:50%; border:3px solid var(--surface-light); color:white; font-size:18px; cursor:pointer; }
+  #accentPalette button[aria-pressed=true] { outline:2px solid var(--text-primary); }
   #publishedRelease:not([hidden]) { display:flex; gap:10px; flex-wrap:wrap; align-items:center; padding:6px 14px; border:1px solid var(--surface-border); border-radius:14px; background:var(--surface-light); margin-bottom:12px; }
   #publishedRelease a { color:inherit; text-decoration:underline; }
   #dismissRelease { margin-left:auto; background:none; color:inherit; font-size:22px; width:44px; height:44px; border:none; cursor:pointer; }
@@ -1711,6 +1715,8 @@ window.addEventListener('error', function(ev) {
 
     <button class="btn-primary" style="width:100%; padding:13px; margin-top:16px;" onclick="verifyUnlockPin()">Reveal Dashboard</button>
     
+    <button type="button" class="btn-outline btn-sm" id="lockReconnect" hidden style="margin-top:10px;width:100%" onclick="recheckPrivacy()">Reconnect Google Sheets</button>
+    <div id="lockConnectionStatus" role="status" style="margin-top:6px;font-size:.8rem"></div>
     <details id="lockHelp" ontoggle="if(this.open)setupRecovery()">
       <summary>Forgot your PIN or passphrase?</summary>
       <div id="sheetRecovery" hidden>
@@ -1862,14 +1868,31 @@ window.addEventListener('error', function(ev) {
   </header>
 
   <main class="content-container">
+    <div class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="queueInspectorTitle" id="queueInspector" style="display:none">
+      <div class="modal-box" style="max-width:640px">
+        <div style="display:flex;align-items:center;justify-content:space-between">
+          <h3 id="queueInspectorTitle" class="modal-title">Pending changes</h3>
+          <button class="btn-outline btn-sm" onclick="closeModal('queueInspector')">Close</button>
+        </div>
+        <p id="queueInspectorStatus" role="status" style="font-size:.84rem"></p>
+        <div id="queueItems" style="max-height:52vh;overflow:auto"></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+          <button class="btn-primary btn-sm" onclick="ombManualFlushOfflineQueue()">Sync now</button>
+          <button class="btn-outline btn-sm" onclick="ombDownloadQueuedBackup()">Backup (.json)</button>
+        </div>
+      </div>
+    </div>
     <div id="ombOfflineBanner" role="status" aria-live="polite">
       <span><i class="fa-solid fa-cloud-arrow-up" style="margin-right:6px;"></i><span id="ombOfflineBannerText">Offline Mode — entries queued for sync</span></span>
       <div style="display:flex; gap:6px; align-items:center;">
+        <button type="button" class="btn-outline btn-sm" onclick="ombInspectQueue()" style="font-size:.75rem;padding:4px 10px;">View changes</button>
         <button type="button" class="btn-outline btn-sm" id="btnFlushOfflineQueue" onclick="ombManualFlushOfflineQueue()" style="font-size:0.75rem; padding:4px 10px;">Sync Now</button>
         <button type="button" class="btn-outline btn-sm" onclick="ombDownloadQueuedBackup()" style="font-size:0.75rem; padding:4px 10px;">Backup (.json)</button>
       </div>
     </div>
-    <div id="bootErrorBanner" style="display:none; margin-bottom:12px; padding:10px 14px; border-radius:8px; background:rgba(218,54,51,0.15); border:1px solid rgba(218,54,51,0.5); color:#ff7b72; font-size:0.82rem; font-weight:600;"></div>
+    <div id="liveCacheWarning" role="status" hidden style="padding:10px;color:var(--brand-warn)">Offline snapshot unavailable. Keep this device online and check pending changes before closing.</div>
+    <div id="sheetUnavailable"  role="status" hidden style="padding:10px;color:var(--brand-warn)">Balances unavailable. Reconnect in Cloud &amp; Sync to load the linked Sheet.</div>
+    <div id="bootErrorBanner"  style="display:none; margin-bottom:12px; padding:10px 14px; border-radius:8px; background:rgba(218,54,51,0.15); border:1px solid rgba(218,54,51,0.5); color:#ff7b72; font-size:0.82rem; font-weight:600;"></div>
     <aside id="publishedRelease" hidden role="status">
         <strong>Update available</strong>
         <a id="publishedReleaseLink" target="_blank" rel="noopener noreferrer" onclick="openTrustedPage(event)"></a>
@@ -1993,7 +2016,7 @@ window.addEventListener('error', function(ev) {
   </div>
           <div style="margin-top:18px; padding-top:14px; border-top:1px solid var(--surface-border); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
             <div>
-              <div style="font-size:0.75rem; color:var(--text-secondary);">Safe Daily Spend Remaining (Month)</div>
+              <div style="font-size:0.75rem; color:var(--text-secondary);">Remaining cash budget per day (estimate)</div>
               <div style="font-size:1.15rem; font-weight:800; color:var(--brand-accent);" id="dashSafeDaily">₹1,531 / day (17d left)</div>
             </div>
             <button class="btn-outline btn-sm" onclick="openBudgetModal()"><i class="fa-solid fa-sliders"></i> Configure Budgets</button>
@@ -2748,7 +2771,7 @@ window.addEventListener('error', function(ev) {
             <button class="regex-clear-btn" onclick="setVal('histSearch',''); filterTable('historyTable','');" title="Clear" aria-label="Clear"><i class="fa-solid fa-xmark"></i></button>
           </div>
         </div>
-        <div class="table-scroll-wrap">
+        <div class="table-scroll-wrap" role="region" aria-label="History records" tabindex="0">
           <table class="data-table" id="historyTable">
             <thead><tr>
               <th onclick="sortTable('historyTable', 0, true, false)">Deleted At <i class="fa-solid fa-sort"></i></th>
@@ -2812,19 +2835,9 @@ window.addEventListener('error', function(ev) {
                 <button type="button" class="btn-primary btn-sm" id="btnPwaReconnectBar" onclick="pwaReconnectAction()" style="display:none;"><i class="fa-solid fa-rotate"></i> Reconnect</button>
                 <button type="button" class="btn-outline btn-sm" id="btnPwaSignOut" onclick="openPwaDisconnectModal()" style="display:none;"><i class="fa-solid fa-pause"></i> Pause Sync</button>
                 <button type="button" class="btn-outline btn-sm" onclick="pwaCopySheetLinkAction()"><i class="fa-regular fa-copy"></i> Copy Sheet URL</button>
-                <a class="btn-outline btn-sm" id="btnPwaOpenSheet" href="#" target="_blank" rel="noopener noreferrer" onclick="openTrustedPage(event)" style="display:none; text-decoration:none;"><i class="fa-solid fa-table"></i> Open Sheet</a>
+                <a class="btn-outline btn-sm" id="btnPwaOpenSheet" href="#" target="_blank" rel="noopener" style="display:none; text-decoration:none;"><i class="fa-solid fa-table"></i> Open Sheet</a>
                 <button type="button" class="btn-outline btn-sm" id="btnPwaUnlinkSheet" onclick="openPwaUnlinkModal()" style="display:none; border-color:rgba(218,54,51,0.5); color:var(--brand-danger);"><i class="fa-solid fa-link-slash"></i> Unlink Sheet</button>
               </div>
-            </div>
-          </div>
-
-          <div id="pwaRelinkPrevBox" style="display:none; background:rgba(0,145,255,0.08); border:1px solid rgba(0,145,255,0.32); border-radius:10px; padding:10px 12px; margin-bottom:12px; font-size:0.8rem;">
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
-              <div>
-                <div style="font-weight:700; color:var(--text-primary);"><i class="fa-solid fa-clock-rotate-left" style="color:var(--brand-accent)"></i> Previously Linked Sheet Found</div>
-                <div id="pwaRelinkPrevTitle" style="color:var(--text-secondary); font-size:0.75rem; margin-top:2px;"></div>
-              </div>
-              <button type="button" class="btn-primary btn-sm" id="btnPwaRelinkPrev" onclick="pwaRelinkPreviousSheetAction()"><i class="fa-solid fa-link"></i> Re-link Previous Sheet</button>
             </div>
           </div>
 
@@ -2849,7 +2862,7 @@ window.addEventListener('error', function(ev) {
               </div>
               <div style="font-size:0.76rem; color:var(--text-secondary); line-height:1.45; margin-bottom:8px;">Already have an OpenMoneybook Sheet from Google Apps Script or another device? Paste its URL or ID below. Extra Sheets authorization is requested <strong>only</strong> if Google blocks access (<code>403</code>) to that pre-existing file.</div>
               <div style="display:flex; gap:8px;">
-                <input type="text" id="pwaExistingSheetInput" class="omb-modern-input" aria-label="Existing Google Sheet URL or ID" placeholder="https://docs.google.com/spreadsheets/d/... or Sheet ID">
+                <input type="text" id="pwaExistingSheetInput" aria-label="Existing Google Sheet URL or ID" placeholder="https://docs.google.com/spreadsheets/d/... or Sheet ID">
                 <button type="button" id="btnPwaLinkExisting" class="btn-outline btn-sm" onclick="pwaLinkExistingSheetAction()" style="white-space:nowrap;">Link Sheet</button>
               </div>
               <div id="pwaOpt2LockNote" style="display:none; margin-top:8px; font-size:0.72rem; color:var(--text-secondary); font-style:italic;">Unlink your active Sheet above first to link a different existing Sheet.</div>
@@ -2868,7 +2881,7 @@ window.addEventListener('error', function(ev) {
             <div class="form-row" style="margin-top:8px; margin-bottom:0;">
               <label for="pwaClientIdInput">Google Cloud Web OAuth Client ID</label>
               <div style="display:flex; gap:8px;">
-                <input type="text" id="pwaClientIdInput" class="omb-modern-input" placeholder="1234567890-abc...apps.googleusercontent.com">
+                <input type="text" id="pwaClientIdInput" placeholder="1234567890-abc...apps.googleusercontent.com">
                 <button type="button" class="btn-outline btn-sm" onclick="pwaSaveClientIdAction()" style="white-space:nowrap;">Save ID</button>
               </div>
               <div class="setting-hint" style="margin-bottom:0;">For permanent deployment across all users, set <code>GOOGLE_CLIENT_ID</code> in <code>pwa-config.js</code> on GitHub.</div>
@@ -2876,7 +2889,7 @@ window.addEventListener('error', function(ev) {
             <div class="form-row" style="margin-top:10px; margin-bottom:0;">
               <label for="pwaRedirectUriInput">Android APK OAuth Redirect URI (GitHub Pages Callback)</label>
               <div style="display:flex; gap:8px;">
-                <input type="text" id="pwaRedirectUriInput" class="omb-modern-input" placeholder="https://username.github.io/repo/oauth-callback.html">
+                <input type="text" id="pwaRedirectUriInput" placeholder="https://username.github.io/repo/oauth-callback.html">
                 <button type="button" class="btn-outline btn-sm" onclick="pwaSaveRedirectUriAction()" style="white-space:nowrap;">Save URI</button>
               </div>
               <div class="setting-hint" style="margin-bottom:0;">Add this exact URL under <strong>Authorized redirect URIs</strong> in Google Cloud Console so Android APK sign-in completes via Chrome.</div>
@@ -2956,8 +2969,7 @@ window.addEventListener('error', function(ev) {
           <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:12px;">
             <div style="flex:1 1 260px;min-width:0">
             <div class="color-group">
-              <input type="hidden" id="cfgColor" value="#0091ff">
-              <button type="button" id="accentPickerBtn" class="omb-accent-trigger" aria-label="Open modern custom accent color picker" title="Choose custom accent color" onclick="openAccentColorPicker(this)"></button>
+              <div class="color-picker-wrapper"><input type="color" id="cfgColor" aria-label="Custom accent color" oninput="renderAccents(); updateSettingsDirtyState()" onchange="updateSettingsDirtyState()"></div>
               <div>
                 <label style="margin:0; font-size:0.86rem; font-weight:600; display:block;">Accent Color</label>
                 <span style="font-size:0.72rem; color:var(--text-secondary);">Choose a swatch or tap the color for a custom shade. <output id="accentHex"></output></span>
@@ -2973,7 +2985,7 @@ window.addEventListener('error', function(ev) {
           <div class="db-link-group" style="padding:12px; gap:8px;">
             <label class="db-checkbox" style="font-size:0.82rem;"><input type="checkbox" id="dbEnableCheck" onchange="toggleDbLink()"> Unlock Direct Google Sheet Link</label>
             <div class="setting-hint" style="margin:0;">Safety switch to prevent accidentally opening or editing your raw Google Sheet database while browsing Settings.</div>
-            <a id="dbLinkBtn" href="https://docs.google.com/spreadsheets/" target="_blank" rel="noopener noreferrer" class="btn-outline btn-sm" style="text-decoration:none; opacity:0.3; pointer-events:none; width:100%; background:var(--surface-light); text-align:center; box-sizing:border-box;" onclick="openTrustedPage(event)"><i class="fa-solid fa-arrow-up-right-from-square"></i> Open Core Database</a>
+            <a id="dbLinkBtn" href="https://docs.google.com/spreadsheets/" target="_blank" rel="noopener noreferrer" class="btn-outline btn-sm" style="text-decoration:none; opacity:0.3; pointer-events:none; width:100%; background:var(--surface-light); text-align:center; box-sizing:border-box;"><i class="fa-solid fa-arrow-up-right-from-square"></i> Open Core Database</a>
           </div>
         </div>
         </div>
@@ -3170,10 +3182,11 @@ window.addEventListener('error', function(ev) {
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
             <button class="btn-outline btn-sm" onclick="openMoneySnapshotModal()"><i class="fa-solid fa-compass" style="color:var(--brand-accent)"></i> 3-Number Snapshot</button>
             <button class="btn-primary btn-sm" style="background:var(--brand-accent);" onclick="exportBlankDatabaseTemplateExcel()"><i class="fa-solid fa-file-circle-plus"></i> Blank 9-Sheet Template (.XLSX)</button>
-            <button class="btn-primary btn-sm" id="btnDownloadLiveDb" style="background:var(--brand-success); display:none;" onclick="exportCompleteDatabaseExcel()"><i class="fa-solid fa-file-excel"></i> Download Live DB (.XLSX)</button>
+            <button class="btn-outline btn-sm" onclick="exportLedgerJson()">Ledger backup (.JSON)</button>
+            <button class="btn-primary btn-sm" id="btnDownloadLiveDb"  style="background:var(--brand-success); display:none;" onclick="exportCompleteDatabaseExcel()"><i class="fa-solid fa-file-excel"></i> Download Live DB (.XLSX)</button>
             <button class="btn-primary btn-sm" style="background:var(--brand-danger);" onclick="exportFullReportPdf()"><i class="fa-solid fa-file-pdf"></i> Full Report (.PDF)</button>
-            <button class="btn-outline btn-sm" onclick="el('fullDbExcelInput').click()"><i class="fa-solid fa-upload"></i> Import / Restore (.XLSX)</button>
-            <input type="file" id="fullDbExcelInput" accept=".xlsx,.xls" style="display:none;" onchange="importCompleteDatabaseExcel(event)">
+            <button class="btn-outline btn-sm" onclick="el('fullDbExcelInput').click()"><i class="fa-solid fa-upload"></i> Import / Restore (.XLSX, .JSON)</button>
+            <input type="file" id="fullDbExcelInput" accept=".xlsx,.xls,.json" style="display:none;" onchange="importCompleteDatabaseExcel(event)">
           </div>
         </div>
         <div class="edu-disclaimer-bar">
@@ -3216,12 +3229,12 @@ window.addEventListener('error', function(ev) {
 
         <div id="helpManualSections">
 <details class="help-topic-card" id="help-sec-setup" open>
-            <summary><span><i class="fa-solid fa-rocket" style="color:var(--brand-success)"></i> 1. Zero-Config 3-Minute Setup &amp; Google Authorization Guide</span><span class="table-chip" style="font-size:0.68rem;">Start Here</span></summary>
+            <summary><span><i class="fa-solid fa-rocket" style="color:var(--brand-success)"></i> 1. Setup &amp; Google Authorization Guide</span><span class="table-chip" style="font-size:0.68rem;">Start Here</span></summary>
             <div class="help-topic-body">
-              <strong>Option A — Fastest (Template Sheet):</strong> Open the shared Template Google Sheet &rarr; click <code>File &rarr; Make a copy</code>. Both the 9-sheet database and the bound Apps Script copy automatically.<br>
-              <strong>Option B — Fresh Install:</strong> Click <em>Blank 9-Sheet Template (.XLSX)</em> above, upload to Google Drive, open with Google Sheets (<code>File &rarr; Save as Google Sheets</code>), open <code>Extensions &rarr; Apps Script</code>, paste <code>Code.gs</code> (leave <code>SPREADSHEET_ID = "MASKED-SHEET-ID"</code> — it auto-detects the bound spreadsheet!), create an HTML file named <code>Index</code> and paste <code>Index.html</code>.<br>
+              <strong>Existing ledger</strong> Keep its spreadsheet ID and use Reconnect Google Sheets. Work on a separate copy for upgrade testing.<br>
+              <strong>Fresh Apps Script install</strong> In a new private Sheet, open Extensions and Apps Script. Copy <code>Code.gs</code>, <code>Index.html</code> and <code>appsscript.json</code>. Run <code>setupSheets</code> before deploying.<br>
               <strong>Deploying as Your Personal Web App:</strong> Click <code>Deploy &rarr; New deployment &rarr; Web app</code>, set <em>Execute as: Me</em> and <em>Who has access: Only myself</em>.<br>
-              <strong>Why Google Shows "Google hasn't verified this app":</strong> Because you are running your own private copy of the script under your own Google account, Google displays a standard warning. Click <code>Advanced &rarr; Go to [Project Name] (unsafe) &rarr; Allow</code>. Thanks to <code>@OnlyCurrentDoc</code>, the script only accesses this single spreadsheet.
+              <strong>Google permissions</strong> Run <code>setupSheets</code> from your bound project and verify the <code>SHEET_ID</code> property. The Apps Script manifest requests spreadsheet access and your email. Only approve code and permissions you have reviewed.
             </div>
           </details>
 
@@ -3232,7 +3245,7 @@ window.addEventListener('error', function(ev) {
               &bull; <strong>Liquid Cash Vaults &amp; Emergency Runway:</strong> Counts only accounts marked <code>IsLiquid = true</code> (excluding Brokerage/Retirement/Locked FD) divided by your average monthly spend across the last 3&ndash;6 <em>completed</em> calendar months (never distorted by the partial current month).<br>
               &bull; <strong>Monthly Savings Rate:</strong> <code>(Monthly Income &minus; Monthly Expenses) &divide; Monthly Income</code>. Strictly excludes <code>HELP_GIVEN</code>, <code>PAID_BACK</code>, and <code>RECEIVED_BACK</code> so friend IOUs never skew your rate.<br>
               &bull; <strong>Freedom Health Score (0&ndash;100):</strong> Educational heuristic weighting Savings Rate (30 pts), Emergency Runway &ge; 6 mo (25 pts), Low Debt-to-Asset Ratio (25 pts), and Invested Asset Share (20 pts).<br>
-              &bull; <strong>50/30/20 Allocation &amp; Safe Daily Spend:</strong> Splits monthly expenses into Essential Needs (&le;50%), Lifestyle Wants (&le;30%), and Savings (&ge;20%) and computes remaining safe spend per day.<br>
+              &bull; <strong>50/30/20 Allocation &amp; Daily budget estimate:</strong> Splits monthly expenses into Essential Needs (&le;50%), Lifestyle Wants (&le;30%), and Savings (&ge;20%) and computes remaining safe spend per day.<br>
               &bull; <strong>Interactive Doughnut Charts:</strong> Hover or tap any slice or legend item to spotlight it; move away or tap outside to reset.
             </div>
           </details>
@@ -3330,7 +3343,7 @@ window.addEventListener('error', function(ev) {
             <div class="help-topic-body">
               &bull; <strong>9-Sheet Schema (v2.0):</strong> <code>Transactions</code> (includes <code>LinkedSplitID</code> &amp; <code>LinkedLiabilityID</code>), <code>Accounts</code> (includes <code>IsLiquid</code>), <code>Liabilities</code> (includes <code>OpeningBalance</code> &amp; <code>AsOfDate</code>), <code>Investments</code> (includes <code>Currency</code>), <code>Splits</code>, <code>Goals</code>, <code>PendingReview</code>, <code>History</code>, and <code>Config</code>.<br>
               &bull; <strong>Long-Term Scaling (Annual Archive):</strong> Use the <strong>Annual Transaction Archive</strong> card in <strong>Settings</strong> after several years of data to move old transactions into per-year <code>Archived_Transactions_YYYY</code> sheets while automatically rolling Vault balances and Loan opening balances forward atomically.<br>
-              &bull; <strong>Hardened Security:</strong> Uses <code>@OnlyCurrentDoc</code>, sheet-name whitelisting, server-side formula-injection sanitization, delegated <code>data-action</code> listeners (zero inline XSS), timezone-safe local date parsing, UUID record IDs, and key-level Config patching.
+              &bull; <strong>Access controls</strong> Use a private, owner-only deployment. The privacy screen covers displayed data. Local storage and backups contain readable financial information.
             </div>
           </details>
 
@@ -3834,7 +3847,7 @@ window.addEventListener('error', function(ev) {
 <div class="modal-backdrop" role="dialog" aria-modal="true" id="loanModal" style="display: none;"><div class="modal-box"><div style="display:flex; justify-content:space-between; margin-bottom:20px;"><h3 style="margin:0;" id="loanModalTitle">Add Liability</h3><i class="fa-solid fa-xmark" style="cursor:pointer; font-size:1.4rem; padding: 5px;" onclick="closeModal('loanModal')"></i></div><div class="form-row"><label for="lName">Loan Name</label><input type="text" id="lName" required=""></div><div class="form-row"><label for="lPrin">Principal</label><input type="number" id="lPrin" required="" min="1"></div><div class="form-row"><label for="lRate">Interest % (Annual)</label><input type="number" id="lRate" step="0.1" required=""></div><div class="form-row"><label for="lTen">Tenure (Months)</label><input type="number" id="lTen" required="" min="1"></div><div class="form-row"><label for="lCat">Linked Category</label><input type="text" id="lCat" placeholder="e.g. Home Loan EMI" required=""></div><div class="form-row"><label for="lStartDate">Start Date</label><input type="date" id="lStartDate"></div><div class="form-row"><label for="lContractualEmi">Bank / Contractual EMI (Optional)</label><input type="number" id="lContractualEmi" step="0.01" min="0" placeholder="Leave blank to auto-calculate from Principal, Rate &amp; Tenure"><div class="setting-hint" style="margin:3px 0 0 0;">Useful when logging an already-active or floating-rate loan whose bank EMI differs from the standard formula (e.g. residual final installment).</div></div><button class="btn-primary" style="width:100%; padding:14px;" onclick="submitRecord('Liabilities', 'loanModal')">Save Liability</button></div></div>
 
 <!-- Investment Modal -->
-<div class="modal-backdrop" role="dialog" aria-modal="true" id="invModal" style="display: none;"><div class="modal-box"><div style="display:flex; justify-content:space-between; margin-bottom:20px;"><h3 style="margin:0;" id="invModalTitle">Add Asset</h3><i class="fa-solid fa-xmark" style="cursor:pointer; font-size:1.4rem; padding: 5px;" onclick="closeModal('invModal')"></i></div><div class="form-row"><label for="iName">Investment Name</label><input type="text" id="iName" required="" placeholder="e.g. Global Index ETF"></div><div class="form-row"><label for="iCat">Category</label><select id="iCat" onchange="handleAssetChange()" required=""><option value="Equity">Equity</option><option value="ETF">ETF</option><option value="Mutual Fund">Mutual Fund</option><option value="Gold">Gold</option><option value="Silver">Silver</option><option value="FD">FD</option></select></div><div class="form-row" id="iExchangeGrp"><label for="iExchange">Exchange (e.g., NASDAQ, NYSE, LSE, NSE)</label><input type="text" id="iExchange" placeholder="e.g. NASDAQ"></div><div class="form-row" id="iTickGrp"><label for="iTick">Stock Symbol</label><input type="text" id="iTick" placeholder="e.g. VTI"></div><div class="form-row"><label for="iCurrency">Asset Currency (Auto FX Converted)</label><select id="iCurrency" onchange="togglePurchaseFxField()"><option value="USD">USD ($)</option><option value="EUR">EUR (€)</option><option value="GBP">GBP (£)</option><option value="INR">INR (₹)</option><option value="AUD">AUD (A$)</option><option value="CAD">CAD (C$)</option><option value="SGD">SGD (S$)</option><option value="AED">AED</option><option value="JPY">JPY (¥)</option></select></div><div class="form-row" id="iPurchaseFxGrp" style="display:none;"><label for="iPurchaseFx">Historical Purchase FX Rate (Required for foreign currency — locks cost basis)</label><input type="number" id="iPurchaseFx" step="0.0001" min="0" placeholder="e.g. 1.08 (1 unit of asset currency in your base currency)"><div class="setting-hint" style="margin:3px 0 0 0;">Locks historical Invested Value at your actual buy-time exchange rate while Current Value tracks live FX.</div></div><div class="form-row"><label for="iQty">Quantity</label><input type="number" id="iQty" step="0.01" required="" min="0.01"></div><div class="form-row"><label for="iAvg">Average Buy Price</label><input type="number" id="iAvg" step="0.01" required="" min="0"></div><div class="form-row" id="iSpotGrp" style="display:none;"><label for="iSpotPrice">Current Market / Spot Price (Optional — defaults to Buy Price)</label><input type="number" id="iSpotPrice" step="0.01" min="0" placeholder="e.g. current gold/silver rate per unit"></div><button class="btn-primary" style="width:100%; padding:14px;" onclick="submitRecord('Investments', 'invModal')">Save Asset</button></div></div>
+<div class="modal-backdrop" role="dialog" aria-modal="true" id="invModal" style="display: none;"><div class="modal-box"><div style="display:flex; justify-content:space-between; margin-bottom:20px;"><h3 style="margin:0;" id="invModalTitle">Add Asset</h3><i class="fa-solid fa-xmark" style="cursor:pointer; font-size:1.4rem; padding: 5px;" onclick="closeModal('invModal')"></i></div><div class="form-row"><label for="iName">Investment Name</label><input type="text" id="iName" required="" placeholder="e.g. Global Index ETF"></div><div class="form-row"><label for="iCat">Category</label><select id="iCat" onchange="handleAssetChange()" required=""><option value="Equity">Equity</option><option value="ETF">ETF</option><option value="Mutual Fund">Mutual Fund</option><option value="Gold">Gold</option><option value="Silver">Silver</option><option value="FD">FD</option></select></div><div class="form-row" id="iExchangeGrp"><label for="iExchange">Exchange (e.g., NASDAQ, NYSE, LSE, NSE)</label><input type="text" id="iExchange" placeholder="e.g. NASDAQ"></div><div class="form-row" id="iTickGrp"><label for="iTick">Stock Symbol</label><input type="text" id="iTick" placeholder="e.g. VTI"></div><div class="form-row"><label for="iCurrency">Asset Currency (Auto FX Converted)</label><select id="iCurrency" onchange="togglePurchaseFxField()"><option value="USD">USD ($)</option><option value="EUR">EUR (€)</option><option value="GBP">GBP (£)</option><option value="INR">INR (₹)</option><option value="AUD">AUD (A$)</option><option value="CAD">CAD (C$)</option><option value="SGD">SGD (S$)</option><option value="AED">AED</option><option value="JPY">JPY (¥)</option></select></div><div class="form-row" id="iPurchaseFxGrp" style="display:none;"><label for="iPurchaseFx">Historical Purchase FX Rate (Required for foreign currency — locks cost basis)</label><input type="number" id="iPurchaseFx" step="0.0001" min="0" placeholder="e.g. 1.08 (1 unit of asset currency in your base currency)"><div class="setting-hint" style="margin:3px 0 0 0;">Locks historical Invested Value at your actual buy-time exchange rate while Current Value tracks live FX.</div></div><div class="form-row"><label for="iQty">Quantity</label><input type="number" id="iQty" step="0.01" required="" min="0.01"></div><div class="form-row"><label for="iAvg">Average Buy Price</label><input type="number" id="iAvg" step="0.01" required="" min="0"></div><div class="form-row" id="iSpotGrp" style="display:none;"><label for="iSpotPrice">Current price in base currency (optional)</label><input type="number" id="iSpotPrice" step="0.01" min="0" placeholder="e.g. current gold/silver rate per unit"></div><button class="btn-primary" style="width:100%; padding:14px;" onclick="submitRecord('Investments', 'invModal')">Save Asset</button></div></div>
 
 <!-- Financial Goal Modal -->
 <div class="modal-backdrop" role="dialog" aria-modal="true" id="goalModal" style="display: none;">
@@ -4498,7 +4511,9 @@ function safeNum(val, fallback = 0) {
     const parts = s.split(',');
     // Single comma with 1-2 trailing digits (or 3 digits for 3-decimal currencies like KWD/BHD/OMR when prefix < 1000 and non-zero fractional)
     const activeDec = (typeof getCurrencyDecimals === 'function') ? getCurrencyDecimals() : 2;
-    if (parts.length === 2 && parts[1].length >= 1 && parts[1].length <= 2) {
+    if (parts.length===2 && parts[0]==='0' && parts[1].length===3) {
+      s=parts.join('.');
+    } else if (parts.length === 2 && parts[1].length >= 1 && parts[1].length <= 2) {
       s = parts[0] + '.' + parts[1];
     } else if (parts.length === 2 && parts[1].length === 3 && (parts[0].length >= 4 || (activeDec === 3 && !/^000$/.test(parts[1])))) {
       s = parts[0] + '.' + parts[1];
@@ -4721,6 +4736,7 @@ function focusPieSlice(chartKey, sliceIdx, legendContainerId) {
   chart.update();
 
   const container = el(legendContainerId);
+  if(container){container.tabIndex=0;container.setAttribute('role','region');container.setAttribute('aria-label','Chart legend');}
   if (container) {
     const items = container.querySelectorAll('.pie-legend-item');
     items.forEach((node, i) => {
@@ -4748,6 +4764,7 @@ function clearPieFocus(chartKey, legendContainerId) {
   chart.update();
 
   const container = el(legendContainerId);
+  if(container){container.tabIndex=0;container.setAttribute('role','region');container.setAttribute('aria-label','Chart legend');}
   if (container) {
     container.querySelectorAll('.pie-legend-item').forEach(node => {
       node.classList.remove('slice-focused', 'slice-dimmed');
@@ -4757,6 +4774,7 @@ function clearPieFocus(chartKey, legendContainerId) {
 
 function renderCustomPieLegend(chartKey, legendContainerId) {
   const container = el(legendContainerId);
+  if(container){container.tabIndex=0;container.setAttribute('role','region');container.setAttribute('aria-label','Chart legend');}
   const chart = chartsRepo[chartKey];
   if (!container) return;
   if (!chart || !chart.data || !chart.data.labels || !chart.data.labels.length) {
@@ -6274,16 +6292,35 @@ function getInitialDemoState() {
 };
 }
 
+let lastLocalSnapshot = '';
 function saveLocalSandboxState() {
   if (isGasEnv()) return;
+  const key='FINANCE_FREEDOM_SANDBOX_DB_V12';
+  let previous=lastLocalSnapshot;
   try {
-    localStorage.setItem('FINANCE_FREEDOM_SANDBOX_DB_V12', JSON.stringify(db));
-  } catch (e) { console.warn("LocalStorage unavailable:", e); }
+    const saved=localStorage.getItem(key)||'';
+    previous=saved||previous;
+    if(lastLocalSnapshot && saved && saved!==lastLocalSnapshot) throw Error('Another tab changed local data.');
+    const payload=JSON.stringify(db);
+    localStorage.setItem(key,payload);
+    if(localStorage.getItem(key)!==payload) throw Error('Storage readback failed.');
+    lastLocalSnapshot=payload;
+    return true;
+  } catch (error) {
+    if(previous) {
+      db=hydrateApplicationPayload(JSON.parse(previous));
+      lastLocalSnapshot=previous;
+      for (const key of Object.keys(archivedYearCache)) delete archivedYearCache[key];
+      setTimeout(()=>{parseConfig();refreshUI();},0);
+    }
+    const text='Local save failed. Changes are not saved. Check space and other tabs before retrying.';
+    const banner=el('bootErrorBanner');
+    if(banner){banner.textContent=text;banner.style.display='block';}
+    showToast(text,false);
+    throw Error(text);
+  }
 }
 
-
-
-// ==================== STAGING & REVIEW QUEUE SYSTEM ====================
 function updateStagingBadges() {
   const pending = db.PendingReview || [];
   const cnt = pending.length;
@@ -6433,7 +6470,7 @@ function approveStagingEntry(idx) {
   }
 
   const approvedTxn = {
-    TransactionID: getMicroID('TXN'),
+    TransactionID: 'REVIEW-'+item.EntryID, _reviewVersion:item.UpdatedAt||'',
     Date: item.Date || new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16),
     Type: item.Type || 'EXPENSE',
     Category: item.Type === 'TRANSFER' ? '' : (item.Category || 'Miscellaneous'),
@@ -6466,6 +6503,8 @@ function approveStagingEntry(idx) {
         showToast(friendly, false);
         backgroundSync(true);
       }).withSuccessHandler(res => {
+        const reply=typeof res==='string'?JSON.parse(res):res;
+        if(reply?.queued || reply?.ok===false){setSyncStatus(reply.queued?'queued':'error');showToast(reply.error||'Approval pending. Check View changes.',false);return;}
         setSyncStatus('synced');
         let ts = '';
         try { const p = typeof res === 'string' ? JSON.parse(res) : res; if (p && p.updatedAt) ts = p.updatedAt; } catch (e) {}
@@ -6497,7 +6536,7 @@ function discardStagingEntry(idx) {
       showToast('Staged entry removed');
     };
     if (isGasEnv()) {
-      gasRun('deleteRecord', ['PendingReview', 'EntryID', entryId, expectedTok], finalizeDiscard);
+      gasRun('deleteToHistory', ['PendingReview', 'EntryID', entryId, expectedTok,'Review '+entryId], () => backgroundSync(true));
     } else {
       finalizeDiscard();
     }
@@ -6522,7 +6561,7 @@ function approveAllStagingEntries() {
     );
     if (amt > 0 && !sameAccTransfer) {
       approvedList.push({
-        TransactionID: getMicroID('TXN') + '-' + idx,
+        TransactionID: 'REVIEW-'+item.EntryID, _reviewVersion:item.UpdatedAt||'',
         Date: item.Date || new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16),
         Type: item.Type || 'EXPENSE',
         Category: item.Type === 'TRANSFER' ? '' : (item.Category || 'Miscellaneous'),
@@ -6566,17 +6605,17 @@ function approveAllStagingEntries() {
   if (isGasEnv()) {
     const allUpdatedAtById = {};
     const sendApproveChunk = (offset) => {
-      const txChunk = approvedList.slice(offset, offset + 500);
-      const idChunk = approvedEntryIds.slice(offset, offset + 500);
+      const txChunk = approvedList.slice(offset, offset + 75);
+      const idChunk = approvedEntryIds.slice(offset, offset + 75);
       if (!txChunk.length) return;
-      const isLast = (offset + 500 >= approvedList.length);
+      const isLast = (offset + 75 >= approvedList.length);
       gasRun('approveAllPendingRecords', [JSON.stringify(txChunk), JSON.stringify(idChunk)], (res) => {
         try {
           const parsed = typeof res === 'string' ? JSON.parse(res) : res;
           if (parsed && parsed.updatedAtById) Object.assign(allUpdatedAtById, parsed.updatedAtById);
         } catch (e) {}
         if (isLast) applyLocalApproveAll({ ok: true, updatedAtById: allUpdatedAtById });
-        else sendApproveChunk(offset + 500);
+        else sendApproveChunk(offset + 75);
       });
     };
     sendApproveChunk(0);
@@ -6586,16 +6625,19 @@ function approveAllStagingEntries() {
 }
 
 function clearAllStagingEntries() {
-  const pending = db.PendingReview || [];
+  const pending = (db.PendingReview || []).map(row=>({...row}));
   if (!pending.length) return;
   customConfirm(`Discard all ${pending.length} pending entries in the Review Tab? (Archived to History)`, () => {
+    if (isGasEnv()) {
+      const ids=pending.map(it=>({id:it.EntryID,version:it.UpdatedAt||''}));
+      gasRun('clearAllPendingRecords',[JSON.stringify(ids)],()=>backgroundSync(true));
+      return;
+    }
+    if (JSON.stringify(pending)!==JSON.stringify(db.PendingReview))return showToast('Review changed. Check again.',false);
     pending.forEach(it => logDeletionToHistory('PendingReview', it.EntryID, `Review: ${it.Type} ${formatRawINR(it.Amount)} — ${it.Notes || it.Category || ''}`, it));
     db.PendingReview = [];
     saveLocalSandboxState();
     renderStagingQueue();
-    if (isGasEnv() && typeof google.script.run.clearAllPendingRecords === 'function') {
-      gasRun('clearAllPendingRecords', []);
-    }
     showToast('Review Tab cleared');
   });
 }
@@ -7100,21 +7142,21 @@ function extractStatementAmount(withoutDateLine) {
   // Remove reference / ID tokens and secondary fee/tax/balance columns before scanning amounts
   const cleaned = String(withoutDateLine || '')
     .replace(/\b(?:ref|txn|utr|chq|no|id)[\s.:#-]*\d+(?:[.,]\d+)?\b/gi, ' ')
-    .replace(/\b(?:fee|fees|charge|charges|gst|tax|closing\s*bal(?:ance)?|avail(?:able)?\s*bal(?:ance)?|bal(?:ance)?)[\s.:#-]*[0-9]{1,3}(?:[,.][0-9]{2,3})*(?:[.,]\d{1,3})?\b/gi, ' ');
+    .replace(/\b(?:fee|fees|charge|charges|gst|tax|closing\s*bal(?:ance)?|avail(?:able)?\s*bal(?:ance)?|bal(?:ance)?)[\s.:#-]*[0-9]+(?:[,.][0-9]{2,3})*(?:[.,]\d{1,3})?\b/gi, ' ');
   const decMatches = cleaned.match(/(?:[0-9]{1,3}(?:[,.][0-9]{2,3})+[.,][0-9]{2,3}|\b\d+[.,]\d{2,3}\b)/g) || [];
   const nonZeroDec = decMatches.filter(tok => safeNum(tok, 0) > 0);
   if (nonZeroDec.length >= 2) {
-    // FOS-04: When >= 2 amounts appear on a bank statement row (e.g., Debit/Credit + Running Balance),
-    // pick the transaction amount (second-to-last) rather than the trailing Running Balance column!
-    return nonZeroDec[nonZeroDec.length - 2];
+    return null; // More than one possible amount needs a manual decision.
   }
   if (nonZeroDec.length === 1) {
+    const remaining=cleaned.replace(nonZeroDec[0],' ').replace(/\b0[.,]0{2,3}\b/g,' ');
+    if (/\b[1-9]\d*\b/.test(remaining)) return null;
     return nonZeroDec[0];
   }
   // Fallback: standalone integer amount (at least 1 digit, non-zero)
   const intMatches = cleaned.match(/\b\d+(?:,\d{2,3})*\b/g) || [];
   const nonZeroInt = intMatches.filter(tok => safeNum(tok, 0) > 0);
-  return nonZeroInt.length ? nonZeroInt[nonZeroInt.length - 1] : null;
+  return nonZeroInt.length===1 ? nonZeroInt[0] : null;
 }
 
 function classifyStatementCategory(line) {
@@ -7282,7 +7324,7 @@ function bootApplication() {
   if (isHttpPwaHost && !window.__ombPwaScriptsLoaded) {
     // Wait briefly for pwa-config.js + sheets-api.js to mount before initial sync (prevents Sandbox flash on linked sheets)
     setTimeout(() => {
-      if (!window.__ombInitialSyncDone) {
+      if (window.__ombPwaScriptsLoaded && !window.__ombInitialSyncDone) {
         window.__ombInitialSyncDone = true;
         backgroundSync(true);
       }
@@ -8079,7 +8121,7 @@ function refreshUI() {
     const swr = parseFloat(configMap.FireSettings.swr || 3.5);
     const fireAnnualExp = (parseFloat(configMap.FireSettings.monthlyExp) || avgMonthlyExpense || 45000) * 12;
     const fireTarget = swr > 0 ? fireAnnualExp * (100 / swr) : fireAnnualExp * 25;
-    const firePct = fireTarget > 0 ? Math.min(100, Math.max(0, (netWorth / fireTarget) * 100)) : 0;
+    const firePct = fireTarget > 0 ? Math.min(100, Math.max(0, ((netWorth - (configMap.FireSettings.excludeEmergency ? fireAnnualExp/2 : 0)) / fireTarget) * 100)) : 0;
     setText('navFireBadge', `${firePct.toFixed(0)}%`);
 
     if(viewState.tab === 'accounts') {
@@ -8259,7 +8301,10 @@ function renderDashboard(totals, firePct, cTheme) {
     savEl.textContent = isPrivacyMasked() ? '••••' : `${savingsRate.toFixed(1)}%`;
     savEl.style.color = savingsRate >= 20 ? 'var(--brand-success)' : (savingsRate >= 0 ? 'var(--brand-warn)' : 'var(--brand-danger)');
   }
-  setText('sub-sav-rate', `Net Flow: ${netCashFlow >= 0 ? '+' : ''}${formatINR(netCashFlow)}`);
+  const splitBreakdown=(totals.splitPaid || totals.recovered)
+    ? ' · Shared bills paid '+formatINR(totals.splitPaid)+' · Your share '+formatINR(totals.ownSplitCost)+' · Recovered this month '+formatINR(totals.recovered) : '';
+  setText('sub-sav-rate','Cash movement '+formatINR(netCashFlow)+splitBreakdown);
+  if(savEl)savEl.title='Savings rate uses income less gross expenses. Cash movement also includes advances, repayments and recoveries.';
   
   const runEl = el('val-runway');
   if (runEl) {
@@ -8360,7 +8405,8 @@ function renderDashboard(totals, firePct, cTheme) {
     } else {
       const daysInMo = new Date(viewState.year, viewState.month + 1, 0).getDate();
       const remDays = Math.max(1, daysInMo - nowDt.getDate() + 1);
-      const remBudget = Math.max(0, totalBudgeted - mExpense);
+      const remBudget = Math.max(0, Math.min(liquidTotal, totalBudgeted - mExpense) - (totals.scheduledOutflow||0));
+      if(el('dashSafeDaily')) el('dashSafeDaily').title=(rawBudgeted>0?'Category budgets':'70% of monthly income')+' less gross expenses, capped by liquid cash, less future outflows logged this month. Unrecorded bills are excluded.';
       setText('dashSafeDaily', `${formatINR(remBudget / remDays)} / day (${remDays}d left)`);
     }
   } else {
@@ -8542,7 +8588,7 @@ function renderFreedomEngine() {
   const mult = proj.mult;
   const leanFire = standardFire * 0.75;
   const fatFire = standardFire * 1.5;
-  const coastFire = realReturn > 0 ? (standardFire / Math.pow(1 + realReturn, coastYrs)) : standardFire;
+  const coastFire = calculateCoastTarget(standardFire,realReturn,coastYrs);
 
   const progPct = standardFire > 0 ? Math.min(100, (currCorpus / standardFire) * 100) : 0;
   const passiveMo = (currCorpus * (swr / 100)) / 12;
@@ -8724,7 +8770,9 @@ function renderAssetAnalytics() {
     let cp = isNA ? 0 : safeNum(i['Last Close'], 0);
     let dc = isNA ? 0 : safeNum(i['Daily Change'], 0);
 
-    let valInv = q * ap;
+    const cost=getInvestmentBaseCost(i);
+    isNA=isNA||cost.na||!Number.isFinite(Number(i['Last Close']));
+    let valInv = cost.na?0:cost.cost;
     let valLive = isNA ? 0 : (q * cp);
     let pl = isNA ? 0 : (valLive - valInv);
     let plPct = (!isNA && valInv > 0) ? (pl / valInv) * 100 : 0;
@@ -10090,19 +10138,19 @@ function clearHistoryByPreset(preset) {
   else if (preset === 'month') cutoff = new Date(now.getFullYear(), now.getMonth(), 1);
   else if (preset === 'year') cutoff = new Date(now.getFullYear(), 0, 1);
 
-  const toRemove = preset === 'all' ? list : list.filter(h => parseLocalDate(h.DeletedAt) >= cutoff);
+  const toRemove = preset === 'all' ? list.slice() : list.filter(h => parseLocalDate(h.DeletedAt) >= cutoff);
   if (!toRemove.length) { showToast(`No history items found for "${preset}"`); return; }
 
   customConfirm(`Permanently clear ${toRemove.length} history item(s) (${preset})?
 This cannot be undone.`, () => {
     const ids = toRemove.map(h => h.HistoryID);
-    const idSet = new Set(ids);
-    db.History = list.filter(h => !idSet.has(h.HistoryID));
-    saveLocalSandboxState();
-    if (isGasEnv()) {
-      if (preset === 'all') gasRun('clearAllHistoryRecords', []);
-      else gasRun('deleteHistoryRecords', [JSON.stringify(ids)]);
+    if(isGasEnv()){
+      gasRun('deleteHistoryRecords',[JSON.stringify(ids)],()=>backgroundSync(true));
+      return;
     }
+    const idSet = new Set(ids);
+    db.History = (db.History||[]).filter(h => !idSet.has(h.HistoryID));
+    saveLocalSandboxState();
     refreshUI();
     showToast(`Cleared ${ids.length} history item(s)`);
   }, { title: 'Clear History', btnText: 'Clear Permanently' });
@@ -10117,10 +10165,13 @@ function clearHistoryByDateRange() {
   customConfirm(`Permanently delete ${toRemove.length} history item(s) between ${fromStr} and ${toStr}?
 This cannot be undone.`, () => {
     const ids = toRemove.map(h => h.HistoryID);
+    if(isGasEnv()){
+      gasRun('deleteHistoryRecords',[JSON.stringify(ids)],()=>backgroundSync(true));
+      return;
+    }
     const idSet = new Set(ids);
     db.History = (db.History || []).filter(h => !idSet.has(h.HistoryID));
     saveLocalSandboxState();
-    if (isGasEnv()) gasRun('deleteHistoryRecords', [JSON.stringify(ids)]);
     refreshUI();
     showToast(`Deleted ${ids.length} history item(s)`);
   }, { title: 'Delete History Range', btnText: 'Delete Range' });
@@ -10415,7 +10466,7 @@ const LIVE_CACHE_KEY = 'FINANCE_OS_LIVE_CACHE_V12';
 
 function hydrateApplicationPayload(rawObj) {
   const allSheets = ['Transactions', 'Accounts', 'Liabilities', 'Investments', 'Splits', 'Goals', 'PendingReview', 'History', 'Config'];
-  const hydrated = { _sysInfo: rawObj._sysInfo || {} };
+  const hydrated = { _sysInfo: rawObj._sysInfo || {}, _sandboxArchives: rawObj._sandboxArchives || {} };
   const unpackMatrix = (matrix) => {
     if (!Array.isArray(matrix) || matrix.length <= 1) return [];
     const headers = matrix[0];
@@ -10453,19 +10504,24 @@ function hydrateApplicationPayload(rawObj) {
 function saveLiveCache(stateObj) {
   if (!isGasEnv() || isAppLocked) return;
   try {
+    if (isRealAppsScriptEnv() || !recoveryBook() || sheetIdFromUrl(stateObj._sysInfo?.dbUrl)!==recoveryBook()) return;
     if (String(configMap.SharedDeviceMode) === 'true') {
       localStorage.removeItem(LIVE_CACHE_KEY);
       return;
     }
     localStorage.setItem(LIVE_CACHE_KEY, JSON.stringify(stateObj));
-  } catch (e) {}
+    if(el('liveCacheWarning'))el('liveCacheWarning').hidden=true;
+  } catch (e) {
+    if(el('liveCacheWarning'))el('liveCacheWarning').hidden=false;
+    try {localStorage.removeItem(LIVE_CACHE_KEY);}catch(_){}
+  }
 }
 
 function clearLocalBrowserCache() {
   try {
     // F06: Only clear ephemeral read/session caches; preserve active Sheet link, pending offline queue, and Sandbox DB!
     localStorage.removeItem(LIVE_CACHE_KEY);
-    localStorage.removeItem('omb_privacy_lock_hint');
+    if (!recoveryBook() && !isAppLocked) localStorage.removeItem('omb_privacy_lock_hint');
     sessionStorage.removeItem('WF_SESSION_UNLOCKED');
     sessionStorage.removeItem('WF_UNLOCK_TIME');
     if (typeof archivedYearCache === 'object' && archivedYearCache) {
@@ -10481,10 +10537,17 @@ function loadLiveCache() {
     const raw = localStorage.getItem(LIVE_CACHE_KEY);
     const cached = raw ? JSON.parse(raw) : null;
     const id = recoveryBook();
+    const status=window.OpenMoneybookPWA?.getAuthStatus?.();
+    if(isRealAppsScriptEnv() || !status?.email || status.email!==cached?._sysInfo?.userEmail || localStorage.getItem('omb_signed_out')==='1') return null;
+    if(localStorage.getItem('omb_privacy_lock_hint')==='1' && !cached?.Config?.some(x=>x.SettingKey==='AuthEnabled'&&privacyEnabled(x.SettingValue))) return null;
     return id && cached && sheetIdFromUrl(cached._sysInfo?.dbUrl) === id ? cached : null;
   } catch (e) { return null; }
 }
 
+function showSheetUnavailable(missing) {
+  document.documentElement.classList.toggle('omb-unverified',missing);
+  if(el('sheetUnavailable'))el('sheetUnavailable').hidden=!missing;
+}
 function backgroundSync(isInitial = false, onComplete = null) {
   const btn = el('syncBtn'); if (btn) btn.classList.add('spin-anim');
   const badge = el('envModeBadge');
@@ -10496,6 +10559,7 @@ function backgroundSync(isInitial = false, onComplete = null) {
     try { storedSheetId = localStorage.getItem('omb_pwa_sheet_id') || ''; } catch (e) {}
     const hasLinkedSheet = Boolean((pwaSt && pwaSt.spreadsheetId) || storedSheetId);
     const cachedLive = hasLinkedSheet ? loadLiveCache() : null;
+    showSheetUnavailable(hasLinkedSheet && !cachedLive);
     if (hasLinkedSheet && cachedLive) {
       if (badge) {
         badge.textContent = "Sync Paused / Offline (Reconnect)";
@@ -10532,8 +10596,9 @@ function backgroundSync(isInitial = false, onComplete = null) {
     }
     try {
       let saved = null;
-      try { saved = localStorage.getItem('FINANCE_FREEDOM_SANDBOX_DB_V12'); } catch (e) {}
+      saved = localStorage.getItem('FINANCE_FREEDOM_SANDBOX_DB_V12');
       db = saved ? hydrateApplicationPayload(JSON.parse(saved)) : getInitialDemoState();
+      lastLocalSnapshot=saved||JSON.stringify(db);
       parseConfig(); applyBranding(); refreshUI();
       renderChips('Categories', 'chipCatContainer');
       renderChips('PayModes', 'chipModeContainer');
@@ -10543,7 +10608,8 @@ function backgroundSync(isInitial = false, onComplete = null) {
       if (!isInitial) showToast('Local sandbox state refreshed');
       if (typeof onComplete === 'function') try { onComplete(true); } catch (e) {}
     } catch (err) {
-      console.error("Sandbox Init Error:", err);
+      setText('bootErrorBanner','Local storage could not be read. Preserve your browser data and reconnect before editing.');
+      if(el('bootErrorBanner')) el('bootErrorBanner').style.display='block';
       if (btn) btn.classList.remove('spin-anim');
       if (typeof onComplete === 'function') try { onComplete(false); } catch (e) {}
     }
@@ -10553,6 +10619,7 @@ function backgroundSync(isInitial = false, onComplete = null) {
   const isPwaBridge = Boolean(window.google && window.google.script && window.google.script.run && window.google.script.run.__isPwaBridge);
   const pwaAuth = (isPwaBridge && window.OpenMoneybookPWA && typeof window.OpenMoneybookPWA.getAuthStatus === 'function')
     ? window.OpenMoneybookPWA.getAuthStatus() : null;
+  if(pwaAuth?.linked && sheetIdFromUrl(db?._sysInfo?.dbUrl)!==pwaAuth.spreadsheetId) showSheetUnavailable(true);
   const isOfflineNow = typeof navigator !== 'undefined' && navigator.onLine === false;
 
   // Always hydrate cached real Sheet data immediately on initial boot, offline, or paused/expired token (NEVER fall back to Sandbox!)
@@ -10560,6 +10627,7 @@ function backgroundSync(isInitial = false, onComplete = null) {
     const cached = loadLiveCache();
     if (cached && (cached.Config || cached.Transactions || cached.Accounts)) {
       db = hydrateApplicationPayload(cached);
+      showSheetUnavailable(false);
       parseConfig(); applyBranding(); refreshUI();
       renderChips('Categories', 'chipCatContainer');
       renderChips('PayModes', 'chipModeContainer');
@@ -10570,14 +10638,14 @@ function backgroundSync(isInitial = false, onComplete = null) {
 
   if (isPwaBridge && isOfflineNow) {
     if (badge) {
-      badge.textContent = "Offline Mode (Cached Sheet)";
+      badge.textContent = document.documentElement.classList.contains('omb-unverified') ? 'Offline — no verified snapshot' : 'Offline Mode (Cached Sheet)';
       badge.style.background = "rgba(245, 158, 11, 0.18)";
       badge.style.color = "var(--brand-warn)";
       badge.style.borderColor = "rgba(245, 158, 11, 0.42)";
     }
     if (btn) btn.classList.remove('spin-anim');
     if (typeof window.refreshOfflineQueueUi === 'function') window.refreshOfflineQueueUi();
-    if (!isInitial) showToast('Offline Mode — showing cached Sheet data. Changes will auto-sync when online.');
+    if (!isInitial) showToast(document.documentElement.classList.contains('omb-unverified')?'Offline. Reconnect to load the Sheet.':'Offline — showing a cached copy.');
     if (typeof onComplete === 'function') try { onComplete(true); } catch (e) {}
     return;
   }
@@ -10627,7 +10695,7 @@ function backgroundSync(isInitial = false, onComplete = null) {
   }
 
   if (badge) {
-    badge.textContent = isPwaBridge ? "Google Sheets Live (PWA)" : "Google Sheets Live";
+    badge.textContent = "Checking Google Sheets…";
     badge.style.background = "rgba(46, 160, 67, 0.15)";
     badge.style.color = "var(--brand-success)";
     badge.style.borderColor = "rgba(46, 160, 67, 0.3)";
@@ -10645,6 +10713,9 @@ function backgroundSync(isInitial = false, onComplete = null) {
       const parsed = JSON.parse(res);
       if (parsed && parsed.error) {
         if (btn) btn.classList.remove('spin-anim');
+        if(badge)badge.textContent='Sheet unavailable';
+        showSheetUnavailable(true);
+        if(typeof onComplete==='function')onComplete(false);
         showToast('Database error: ' + parsed.error, false);
         return;
       }
@@ -10656,12 +10727,18 @@ function backgroundSync(isInitial = false, onComplete = null) {
       applyAppBrandingIdentity(parsed && parsed._appName ? parsed._appName : null, parsed && parsed._appVersion ? parsed._appVersion : null, parsed && parsed._appSubtitle ? parsed._appSubtitle : null);
       db = hydrateApplicationPayload(parsed);
       parseConfig(); applyBranding(); refreshUI();
+      showSheetUnavailable(false);
+      if (badge) badge.textContent = isPwaBridge ? "Google Sheets Live (PWA)" : "Google Sheets Live";
       saveLiveCache(db);
       renderChips('Categories', 'chipCatContainer');
       renderChips('PayModes', 'chipModeContainer');
       renderChips('Tags', 'chipTagContainer');
       if (btn) btn.classList.remove('spin-anim');
-      if (!isInitial) showToast('Data synchronized successfully');
+      if (!isInitial) {
+        const sync=window.OpenMoneybookPWA;
+        const outstanding=sync && (sync.getOfflineQueueCount?.() || sync.getFailedQueue?.().length || sync.isQueueUnavailable?.() || sync.getUnboundCount?.());
+        showToast(outstanding?'Sheet loaded. Review changes still on this device.':'Data synchronized successfully',!outstanding);
+      }
       if (typeof onComplete === 'function') try { onComplete(true); } catch (cbErr) {}
     } catch (err) {
       console.error("Rendering Error:", err);
@@ -10672,7 +10749,10 @@ function backgroundSync(isInitial = false, onComplete = null) {
   }).withFailureHandler(err => {
     console.error("Network Error:", err);
     if (btn) btn.classList.remove('spin-anim');
-    showToast('Failed to reach database', false);
+    if(badge)badge.textContent='Sync failed — last read only';
+    const message=String(err?.message||err||'Failed to reach database');
+    if(/RECOVERY_REQUIRED|SCHEMA_MISMATCH/.test(message))showSheetUnavailable(true);
+    showToast(message, false);
     if (typeof onComplete === 'function') try { onComplete(false); } catch (cbErr) {}
   }).getApplicationState();
 }
@@ -10894,7 +10974,6 @@ function updateConfigPayload(showNotif = true) {
 
   db.Config = Object.entries(payload).map(([SettingKey, SettingValue]) => ({ SettingKey, SettingValue }));
   saveLocalSandboxState();
-  saveLiveCache(db);
 
   if (isGasEnv()) {
     gasRun('updateConfiguration', [JSON.stringify(payload)], () => { if (showNotif) showToast('Settings Updated'); });
@@ -11161,8 +11240,8 @@ function executeCascadingRename() {
 function syncIncompleteArchiveBanner() {
   const banner = el('incompleteArchiveBanner');
   if (!banner) return;
-  const pendingOps = (window._sysInfo && Array.isArray(window._sysInfo.pendingOps)) ? window._sysInfo.pendingOps : [];
-  const pendingArch = (window._sysInfo && window._sysInfo.pendingArchiveOp) || null;
+  const pendingOps = (db._sysInfo && Array.isArray(db._sysInfo.pendingOps)) ? db._sysInfo.pendingOps : [];
+  const pendingArch = (db._sysInfo && db._sysInfo.pendingArchiveOp) || null;
   if (pendingArch && pendingArch.cutoffYear) {
     banner.style.display = 'flex';
     setText('incompleteArchiveHeading', 'Incomplete Archive Detected:');
@@ -11178,8 +11257,18 @@ function syncIncompleteArchiveBanner() {
   }
 }
 
+function verifyRecoveryReceipt(result) {
+  try{
+    const receipt=typeof result==='string'?JSON.parse(result):result;
+    if(!receipt || receipt.ok===false || receipt.queued || receipt.status==='conflict') throw Error();
+    backgroundSync(true,ok=>{
+      const pending=db._sysInfo?.pendingArchiveOp || db._sysInfo?.pendingOps?.length;
+      showToast(ok&&!pending?'Recovery verified on the Sheet.':'Check the Sheet. Recovery is still unconfirmed.',Boolean(ok&&!pending));
+    });
+  }catch(_){showToast('Could not verify recovery. Keep the original backup.',false);}
+}
 function resumePendingArchiveOp() {
-  const pendingArch = (window._sysInfo && window._sysInfo.pendingArchiveOp) || null;
+  const pendingArch = (db._sysInfo && db._sysInfo.pendingArchiveOp) || null;
   if (typeof google === 'undefined' || !google.script || !google.script.run) {
     showToast('Operation recovery runs on deployed Google Sheets.', false);
     return;
@@ -11187,13 +11276,8 @@ function resumePendingArchiveOp() {
   if (pendingArch && pendingArch.cutoffYear) {
     showToast(`Resuming archive for transactions before ${pendingArch.cutoffYear}...`);
     google.script.run
-      .withSuccessHandler(() => {
-        if (window._sysInfo) { window._sysInfo.pendingArchiveOp = null; window._sysInfo.pendingOps = []; }
-        syncIncompleteArchiveBanner();
-        showToast('Archive resumed and completed! Syncing latest state...');
-        if (typeof syncWithCloud === 'function') syncWithCloud();
-      })
-      .withFailureHandler((err) => {
+      .withSuccessHandler(verifyRecoveryReceipt)
+    .withFailureHandler((err) => {
         showToast('Archive resume failed: ' + (err && err.message ? err.message : err), false);
       })
       .archiveTransactionsBeforeYear(pendingArch.cutoffYear, '', '');
@@ -11201,12 +11285,7 @@ function resumePendingArchiveOp() {
   }
   showToast('Resuming interrupted operation...');
   google.script.run
-    .withSuccessHandler(() => {
-      if (window._sysInfo) window._sysInfo.pendingOps = [];
-      syncIncompleteArchiveBanner();
-      showToast('Interrupted operation resumed and completed! Syncing...');
-      if (typeof syncWithCloud === 'function') syncWithCloud();
-    })
+    .withSuccessHandler(verifyRecoveryReceipt)
     .withFailureHandler((err) => {
       showToast('Recovery failed: ' + (err && err.message ? err.message : err), false);
     })
@@ -11699,8 +11778,10 @@ function submitRecord(schema, modalId) {
       Quantity: q, "Avg Price": ap, "Invested Value": invCostBase, "Last Close": priceF,
       "Current Invested Value": invCostBase, "Profit/Loss": 0, "52W Low": low52F, "52W High": high52F, "Daily Change": changeF
     };
-    const localSpot = (isManualAsset && manualSpot > 0) ? manualSpot : ap;
-    const localCurVal = pFxVal ? fromMinor(toMinor(q * localSpot * pFxVal)) : fromMinor(toMinor(q * localSpot));
+    payloadBackend.SpotIsBaseCurrency=isManualAsset && manualSpot>0;
+    const localSpot = (isManualAsset && manualSpot>0) ? manualSpot :
+      (assetCcySel===baseCcyCur ? ap : '#FX_NA');
+    const localCurVal = isSheetErrorValue(localSpot)?'#FX_NA':fromMinor(toMinor(q*localSpot));
     let payloadLocal = { ...payloadBackend, "Last Close": localSpot, "Current Invested Value": localCurVal, "Profit/Loss": fromMinor(toMinor(localCurVal - invCostBase)), "52W Low": localSpot * 0.9, "52W High": localSpot * 1.1, "Daily Change": 0 };
 
     if (currentEdit) {
@@ -12807,7 +12888,9 @@ function previewCsvImportRows() {
     const dest = cols[4] || '';
     const mode = cols[5] || 'Bank Transfer';
     const tags = cols[6] || '';
-    const amt = safeNum(cols[7], NaN);
+    const rawAmount=String(cols[7]||'').trim();
+    const amt=/^(?:\d+|\d{1,3}(?:,\d{3})+\.\d+|\d{1,2}(?:,\d{2})+,\d{3}\.\d+)(?:\.\d+)?$/.test(rawAmount)?Number(rawAmount.replace(/,/g,'')):NaN;
+    const requiredLegs=type==='TRANSFER'?[src,dest]:['INCOME','RECEIVED_BACK'].includes(type)?[dest]:[src];
     const notes = cols.slice(8).join(', ');
 
     let status = 'NEW', reason = '', checked = true;
@@ -12818,11 +12901,13 @@ function previewCsvImportRows() {
       const chk = new Date(Date.UTC(yy, mm - 1, dd));
       validIsoCal = (chk.getUTCFullYear() === yy && chk.getUTCMonth() + 1 === mm && chk.getUTCDate() === dd);
     }
-    if (cols.length < 8) { status = 'INVALID'; reason = 'Fewer than 8 columns'; checked = false; }
+    if (cols.length < 8 || cols.length>9) { status = 'INVALID'; reason = 'Expected 8 or 9 columns. Quote commas in notes and use ungrouped amounts.'; checked = false; }
     else if (!validIsoCal) { status = 'INVALID'; reason = 'Invalid ISO Date (expected YYYY-MM-DD)'; checked = false; }
     else if (!validTypes.has(type)) { status = 'INVALID'; reason = `Unsupported Type "${type}"`; checked = false; }
     else if (isNaN(amt) || amt <= 0) { status = 'INVALID'; reason = 'Amount must be > 0'; checked = false; }
-    else if (type === 'TRANSFER' && (!src || !dest || src === dest)) { status = 'INVALID'; reason = 'Transfer needs 2 distinct vaults'; checked = false; }
+    else if (!Number.isSafeInteger(toMinor(amt)) || fromMinor(toMinor(amt))!==amt) {status='INVALID';reason='Incorrect currency precision';checked=false;}
+    else if (requiredLegs.some(n=>!n || !(db.Accounts||[]).some(a=>normalizeKey(a.AccountName)===normalizeKey(n)))) {status='INVALID';reason='Missing or unknown account';checked=false;}
+    else if (type === 'TRANSFER' && (!src || !dest || normalizeKey(src) === normalizeKey(dest))) { status = 'INVALID'; reason = 'Transfer needs 2 distinct vaults'; checked = false; }
     else if (lastArchiveCutoff > 0 && parseInt(dateStr.slice(0, 4), 10) < lastArchiveCutoff) { status = 'INVALID'; reason = `Date predates archived cutoff (${lastArchiveCutoff})`; checked = false; }
     else {
       const sig = makeCsvSig(dateStr, type, amt, category, src, dest, mode, notes);
@@ -12893,7 +12978,7 @@ function processCsvImport() {
     const idx = parseInt(chk.getAttribute('data-idx'), 10);
     const item = _csvPreviewParsedRows[idx];
     if (item && item.status !== 'INVALID') {
-      selected.push({ TransactionID: getMicroID('TXN') + '-' + idx, ...item.record });
+      selected.push({ TransactionID: 'REVIEW-'+item.EntryID, _reviewVersion:item.UpdatedAt||'', ...item.record });
     }
   });
   if (!selected.length) { showToast('No valid rows selected to import', false); return; }
@@ -12906,13 +12991,14 @@ function processCsvImport() {
   closeModal('csvImportModal');
   refreshUI();
   if (isGasEnv()) {
+    let hasQueued=false;
     const sendCsvChunkSeq = (offset) => {
       if (offset >= selected.length) {
-        showToast(`Imported ${selected.length} transaction(s) to Google Sheet!`);
+        showToast(hasQueued?"Import queued. Open View changes to check it.":`Imported ${selected.length} transaction(s) to Google Sheet!`);
         return;
       }
       const chunk = selected.slice(offset, offset + 500);
-      gasRun('insertBatchRecords', ['Transactions', JSON.stringify(chunk)], () => sendCsvChunkSeq(offset + 500));
+      gasRun('insertBatchRecords', ['Transactions', JSON.stringify(chunk)], res=>{ const entry=typeof res==='string'?JSON.parse(res):res;hasQueued=hasQueued||entry?.queued;sendCsvChunkSeq(offset + 500); });
     };
     sendCsvChunkSeq(0);
   } else {
@@ -13580,7 +13666,9 @@ function exportInvestmentsPdf() {
     let totInv = 0, totCur = 0, totPL = 0;
     const rows = (db.Investments || []).map((i, idx) => {
       const q = safeNum(i['Quantity'], 0), ap = safeNum(i['Avg Price'], 0), cp = safeNum(i['Last Close'], ap);
-      const inv = q * ap, cur = q * cp, pl = cur - inv;
+      const info=getInvestmentBaseCost(i);
+      if(info.na||isSheetErrorValue(i['Last Close'])) throw Error('Quote or purchase rate unavailable. Refresh before exporting valuations.');
+      const inv=info.cost, cur=fromMinor(toMinor(q*cp)), pl=fromMinor(toMinor(cur-inv));
       totInv += inv; totCur += cur; totPL += pl;
       return [String(idx + 1), i['Name'], i['Stock Symbol'] || '-', i['Category'] || '-', String(q), formatAccountingINR(ap, 2), formatAccountingINR(cp, 2), formatAccountingINR(inv, 2), formatAccountingINR(cur, 2), formatAccountingINR(pl, 2)];
     });
@@ -13596,7 +13684,9 @@ function exportInvestmentsExcel() {
     let totInv = 0, totCur = 0, totPL = 0;
     const rows = (db.Investments || []).map((i, idx) => {
       const q = safeNum(i['Quantity'], 0), ap = safeNum(i['Avg Price'], 0), cp = safeNum(i['Last Close'], ap);
-      const inv = q * ap, cur = q * cp, pl = cur - inv;
+      const info=getInvestmentBaseCost(i);
+      if(info.na||isSheetErrorValue(i['Last Close'])) throw Error('Quote or purchase rate unavailable. Refresh before exporting valuations.');
+      const inv=info.cost, cur=fromMinor(toMinor(q*cp)), pl=fromMinor(toMinor(cur-inv));
       totInv += inv; totCur += cur; totPL += pl;
       return [idx + 1, i['Name'], i['Stock Symbol'] || '', i['Category'] || '', q, ap, cp, inv, cur, pl];
     });
@@ -13985,7 +14075,9 @@ function fetchArchivedYearAsync(year) {
     return Promise.resolve(archivedYearCache[y] || []);
   }
   if (!isGasEnv()) {
-    archivedYearCache[y] = archivedYearCache[y] || [];
+    const saved=db._sandboxArchives?.[y];
+    if(!Array.isArray(saved)||!saved.length) return Promise.reject(Error('Missing archived year '+y));
+    archivedYearCache[y] = saved.slice();
     return Promise.resolve(archivedYearCache[y]);
   }
   return new Promise((resolve, reject) => {
@@ -14016,9 +14108,101 @@ function fetchArchivedYearAsync(year) {
   });
 }
 
+
+// A ledger backup is separate from the pending-change file. A restore is
+// always local, uses the same confirmation dialog and never replays commands.
+function verifyPortableLedger(tables, archives) {
+  if(!archives || Array.isArray(archives) || typeof archives!=='object') throw Error('Missing archive list');
+  const txnIds=new Set();
+  const validateRows=(name,rows,year)=>{
+    const key=NINE_SHEET_HEADERS[name][0];
+    if(!Array.isArray(rows))throw Error('Missing '+name);
+    const ids=name==='Transactions'?txnIds:new Set();
+    for(const row of rows) {
+      if(!row || typeof row!=='object' || Array.isArray(row))throw Error('Invalid row in '+name);
+      const id=String(row[key]??'').trim();
+      if(!id || ids.has(id) || ['__proto__','constructor','prototype'].includes(id)) throw Error('Missing or duplicate '+key);
+      ids.add(id);
+      if(name==='Transactions'){
+        const date=String(row.Date||'').slice(0,10);
+        if(!/^\d{4}-\d\d-\d\d$/.test(date) || !Number.isFinite(Date.parse(date)) || new Date(date).toISOString().slice(0,10)!==date ||
+            (year && date.slice(0,4)!==year) || !Number.isFinite(Number(row.Amount)) || !(Number(row.Amount)>0)) throw Error('Check date and amount on '+id);
+      }
+    }
+  };
+  for (const name of Object.keys(NINE_SHEET_HEADERS)) validateRows(name,tables[name]);
+  for (const [year,rows] of Object.entries(archives)){
+    if(!/^\d{4}$/.test(year)||!rows?.length)throw Error('Invalid archived year '+year);
+    validateRows('Transactions',rows,year);
+  }
+}
+function backupReady() {
+  if(isAppLocked || document.documentElement.classList.contains('omb-boot-locked') ||
+    document.documentElement.classList.contains('omb-unverified'))throw Error('Unlock and load the ledger first.');
+  const p=window.OpenMoneybookPWA;
+  if(_inflightGasWrites || _lastFailedGasOp || db._sysInfo?.pendingArchiveOp || db._sysInfo?.pendingOps?.length ||
+     p?.isQueueUnavailable?.() || p?.getOfflineQueueCount?.() || p?.getFailedQueue?.().length)
+    throw Error('Sync or review pending changes first. Use the banner to back up queued changes separately.');
+}
+async function exportLedgerJson() {
+  try {
+    backupReady();
+    const live=Boolean(isGasEnv());
+    const book=recoveryBook();
+    const readLive=async()=> {
+      const raw=JSON.parse(await new Promise((ok,fail)=>google.script.run.withSuccessHandler(ok).withFailureHandler(fail).getApplicationState()));
+      if(raw.error || !book || sheetIdFromUrl(raw._sysInfo?.dbUrl)!==book || raw._sysInfo?.pendingArchiveOp || raw._sysInfo?.pendingOps?.length)
+        throw Error(raw.error || 'Unable to verify the live workbook.');
+      return hydrateApplicationPayload(raw);
+    };
+    const source=live?await readLive():JSON.parse(JSON.stringify(db));
+    const tables=Object.fromEntries(Object.keys(NINE_SHEET_HEADERS).map(name=>[name,source[name]]));
+    const archives={};
+    const years=Array.from(new Set([...(source._sysInfo.archivedYears||[]).map(String),...Object.keys(source._sandboxArchives||{})])).sort();
+    for(const year of years) {
+      if(live)delete archivedYearCache[year];
+      archives[year]=live?await fetchArchivedYearAsync(year):source._sandboxArchives[year];
+    }
+    verifyPortableLedger(tables,archives);
+    if(live && years.length) {
+      const latest=await readLive();
+      const stable=Object.keys(tables).filter(name=>name!=='Investments').every(n=>JSON.stringify(tables[n])===JSON.stringify(latest[n]));
+      if(!stable || JSON.stringify(years)!==JSON.stringify((latest._sysInfo.archivedYears||[]).map(String).sort()) ||
+         JSON.stringify(tables.Investments.map(r=>[r.InvestmentID,r.UpdatedAt]))!==JSON.stringify(latest.Investments.map(r=>[r.InvestmentID,r.UpdatedAt])))
+        throw Error('Workbook changed during export. Retry when no one is editing.');
+    }
+    backupReady();
+    if(book!==recoveryBook() || live!==Boolean(isGasEnv()))throw Error('Workbook changed');
+    const payload={format:'OpenMoneybook-ledger-1',savedAt:new Date().toISOString(),years,tables,archives};
+    await window.saveJsonFile(JSON.stringify(payload),'OpenMoneybook_Ledger_'+payload.savedAt.slice(0,10)+'.json');
+  }catch(e){showToast('Backup stopped. '+e.message,false);}
+}
+async function restoreLedgerJson(file) {
+  try {
+    if(isGasEnv()||recoveryBook()||isAppLocked)throw Error('Restore is available only in an unlocked Local Sandbox.');
+    const data=JSON.parse(await file.text(),(key,value)=>{
+      if(['__proto__','prototype','constructor'].includes(key))throw Error('Unexpected property');
+      return value;
+    });
+    if(data.format!=='OpenMoneybook-ledger-1' || JSON.stringify(data.years)!==JSON.stringify(Object.keys(data.archives).sort()))
+      throw Error('Choose a full ledger backup with all archived years.');
+    verifyPortableLedger(data.tables,data.archives);
+    const staged=hydrateApplicationPayload({...data.tables,_compact:false,_sysInfo:{archivedYears:data.years.map(Number)},_sandboxArchives:data.archives});
+    customConfirm('Replace local data with '+staged.Transactions.length+' active transactions and '+data.years.length+' archived years? Save a separate backup first.',()=>{
+      if(isAppLocked || isGasEnv() || recoveryBook())return showToast('Restore cancelled. Check the active workbook.',false);
+      try{
+        db=staged;
+        saveLocalSandboxState();
+        for(const yr of Object.keys(archivedYearCache))delete archivedYearCache[yr];
+        parseConfig();applyBranding();refreshUI();showToast('Restored to Local Sandbox.');
+      }catch(e){showToast(e.message,false);}
+    });
+  }catch(e){showToast('Restore stopped. '+e.message,false);}
+}
 let _exportExcelInProgress = false;
 async function exportCompleteDatabaseExcel() {
   if (typeof XLSX === 'undefined') { showToast('Excel library not loaded yet', false); return; }
+  try{backupReady();}catch(e){showToast(e.message,false);return;}
   if (_exportExcelInProgress) { showToast('Backup export already in progress...'); return; }
   _exportExcelInProgress = true;
   try {
@@ -14034,6 +14218,9 @@ async function exportCompleteDatabaseExcel() {
         failedYears.push(yr);
       }
     }
+  }
+  if(failedYears.length || archYears.some(y=>!archivedYearCache[y]?.length)) {
+    showToast('Backup stopped. One or more archived years could not be verified.',false);return;
   }
   const wb = XLSX.utils.book_new();
   wb.Props = { Title: `${getAppName()} v${getAppVersion()} Database Backup`, Author: configMap.ToolsName || getAppName() };
@@ -14068,6 +14255,7 @@ async function exportCompleteDatabaseExcel() {
 
 function importCompleteDatabaseExcel(evt) {
   const file = evt.target.files && evt.target.files[0];
+  if(file && /\.json$/i.test(file.name)){evt.target.value='';return restoreLedgerJson(file);}
   if (!file || typeof XLSX === 'undefined') return;
   if (isGasEnv()) {
     evt.target.value = '';
@@ -14096,7 +14284,23 @@ function importCompleteDatabaseExcel(evt) {
           }
         }
       });
+      const archiveRows=Object.create(null);
+      const known=new Set((staged.Transactions||[]).map(t=>String(t.TransactionID)));
+      if(known.size!==(staged.Transactions||[]).length)throw Error('Duplicate active transaction IDs');
+      wb.SheetNames.forEach(name=>{
+        const m=/^(?:Archived_)?Transactions_(\d{4})$/.exec(name);
+        if(!m)return;
+        const rows=XLSX.utils.sheet_to_json(wb.Sheets[name],{defval:''});
+        if(!rows.length || archiveRows[m[1]] || rows.length>IMPORT_MAX_ROWS)throw Error('Invalid or oversized archive '+name);
+        for(const row of rows) {
+          if(!row.TransactionID || known.has(String(row.TransactionID)) || String(row.Date).slice(0,4)!==m[1]) throw Error('Missing, conflicting or misdated archive entry');
+          known.add(String(row.TransactionID));
+        }
+        archiveRows[m[1]]=rows;
+      });
+      verifyPortableLedger(staged,archiveRows);
       const sheetList = Object.keys(staged);
+      if(sheetList.length!==Object.keys(NINE_SHEET_HEADERS).length) throw Error('Restore requires all nine primary sheets.');
       if (!sheetList.length) {
         showToast(`No recognized ${getAppName()} sheets found in that Excel file.`, false);
         return;
@@ -14104,7 +14308,11 @@ function importCompleteDatabaseExcel(evt) {
       customConfirm(
         `Restore ${sheetList.length} sheet(s) (${totalRows.toLocaleString()} total rows) from "${file.name}"?\n\n• Matching sheets: ${sheetList.join(', ')}\n• Overlapping Transaction IDs already in memory: ${dupTxnCount}\n• This replaces your current in-browser view for those sheets.`,
         () => {
+          if(isGasEnv()||isAppLocked||recoveryBook())return showToast('Restore stopped. Use an unlocked Local Sandbox.',false);
           sheetList.forEach(sName => { db[sName] = staged[sName]; });
+          db._sandboxArchives=archiveRows;
+          db._sysInfo={archivedYears:Object.keys(archiveRows).map(Number)};
+          for(const yr of Object.keys(archivedYearCache)) delete archivedYearCache[yr];
           saveLocalSandboxState();
           parseConfig();
           applyBranding();
@@ -14245,6 +14453,10 @@ async function verifyUnlockPin() {
   }
   const entered = (val('lockInputPin') || lockPinBuffer).trim();
   if (!entered) { showToast('Please enter passphrase or PIN', false); return; }
+  if(!configMap.AuthPassphraseHash) {
+    setText('lockConnectionStatus','Reconnect to the linked Sheet first. Your data remains covered.');
+    setupRecovery();return;
+  }
   const ok = await verifyPassphraseAgainstStored(entered, configMap.AuthPassphraseHash);
   if (ok) {
     isAppLocked = false;
@@ -14264,9 +14476,9 @@ async function verifyUnlockPin() {
     numpadClear();
     if (typeof window.__ombProcessPendingDeepLink === 'function') window.__ombProcessPendingDeepLink();
     if (isGasEnv()) {
-      try { google.script.run.recordPrivacyCoverAttempt(true); } catch (e) {}
+      if(!google.script.run.__isPwaBridge) try { google.script.run.recordPrivacyCoverAttempt(true); } catch (e) {}
     }
-    refreshUI();
+    refreshUI(); saveLiveCache(db); setText('lockConnectionStatus','');
     showToast('Dashboard revealed');
   } else {
     failCount += 1;
@@ -14363,7 +14575,6 @@ function patchConfigKeys(partialObj, showNotif = false) {
     else db.Config.push({ SettingKey: k, SettingValue: valStr });
   });
   saveLocalSandboxState();
-  saveLiveCache(db);
   if (isGasEnv()) {
     gasRun('patchConfiguration', [JSON.stringify(partialObj)], () => { if (showNotif) showToast('Settings saved'); });
   } else if (showNotif) {
@@ -14521,6 +14732,18 @@ function calcCalendarMonthsLeft(fromDt, toDt) {
   return Math.max(1, diff);
 }
 
+function ledgerDay() {
+  try {
+    const zone=db._sysInfo?.sheetTimeZone;
+    if(zone) {
+      const parts=new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
+      const val=t=>parts.find(p=>p.type===t).value;
+      return val('year')+'-'+val('month')+'-'+val('day');
+    }
+  } catch(_) {}
+  const d=new Date();
+  return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
+}
 function computeBalances() {
   const balMinor = Object.create(null);
   const canonByKey = Object.create(null);
@@ -14541,8 +14764,7 @@ function computeBalances() {
     const k = normalizeKey(raw);
     return (k && !RESERVED_CLIENT_KEYS_.has(k)) ? (canonByKey[k] || null) : null;
   };
-  const _todayNow = new Date();
-  const _todayIso = _todayNow.getFullYear() + '-' + String(_todayNow.getMonth() + 1).padStart(2, '0') + '-' + String(_todayNow.getDate()).padStart(2, '0');
+  const _todayIso=ledgerDay();
   (db.Transactions || []).forEach(t => {
     const _tDateIso = String(t.Date || '').trim().slice(0, 10);
     if (_tDateIso && /^\d{4}-\d{2}-\d{2}$/.test(_tDateIso) && _tDateIso > _todayIso) return;
@@ -14565,7 +14787,12 @@ function computeBalances() {
   });
   const bal = Object.create(null);
   Object.keys(balMinor).forEach(k => { bal[k] = fromMinor(balMinor[k]); });
-  if (unassignedMinor !== 0) bal['Unassigned'] = fromMinor(unassignedMinor);
+  if (unassignedMinor !== 0) {
+    let orphanKey='Unassigned';
+    while(Object.hasOwn(bal,orphanKey)) orphanKey+=' (unmatched)';
+    bal[orphanKey]=fromMinor(unassignedMinor);
+    Object.defineProperty(bal,'__ombOrphanKey',{value:orphanKey,enumerable:false});
+  }
   return bal;
 }
 
@@ -14599,7 +14826,9 @@ function checkMoneyConservation(dbObj, externalLiveBalances) {
       }
     });
     let expectedUnassignedM = 0;
+    const today=ledgerDay();
     (db.Transactions || []).forEach(t => {
+      if(String(t.Date||'').slice(0,10)>today) return;
       const amtM = toMinor(t.Amount);
       const ty = String(t.Type || '').trim().toUpperCase();
       const sk = normalizeKey(t.SourceAccount);
@@ -14642,7 +14871,7 @@ function checkMoneyConservation(dbObj, externalLiveBalances) {
         perAccountMismatches.push({ account: accName, actual: fromMinor(actualM), expected: fromMinor(expM), driftMinor: actualM - expM });
       }
     });
-    const actualUnassignedM = toMinor(live['Unassigned'] || 0);
+    const actualUnassignedM = toMinor(live.__ombOrphanKey ? live[live.__ombOrphanKey] : (canonByKey.unassigned ? 0 : live['Unassigned'] || 0));
     if (actualUnassignedM !== expectedUnassignedM) {
       perAccountMismatches.push({ account: 'Unassigned', actual: fromMinor(actualUnassignedM), expected: fromMinor(expectedUnassignedM), driftMinor: actualUnassignedM - expectedUnassignedM });
     }
@@ -14886,6 +15115,10 @@ document.addEventListener('keydown', function(e) {
 });
 
 function showToast(msg, isSuccess = true) {
+  if(typeof isAppLocked!=='undefined' && isAppLocked) {
+    if(!isSuccess && /PIN|passphrase|attempt|cooldown/i.test(String(msg))) setText('lockConnectionStatus',msg);
+    return;
+  }
   const container = el('toastContainer');
   if (!container) return;
   const toast = document.createElement('div');
@@ -14927,7 +15160,7 @@ function setSyncStatus(state, detail = '') {
   if (!pill) return;
   const qCount = (window.OpenMoneybookPWA && typeof window.OpenMoneybookPWA.getOfflineQueueCount === 'function')
     ? window.OpenMoneybookPWA.getOfflineQueueCount() : 0;
-  if (state === 'synced' && window.OpenMoneybookPWA?.getFailedQueue?.().length) {
+  if (state === 'synced' && (window.OpenMoneybookPWA?.getFailedQueue?.().length || window.OpenMoneybookPWA?.isQueueUnavailable?.() || window.OpenMoneybookPWA?.getUnboundCount?.())) {
     pill.textContent = 'Review failed changes';
     pill.style.color = 'var(--brand-danger)';
     pill.title = 'Some offline changes were rejected. Review the queue backup.';
@@ -15125,7 +15358,19 @@ function _drainGasWriteQueue() {
           if (_p && (_p.queued || _p.offlineQueued || _p.status === 'queued')) _isQueuedRes = true;
         } catch (e) {}
       }
-      setSyncStatus(_isQueuedRes ? 'queued' : 'synced');
+      let receipt;
+      try {receipt=typeof res==='string'?JSON.parse(res):res;}catch(_){}
+      if(receipt?.ok===false||receipt?.status==='conflict'){
+        setSyncStatus('error');showToast(receipt.error||'Conflict. Review the workbook.',false);finishStep();return;
+      }
+      if(_isQueuedRes){
+        // Only update the offline snapshot after the outbox transaction commits.
+        if (!_gasWriteQueue.length && !_lastFailedGasOp) saveLiveCache(db);
+        setSyncStatus('queued'); showToast('Saved on this device. Waiting for Google Sheets.');
+        if(methodName==='insertBatchRecords' && typeof onSuccess==='function') onSuccess(res);
+        finishStep();return;
+      }
+      setSyncStatus('synced');
       if (res) {
         try {
           const parsed = typeof res === 'string' ? JSON.parse(res) : res;
@@ -15160,6 +15405,7 @@ function _drainGasWriteQueue() {
       }
       try {
         if (typeof onSuccess === 'function') onSuccess(res);
+        if(!_gasWriteQueue.length && !window._failedGasOpsQueue?.length) saveLiveCache(db);
       } catch (cbErr) {
         console.error('gasRun onSuccess error:', cbErr);
       } finally {
@@ -15169,7 +15415,7 @@ function _drainGasWriteQueue() {
     if (typeof runner[methodName] === 'function') {
       runner[methodName](...finalArgs);
     } else {
-      setSyncStatus('synced');
+      setSyncStatus('error'); showToast('This writer does not support '+methodName+'. Refresh before retrying.',false);
       finishStep();
     }
   } catch (e) {
@@ -15184,7 +15430,6 @@ function _drainGasWriteQueue() {
 function gasRun(methodName, argsArr, onSuccess) {
   if (!isGasEnv()) return;
   _writeGeneration++;
-  if (typeof db === 'object' && db) saveLiveCache(db);
   setSyncStatus('saving');
   _gasWriteQueue.push({
     methodName,
@@ -15276,23 +15521,11 @@ async function checkPublishedRelease() {
   };
 }
 function openTrustedPage(event) {
-  const url = event && event.currentTarget && event.currentTarget.href ? String(event.currentTarget.href) : '';
-  if (!url || url === '#' || url.endsWith('/#')) {
-    if (event) event.preventDefault();
-    return;
-  }
-  const tauriBridge = window.__TAURI_INTERNALS__;
-  if (tauriBridge && typeof tauriBridge.invoke === 'function') {
-    event.preventDefault();
-    tauriBridge.invoke('open_moneybook_page', { url }).catch(() => window.open(url, '_blank', 'noopener,noreferrer'));
-    return;
-  }
-  const capPlugin = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.OpenMoneybookWidget;
-  if (capPlugin && typeof capPlugin.openExternalUrl === 'function') {
-    event.preventDefault();
-    capPlugin.openExternalUrl({ url }).catch(() => window.open(url, '_blank', 'noopener,noreferrer'));
-    return;
-  }
+  const bridge = window.__TAURI_INTERNALS__;
+  if (!bridge || !bridge.invoke) return;
+  event.preventDefault();
+  const url = event.currentTarget.href;
+  bridge.invoke('open_moneybook_page',{url}).catch(() => window.open(url,'_blank','noopener,noreferrer'));
 }
 function sheetIdFromUrl(url) {
   const match = /^https:\/\/docs\.google\.com\/spreadsheets\/d\/([\w-]+)(?:[/?#]|$)/.exec(String(url || ''));
@@ -15310,6 +15543,7 @@ function setupRecovery() {
   el('sheetRecovery').hidden = !id;
   el('localRecovery').hidden = Boolean(id);
   const needsLogin = id && !isRealAppsScriptEnv() && !window.OpenMoneybookPWA?.getAuthStatus?.().connected;
+  if(el('lockReconnect')) el('lockReconnect').hidden=!needsLogin;
   el('recheckButton').textContent = needsLogin ? 'Reconnect and check settings' : 'Check settings again';
   link.removeAttribute('href');
   if (id) link.href = 'https://docs.google.com/spreadsheets/d/'+id+'/edit';
@@ -15317,9 +15551,10 @@ function setupRecovery() {
 }
 async function recheckPrivacy() {
   const id = recoveryBook();
-  const msg = el('recoveryStatus');
+  const msg = el('lockConnectionStatus');
   const pwa = isRealAppsScriptEnv() ? null : window.OpenMoneybookPWA;
   msg.textContent = 'Checking the linked Sheet…';
+  if (el('lockReconnect')) el('lockReconnect').disabled=true;
   try {
     if (!id || navigator.onLine === false) throw Error();
     if (pwa && !pwa.getAuthStatus().connected) await pwa.signIn(true);
@@ -15329,22 +15564,26 @@ async function recheckPrivacy() {
     if (id !== recoveryBook() || id !== sheetIdFromUrl(fresh._sysInfo.dbUrl)) throw Error();
     if (!isAppLocked && !document.documentElement.classList.contains('omb-boot-locked')) return;
     const flags = fresh.Config.filter(row => row.SettingKey === 'AuthEnabled');
-    if (flags.length !== 1 || String(flags[0].SettingValue).trim().toLowerCase() !== 'false') {
-      msg.textContent = 'The linked Sheet has not confirmed that the cover is off.';
-      return;
-    }
-    db = fresh;
+    if (flags.length!==1 || !/^(true|false)$/i.test(String(flags[0].SettingValue).trim())) throw Error('Privacy settings could not be verified.');
+    const enabled=privacyEnabled(flags[0].SettingValue);
+    if(enabled && !fresh.Config.some(r=>r.SettingKey==='AuthPassphraseHash' && /^pbkdf2\$/.test(String(r.SettingValue)))) throw Error('Invalid privacy settings in the linked workbook.');
+    sessionStorage.removeItem('WF_SESSION_UNLOCKED');
+    db=fresh;
+    showSheetUnavailable(false);
     numpadClear();
-    el('lockHelp').open = false;
-    parseConfig();
-    applyBranding();
-    refreshUI();
-    saveLiveCache(db);
+    el('lockHelp').open=false;
+    parseConfig(); applyBranding(); refreshUI();
+    if (enabled) {
+      msg.textContent='Connected. Enter your PIN or passphrase.';
+      el('lockInputPin')?.focus();
+    } else saveLiveCache(db);
+    window.refreshPwaSettingsUi?.();
   } catch (e) {
     setupRecovery();
-    msg.textContent = 'Could not verify settings. Reconnect to Google Sheets and try again.';
-  }
+    msg.textContent = e.message || 'Could not verify settings. Reconnect to Google Sheets and try again.';
+  } finally { if(el('lockReconnect')) el('lockReconnect').disabled=false; }
 }
+
 function privacyEnabled(value) {
   return String(value).trim().toLowerCase() === 'true';
 }
@@ -15352,166 +15591,25 @@ function renderAccents() {
   const palette = el('accentPalette');
   if (!palette) return;
   const input = el('cfgColor');
-  const curHex = (/^#[0-9a-f]{6}$/i.test(input.value || '') ? input.value : '#0091ff').toLowerCase();
-  input.value = curHex;
-  const trig = el('accentPickerBtn');
-  if (trig) trig.style.background = curHex;
-  const colors = {
-    Ocean:'#0091ff', Cobalt:'#0072ce', Indigo:'#5454d4', Iris:'#8245ce',
-    Berry:'#be316d', Rose:'#e11d48', Coral:'#c43f39', Amber:'#d97706',
-    Emerald:'#10b981', Jade:'#078259', Teal:'#007e87', Cyan:'#0891b2'
-  };
+  const colors = {Ocean:'#0072ce',Indigo:'#5454d4',Iris:'#8245ce',Berry:'#be316d',Coral:'#c43f39',Amber:'#b4600c',Jade:'#078259',Teal:'#007e87'};
   palette.replaceChildren();
-  for (const [name, color] of Object.entries(colors)) {
+  for (const [name,color] of Object.entries(colors)) {
     const swatch = document.createElement('button');
     swatch.type = 'button';
     swatch.style.background = color;
     swatch.title = name;
-    swatch.setAttribute('aria-label', name);
-    const active = curHex === color.toLowerCase();
-    swatch.setAttribute('aria-pressed', String(active));
-    swatch.textContent = active ? '✓' : '';
+    swatch.setAttribute('aria-label',name);
+    swatch.setAttribute('aria-pressed',String(input.value === color));
+    swatch.textContent = input.value === color ? '✓' : '';
     swatch.onclick = () => {
       input.value = color;
-      document.documentElement.style.setProperty('--brand-accent', color);
       renderAccents();
       updateSettingsDirtyState();
+      palette.querySelector('[aria-pressed=true]').focus();
     };
     palette.appendChild(swatch);
   }
-  if (el('accentHex')) el('accentHex').textContent = curHex.toUpperCase();
-}
-
-function openAccentColorPicker(anchorBtn) {
-  if (typeof window.ombCloseActivePopover === 'function') window.ombCloseActivePopover();
-  const input = el('cfgColor');
-  const origHex = (/^#[0-9a-f]{6}$/i.test(input.value || '') ? input.value : '#0091ff').toLowerCase();
-  const hexToHsv = (hex) => {
-    const r = parseInt(hex.slice(1,3), 16) / 255;
-    const g = parseInt(hex.slice(3,5), 16) / 255;
-    const b = parseInt(hex.slice(5,7), 16) / 255;
-    const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
-    let h = 0;
-    if (d !== 0) {
-      if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) * 60;
-      else if (max === g) h = ((b - r) / d + 2) * 60;
-      else h = ((r - g) / d + 4) * 60;
-    }
-    return { h, s: max === 0 ? 0 : d / max, v: max };
-  };
-  const hsvToHex = (h, s, v) => {
-    const c = v * s, x = c * (1 - Math.abs(((h / 60) % 2) - 1)), m = v - c;
-    let r = 0, g = 0, b = 0;
-    if (h < 60) { r = c; g = x; }
-    else if (h < 120) { r = x; g = c; }
-    else if (h < 180) { g = c; b = x; }
-    else if (h < 240) { g = x; b = c; }
-    else if (h < 300) { r = x; b = c; }
-    else { r = c; b = x; }
-    const to2 = (n) => Math.round((n + m) * 255).toString(16).padStart(2, '0');
-    return '#' + to2(r) + to2(g) + to2(b);
-  };
-  let hsv = hexToHsv(origHex);
-
-  const backdrop = document.createElement('div');
-  backdrop.id = 'accentPickerModal';
-  backdrop.className = 'modal-backdrop';
-  backdrop.style.cssText = 'display:flex; z-index:10060;';
-  const panel = document.createElement('div');
-  panel.className = 'modal-box omb-cp-panel';
-  panel.setAttribute('role', 'dialog');
-  panel.setAttribute('aria-modal', 'true');
-  panel.setAttribute('aria-label', 'Custom Accent Color Picker');
-
-  panel.innerHTML = `
-    <div class="modal-header" style="margin-bottom:2px;">
-      <h3 class="modal-title"><i class="fa-solid fa-palette" style="color:var(--brand-accent);"></i> Custom Accent Color</h3>
-      <button type="button" id="cpCloseBtn" class="modal-close" aria-label="Close color picker">&times;</button>
-    </div>
-    <div class="omb-cp-sv" id="cpSvBox">
-      <div style="position:absolute; inset:0; background:linear-gradient(to right, #fff, transparent);"></div>
-      <div style="position:absolute; inset:0; background:linear-gradient(to top, #000, transparent);"></div>
-      <div class="omb-cp-sv-thumb" id="cpSvThumb"></div>
-    </div>
-    <div class="omb-cp-hue" id="cpHueBar"><div class="omb-cp-hue-thumb" id="cpHueThumb"></div></div>
-    <div style="display:flex; align-items:center; gap:10px;">
-      <div id="cpPreviewDot" style="width:36px; height:36px; border-radius:10px; border:1px solid var(--surface-border); flex-shrink:0;"></div>
-      <input type="text" id="cpHexInput" class="omb-modern-input" maxlength="7" aria-label="Hex color code" placeholder="#0091FF" style="font-family:monospace; font-weight:700; text-transform:uppercase;">
-    </div>
-    <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:2px;">
-      <button type="button" class="btn-outline btn-sm" id="cpCancelBtn">Cancel</button>
-      <button type="button" class="btn-primary btn-sm" id="cpApplyBtn">Apply Color</button>
-    </div>
-  `;
-  backdrop.appendChild(panel);
-  document.body.appendChild(backdrop);
-
-  const svBox = panel.querySelector('#cpSvBox');
-  const svThumb = panel.querySelector('#cpSvThumb');
-  const hueBar = panel.querySelector('#cpHueBar');
-  const hueThumb = panel.querySelector('#cpHueThumb');
-  const previewDot = panel.querySelector('#cpPreviewDot');
-  const hexInp = panel.querySelector('#cpHexInput');
-
-  const syncVisuals = (updateHexInput = true) => {
-    const hex = hsvToHex(hsv.h, hsv.s, hsv.v);
-    svBox.style.backgroundColor = hsvToHex(hsv.h, 1, 1);
-    svThumb.style.left = (hsv.s * 100) + '%';
-    svThumb.style.top = ((1 - hsv.v) * 100) + '%';
-    hueThumb.style.left = ((hsv.h / 360) * 100) + '%';
-    previewDot.style.background = hex;
-    if (updateHexInput) hexInp.value = hex.toUpperCase();
-    document.documentElement.style.setProperty('--brand-accent', hex);
-  };
-  syncVisuals(true);
-
-  const bindDrag = (elBox, onMove) => {
-    const handle = (ev) => {
-      const pt = ev.touches ? ev.touches[0] : ev;
-      const r = elBox.getBoundingClientRect();
-      const x = Math.max(0, Math.min(1, (pt.clientX - r.left) / r.width));
-      const y = Math.max(0, Math.min(1, (pt.clientY - r.top) / r.height));
-      onMove(x, y);
-    };
-    elBox.addEventListener('pointerdown', (ev) => {
-      elBox.setPointerCapture && elBox.setPointerCapture(ev.pointerId);
-      handle(ev);
-      const move = (e) => handle(e);
-      const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
-      window.addEventListener('pointermove', move);
-      window.addEventListener('pointerup', up);
-    });
-  };
-  bindDrag(svBox, (x, y) => { hsv.s = x; hsv.v = 1 - y; syncVisuals(true); });
-  bindDrag(hueBar, (x) => { hsv.h = x * 360; syncVisuals(true); });
-
-  hexInp.addEventListener('input', () => {
-    const raw = hexInp.value.trim();
-    const norm = raw.startsWith('#') ? raw : ('#' + raw);
-    if (/^#[0-9a-f]{6}$/i.test(norm)) {
-      hsv = hexToHsv(norm.toLowerCase());
-      syncVisuals(false);
-    }
-  });
-
-  const closePicker = (commit) => {
-    if (commit) {
-      const finalHex = hsvToHex(hsv.h, hsv.s, hsv.v);
-      input.value = finalHex;
-      document.documentElement.style.setProperty('--brand-accent', finalHex);
-      renderAccents();
-      updateSettingsDirtyState();
-    } else {
-      document.documentElement.style.setProperty('--brand-accent', origHex);
-    }
-    backdrop.remove();
-    if (anchorBtn && typeof anchorBtn.focus === 'function') anchorBtn.focus();
-  };
-  panel.querySelector('#cpApplyBtn').onclick = () => closePicker(true);
-  panel.querySelector('#cpCancelBtn').onclick = () => closePicker(false);
-  panel.querySelector('#cpCloseBtn').onclick = () => closePicker(false);
-  backdrop.addEventListener('click', (e) => { if (e.target === backdrop) closePicker(false); });
-  panel.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); closePicker(false); } });
+  el('accentHex').textContent = input.value.toUpperCase();
 }
 document.addEventListener('DOMContentLoaded', () => {
   renderAccents();
@@ -15527,7 +15625,9 @@ function checkAppSecurityState() {
   setupRecovery();
   const isEnabled = String(configMap.AuthEnabled) === 'true';
   const storedHash = String(configMap.AuthPassphraseHash || '').trim();
-  const lockActive = Boolean(isEnabled && storedHash && storedHash.startsWith('pbkdf2$'));
+  const lockActive = isEnabled;
+  if(lockActive && !storedHash.startsWith('pbkdf2$')) setText('lockConnectionStatus','Verify the privacy settings on your Sheet.');
+  if(lockActive && el('queueInspector')) el('queueInspector').style.display='none';
   try { localStorage.setItem('omb_privacy_lock_hint', lockActive ? '1' : '0'); } catch (e) {}
   if (!lockActive) {
     isAppLocked = false;
@@ -15605,6 +15705,7 @@ async function saveNewPassphrase() {
     const salt = generateRandomSaltHex();
     const derived = await derivePbkdf2Hash(newKey, salt);
     configMap.AuthEnabled = 'true';
+    localStorage.setItem('omb_privacy_lock_hint','1');
     configMap.AuthPassphraseHash = derived;
     const secVal = readCustomTimeoutSecondsFromUI();
     configMap.AuthTimeoutSeconds = String(secVal);
@@ -15828,7 +15929,7 @@ function computeLoanMetrics(l, cutoffDate) {
     : (() => { const n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate(), 23, 59, 59, 999); })();
   const startDtFilter = l.StartDate ? parseLocalDate(l.StartDate) : null;
   const payments = matchedTxns
-    .map(p => ({ amt: safeNum(p.Amount, 0), dt: parseLocalDate(p.Date) }))
+    .map(p => ({ amt: safeNum(p.Amount, 0), dt: parseLocalDate(String(p.Date||'').slice(0,10)) }))
     .filter(p => p.amt > 0 && !isNaN(p.dt.getTime()) && p.dt <= _evalEnd && (!startDtFilter || isNaN(startDtFilter.getTime()) || p.dt >= startDtFilter) && (!asOfDt || isNaN(asOfDt.getTime()) || p.dt > asOfDt))
     .sort((a, b) => a.dt - b.dt);
 
@@ -15865,7 +15966,7 @@ function computeLoanMetrics(l, cutoffDate) {
 
   const evalDate = (cutoffDate && !isNaN(cutoffDate.getTime())) ? cutoffDate : new Date();
   const startDtCheck = l.StartDate ? parseLocalDate(l.StartDate) : null;
-  const notYetStarted = Boolean(!hasOpening && startDtCheck && !isNaN(startDtCheck.getTime()) && startDtCheck > evalDate && payments.length === 0);
+  const notYetStarted = Boolean(startDtCheck && !isNaN(startDtCheck.getTime()) && startDtCheck > evalDate && payments.length === 0);
   if (notYetStarted) {
     bal = 0;
     unpaidInterest = 0;
@@ -15940,7 +16041,7 @@ function getGlobalTotals() {
     if (isAccountLiquid(a)) liquidTotalM += bM;
   });
   // F-01 / F13: Include Unassigned orphan balance ONLY when there is no real account named "Unassigned"
-  const unassignedM = seenAccNorm['unassigned'] ? 0 : toMinor(liveBalances['Unassigned'] || 0);
+  const unassignedM=liveBalances.__ombOrphanKey ? toMinor(liveBalances[liveBalances.__ombOrphanKey]) : 0;
   if (unassignedM !== 0) {
     totalVaultsM += unassignedM;
   }
@@ -15961,20 +16062,8 @@ function getGlobalTotals() {
     } else {
       const cp = safeNum(i['Last Close'], 0);
       const dc = safeNum(i['Daily Change'], 0);
-      const _ci = typeof getCurrencyInfo === 'function' ? getCurrencyInfo() : null;
-      const baseCcy = String((_ci && (_ci.currency || _ci.code)) || 'INR').toUpperCase();
-      const assetCcy = String(i.Currency || baseCcy).trim().toUpperCase();
-      const isForeign = Boolean(assetCcy && baseCcy && assetCcy !== baseCcy);
-      const curValField = safeNum(i['Current Invested Value'], 0);
-      const fxRate = safeNum(i.PurchaseFxRate, 0);
-      let marketVal = q * cp;
-      if (isForeign) {
-        if (curValField > 0 && Math.abs(curValField - marketVal) > 0.01) {
-          marketVal = curValField;
-        } else if (fxRate > 0 && marketVal > 0 && costInfo.cost > 0 && marketVal < costInfo.cost * 0.25) {
-          marketVal = marketVal * fxRate;
-        }
-      }
+      // Last Close is the current quote in the ledger currency, including for foreign assets.
+      const marketVal=q*cp;
       invQuotedDeployedM += invM;
       invValuationM += toMinor(marketVal);
       invDailyDeltaM += toMinor(q * dc);
@@ -16007,17 +16096,33 @@ function getGlobalTotals() {
   const curM = viewState.month;
   const curY = viewState.year;
   let mIncomeM = 0, mExpenseM = 0, mNeedsM = 0, mWantsM = 0;
+  let cashAdjustM=0, splitPaidM=0, ownM=0, recoveredM=0, scheduledM=0;
+  const shareByTxn=new Map((db.Splits||[]).filter(x=>x.LinkedTxnID).map(x=>[String(x.LinkedTxnID),x.YourShare]));
   const loanCats = new Set((db.Liabilities || []).map(l => String(l.LinkedCategory || '').trim().toLowerCase()).filter(Boolean));
 
+  const ledgerToday=ledgerDay();
   getTransactionsForYearView(curY).forEach(t => {
     const d = parseLocalDate(t.Date);
     if (!isNaN(d.getTime()) && d.getMonth() === curM && d.getFullYear() === curY) {
       const amtM = toMinor(t.Amount);
       const type = String(t.Type || '').trim().toUpperCase();
       const cat = String(t.Category || '').trim();
+      if(String(t.Date||'').slice(0,10)>ledgerToday) {
+        if(['HELP_GIVEN','PAID_BACK','EXPENSE'].includes(type))scheduledM+=amtM;
+        return;
+      }
+      if(type==='RECEIVED_BACK'){
+        cashAdjustM+=amtM;
+        if(t.LinkedSplitID)recoveredM+=amtM;
+      }else if(type==='HELP_GIVEN'||type==='PAID_BACK')cashAdjustM-=amtM;
       if (type === 'INCOME') mIncomeM += amtM;
       else if (type === 'EXPENSE') {
         mExpenseM += amtM;
+        if(shareByTxn.has(String(t.TransactionID))) {
+          splitPaidM+=amtM;
+          const share=shareByTxn.get(String(t.TransactionID));
+          ownM+=share==null||share===''?amtM:toMinor(share);
+        }
         const isLoan = !!t.LinkedLiabilityID || loanCats.has(cat.toLowerCase());
         if (NEEDS_CATEGORIES.includes(cat) || isLoan) mNeedsM += amtM;
         else mWantsM += amtM;
@@ -16035,8 +16140,8 @@ function getGlobalTotals() {
   const mExpense = fromMinor(mExpenseM);
   const mNeeds = fromMinor(mNeedsM);
   const mWants = fromMinor(mWantsM);
-  const netCashFlow = fromMinor(mIncomeM - mExpenseM);
-  const savingsRate = mIncome > 0 ? ((netCashFlow / mIncome) * 100) : 0;
+  const netCashFlow = fromMinor(mIncomeM - mExpenseM + cashAdjustM);
+  const savingsRate = mIncomeM > 0 ? ((mIncomeM-mExpenseM) / mIncomeM * 100) : 0;
   const emergencyRunway = avgMonthlyExpense > 0 ? (liquidTotal / avgMonthlyExpense) : 0;
   const livingRunway = avgMonthlyLiving > 0 ? (liquidTotal / avgMonthlyLiving) : 0;
 
@@ -16044,6 +16149,8 @@ function getGlobalTotals() {
     liveBalances, liquidTotal, totalVaults, unassignedBalance, duplicateAccounts, invDeployed, invQuotedDeployed, invValuation, invDailyDelta, unquotedCount,
     totalLiabilities, totalMonthlyEmi, totalAssets, netWorth,
     mIncome, mExpense, mNeeds, mWants, netCashFlow, savingsRate,
+    splitPaid:fromMinor(splitPaidM), ownSplitCost:fromMinor(ownM), recovered:fromMinor(recoveredM),
+    scheduledOutflow:fromMinor(scheduledM),
     avgMonthlyExpense, avgMonthlyLiving, emergencyRunway, livingRunway, completedMonthsCount
   };
 }
@@ -16392,6 +16499,8 @@ function runAnnualArchive() {
     db._sysInfo.archivedYears = Array.from(new Set([...prevYrs, ...plan.archivedYears])).sort((a, b) => a - b);
     configMap.LastArchiveAt = new Date().toISOString();
     configMap.LastArchiveCutoff = String(cutoffYear);
+    db.Config=(db.Config||[]).filter(x=>!['LastArchiveCutoff','LastArchiveAt'].includes(x.SettingKey));
+    db.Config.push({SettingKey:'LastArchiveCutoff',SettingValue:String(cutoffYear)},{SettingKey:'LastArchiveAt',SettingValue:configMap.LastArchiveAt});
     saveLocalSandboxState();
     populateArchiveYears();
     refreshUI();
@@ -16414,7 +16523,6 @@ function runAnnualArchive() {
           backgroundSync(true);
         }).withSuccessHandler(() => {
           setSyncStatus('synced');
-          applyArchiveLocally();
           backgroundSync(true);
           showToast(`Moved ${plan.toArchive.length} transaction(s) into ${plan.archiveSheetNames.join(', ')}!`);
         }).archiveTransactionsBeforeYear(cutoffYear, JSON.stringify(plan.newInitBalances), JSON.stringify(plan.updatedLoans));
@@ -16522,7 +16630,7 @@ function saveLoanLinkMigrations() {
 // ============================================================================
 const DEFAULT_APP_NAME = 'OpenMoneybook';
 const DEFAULT_APP_SUBTITLE = 'Personal Finance & Freedom';
-const DEFAULT_APP_VERSION = '1.47';
+const DEFAULT_APP_VERSION = '1.48';
 let APP_BRAND_NAME = '__APP_NAME__';
 let APP_BRAND_SUBTITLE = '__APP_SUBTITLE__';
 let APP_RELEASE_VERSION = 'v__APP_VERSION__';
@@ -16666,7 +16774,9 @@ function ensureArchivedYearLoaded(year) {
   if (!isArchivedYear(y)) return;
   if (Object.prototype.hasOwnProperty.call(archivedYearCache, y) || archivedYearLoading.has(y)) return;
   if (!isGasEnv()) {
-    archivedYearCache[y] = archivedYearCache[y] || [];
+    const saved=db._sandboxArchives?.[y];
+    if(!Array.isArray(saved)||!saved.length) return Promise.reject(Error('Missing archived year '+y));
+    archivedYearCache[y] = saved.slice();
     return;
   }
   const book = archiveBook;
@@ -17215,6 +17325,9 @@ function autoSetAccountLiquidDefault(typeStr) {
 
 
 // ---------- V1.13 GUARDED FIRE PROJECTION HELPER ----------
+function calculateCoastTarget(target,realReturn,years) {
+  return target/Math.pow(1+realReturn,years);
+}
 function computeFireProjection(rawParams, currentCorpus) {
   const check = validateFireInputs(rawParams || {});
   if (!check.ok) {
@@ -17234,6 +17347,7 @@ function computeFireProjection(rawParams, currentCorpus) {
   return {
     ok: true,
     targetCorpus: Number(proj.standardFireToday.toFixed(2)),
+    coastCorpus: Number(calculateCoastTarget(proj.standardFireToday,realReturn,check.values.coastYears).toFixed(2)),
     monthsToFi: proj.monthsToFire,
     realReturn
   };
@@ -17550,25 +17664,18 @@ window.addEventListener('beforeunload', (e) => {
       if (btnOut) btnOut.style.display = 'inline-flex';
       if (btnReconnectBar) btnReconnectBar.style.display = 'none';
     } else if (hasSheet) {
-      if (stText) stText.textContent = 'Sync Paused / Offline — Linked to ' + (st.spreadsheetTitle || 'your Google Sheet') + ' (cached locally)';
+      if (stText) stText.textContent = 'Sync paused — linked to ' + (st.spreadsheetTitle || 'your Google Sheet');
       if (btnIn) btnIn.innerHTML = '<i class="fa-solid fa-rotate"></i> Reconnect Google Sheets';
       if (btnOut) btnOut.style.display = 'none';
       if (btnReconnectBar) btnReconnectBar.style.display = 'inline-flex';
     } else {
       if (stText) stText.textContent = st.clientIdConfigured ? 'Ready to sign in with Google' : 'Local Mode — Set Google Cloud OAuth Client ID to enable cloud sync';
-      if (btnIn) btnIn.innerHTML = '<i class="fa-brands fa-google"></i> Create New Google Sheet';
+      if (btnIn) btnIn.innerHTML = '<i class="fa-brands fa-google"></i> Connect Google Sheets';
       if (btnOut) btnOut.style.display = 'none';
       if (btnReconnectBar) btnReconnectBar.style.display = 'none';
     }
 
-    const relinkBox = document.getElementById('pwaRelinkPrevBox');
-    const relinkTitle = document.getElementById('pwaRelinkPrevTitle');
-    const lastPrev = (!hasSheet && typeof pwa.getLastUnlinkedSheet === 'function') ? pwa.getLastUnlinkedSheet() : null;
-    if (relinkBox) {
-      relinkBox.style.display = lastPrev ? 'block' : 'none';
-      if (relinkTitle && lastPrev) relinkTitle.textContent = (lastPrev.title || 'OpenMoneybook Ledger') + ' (' + lastPrev.id + ')';
-    }
-
+    if(stText && st.vaultWarning)stText.textContent+=' · '+st.vaultWarning;
     // v1.43: Mutually exclusive Option 1 vs Option 2 once a Sheet is linked
     if (opt1Card && opt2Card) {
       if (!activeMode) {
@@ -17603,15 +17710,9 @@ window.addEventListener('beforeunload', (e) => {
         if (opt1Badge) opt1Badge.style.display = 'none';
         if (opt2Badge) opt2Badge.style.display = 'inline-block';
         if (opt1Lock) opt1Lock.style.display = 'block';
-        if (opt2Lock) {
-          opt2Lock.textContent = 'Active — click Unlink Sheet above first to change or link a different Sheet.';
-          opt2Lock.style.display = 'block';
-        }
+        if (opt2Lock) opt2Lock.style.display = 'none';
         if (btnIn) btnIn.disabled = true;
-        if (existingInp) {
-          existingInp.disabled = true;
-          if (!existingInp.value && st.spreadsheetId) existingInp.value = st.spreadsheetUrl || st.spreadsheetId;
-        }
+        if (existingInp) existingInp.disabled = true;
         if (btnLinkExisting) btnLinkExisting.disabled = true;
       }
     }
@@ -17622,14 +17723,11 @@ window.addEventListener('beforeunload', (e) => {
     try {
       const st = window.OpenMoneybookPWA.getAuthStatus();
       if (typeof showToast === 'function') showToast('Reconnecting to your Google Sheet...');
-      if (st && st.legacySheetsScope && typeof window.OpenMoneybookPWA.signInWithLegacySheetsScope === 'function') {
-        await window.OpenMoneybookPWA.signInWithLegacySheetsScope();
-      } else {
-        await window.OpenMoneybookPWA.signIn(true);
-      }
+      if (!st?.spreadsheetId) throw Error('Select the original workbook to reconnect.');
+      await window.OpenMoneybookPWA.signIn(true);
+      if(st.spreadsheetId!==recoveryBook()) throw Error('The workbook changed. Check the Sheet ID.');
       window.refreshPwaSettingsUi();
       if (typeof backgroundSync === 'function') backgroundSync(false);
-      if (typeof showToast === 'function') showToast('Reconnected to your Google Sheet!');
     } catch (err) {
       if (typeof showToast === 'function') showToast(err && err.message ? err.message : String(err), false);
     }
@@ -17736,7 +17834,6 @@ window.addEventListener('beforeunload', (e) => {
       await window.OpenMoneybookPWA.signIn(true);
       window.refreshPwaSettingsUi();
       if (typeof backgroundSync === 'function') backgroundSync(false);
-      if (typeof showToast === 'function') showToast('Connected to your Google Sheet!');
     } catch (err) {
       if (typeof showToast === 'function') showToast(err && err.message ? err.message : String(err), false);
     }
@@ -17744,15 +17841,6 @@ window.addEventListener('beforeunload', (e) => {
 
   window.pwaSignOutAction = function () {
     window.openPwaDisconnectModal();
-  };
-
-  window.pwaRelinkPreviousSheetAction = async function () {
-    if (!window.OpenMoneybookPWA || typeof window.OpenMoneybookPWA.getLastUnlinkedSheet !== 'function') return;
-    const prev = window.OpenMoneybookPWA.getLastUnlinkedSheet();
-    if (!prev || !prev.id) return;
-    const inp = document.getElementById('pwaExistingSheetInput');
-    if (inp) inp.value = prev.id;
-    await window.pwaLinkExistingSheetAction();
   };
 
   window.pwaLinkExistingSheetAction = async function () {
@@ -17833,7 +17921,22 @@ window.addEventListener('beforeunload', (e) => {
       s.onerror = () => res(false);
       document.head.appendChild(s);
     });
-    loadScript('./pwa-config.js').then(() => loadScript('./sheets-api.js')).then(() => {
+    loadScript('./pwa-config.js').then(() => loadScript('./sheets-api.js')).then(async (loaded) => {
+      if (!loaded || !window.OpenMoneybookPWA) {
+        const banner=document.getElementById('bootErrorBanner');
+        if(banner){ banner.textContent='Sync component unavailable. Reload before editing.';banner.style.display='block';}
+        return;
+      }
+      await window.OpenMoneybookPWA.ready;
+      const loadedPwa=window.OpenMoneybookPWA;
+      loadedPwa.queueReady().then(async()=>{
+        if(loadedPwa.getAuthStatus().connected && navigator.onLine!==false && loadedPwa.getOfflineQueueCount()){
+          const result=await loadedPwa.flushOfflineQueue();
+          if(result.flushed)backgroundSync(true);
+        }
+        window.refreshOfflineQueueUi?.();
+      }).catch(()=>window.refreshOfflineQueueUi?.());
+      if(typeof setupRecovery==='function') setupRecovery();
       window.__ombPwaScriptsLoaded = true;
       window.refreshPwaSettingsUi();
       if (typeof window.refreshOfflineQueueUi === 'function') window.refreshOfflineQueueUi();
@@ -18826,36 +18929,129 @@ window.addEventListener('beforeunload', (e) => {
         banner.style.display = 'none';
       }
     }
-    window.applyQueuedRowHighlights();
-  };
-
-  window.ombManualFlushOfflineQueue = async function () {
-    const pwa = window.OpenMoneybookPWA;
-    if (!pwa || typeof pwa.flushOfflineQueue !== 'function') return;
-    if (typeof window.showToast === 'function') window.showToast('Syncing queued offline entries...');
-    const res = await pwa.flushOfflineQueue();
-    window.refreshOfflineQueueUi();
-    if (res && res.error) {
-      if (typeof window.showToast === 'function') window.showToast('Sync paused: ' + res.error, false);
-    } else if (res && res.flushed > 0) {
-      if (typeof window.showToast === 'function') window.showToast('Synced ' + res.flushed + ' offline entry(s)!');
-      if (typeof window.backgroundSync === 'function') window.backgroundSync(false);
+    const pill=el('syncStatusPill');
+    if(pill && pwa?.getAuthStatus?.().linked && !_inflightGasWrites && !_lastFailedGasOp) {
+      const needsReview=Boolean(pwa.isQueueUnavailable?.()||pwa.getFailedQueue?.().length||pwa.getUnboundCount?.());
+      const paused=offline||!pwa.getAuthStatus().connected;
+      pill.textContent=needsReview?'Review changes':qCount?'Queued ('+qCount+')':paused?'Paused':'Connected';
+      pill.title=needsReview||qCount?'View changes for details':paused?'Reconnect to sync':'Connected to Google Sheets';
+      pill.style.color=needsReview||qCount||paused?'var(--brand-warn)':'var(--brand-success)';
     }
+    window.applyQueuedRowHighlights();
+    if(el('queueInspector')?.style.display==='flex') drawQueue();
   };
 
-  window.ombDownloadQueuedBackup = function () {
-    const pwa = window.OpenMoneybookPWA;
-    if (!pwa || typeof pwa.exportQueuedBackup !== 'function') return;
-    const jsonStr = pwa.exportQueuedBackup();
-    const blob = new Blob([jsonStr], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'OpenMoneybook_Queued_Backup_' + new Date().toISOString().slice(0, 10) + '.json';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  const queueLocked=()=>isAppLocked || document.documentElement.classList.contains('omb-boot-locked');
+  function feedback(text,ok=true) {
+    setText('queueInspectorStatus',text);
+    if(!queueLocked()) showToast(text,ok);
+  }
+  window.ombBeforeChange=function(method,args) {
+    if(queueLocked() || !/updateRecord|delete|renameAccount/i.test(method)) return null;
+    const cached=loadLiveCache(),name=method==='renameAccountAndReferences'?'Accounts':args[0];
+    const id=name==='Accounts' && method==='renameAccountAndReferences'?args[0]:args[2];
+    const col=name==='Accounts'?'AccountID':args[1];
+    return cached?.[name]?.find(row=>String(row[col])===String(id))||null;
+  };
+  function drawQueue() {
+    const p=window.OpenMoneybookPWA, list=el('queueItems');
+    if(!list||!p)return;
+    list.replaceChildren();
+    if(queueLocked())return;
+    const pending=p.getOfflineQueue().filter(x=>x.method!=='recordPrivacyCoverAttempt');
+    const failed=p.getFailedQueue();
+    const items=[...failed,...pending];
+    const hint=p.getUnboundCount()?' Some older entries have no verified account or workbook. They remain isolated.':'';
+    setText('queueInspectorStatus',(items.length?pending.length+' pending, '+failed.length+' failed. Expand an entry for details.':'No pending changes for this account and Sheet.')+hint);
+    const make=(parent,tag,text)=>{
+      const node=document.createElement(tag);node.textContent=text;parent.appendChild(node);return node;
+    };
+    for(const item of items) {
+      const args=item.args||[], section=item.section||p.describeOperation(item.method,args);
+      const panel=make(list,'details','');
+      panel.style.cssText='border-bottom:1px solid var(--surface-border);padding:12px 4px;font-size:.85rem';
+      const status=failed.includes(item)?'Needs review':item.lastError?'Unconfirmed':'Pending';
+      const title=make(panel,'summary',section+' · '+item.method.replace(/([A-Z])/g,' $1')+' · '+status);
+      title.style.cursor='pointer';
+      make(panel,'p','Created '+String(item.queuedAt||'unknown')+' · Attempts '+(item.retries||0));
+      if(item.lastAttempt||item.failedAt)make(panel,'p','Last attempt '+(item.lastAttempt||item.failedAt));
+      if(item.lastError)make(panel,'p','Reason — '+item.lastError);
+      const parse=v=>{try{return typeof v==='string'&&/^[{[]/.test(v)?JSON.parse(v):v;}catch(_){return v;}};
+      const details={ids:item.recordIds||[],previousDeviceCopy:item.before||'Unavailable',submitted:args.map(parse)};
+      const pre=make(panel,'pre',JSON.stringify(details,(k,v)=>/hash|password|token|passphrase|secret/i.test(k)?'[private]':v,2));
+      pre.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;font-size:.78rem';
+      if(failed.includes(item)){
+        const retry=make(panel,'button','Retry this change');retry.className='btn-outline btn-sm';
+        retry.onclick=async()=>{
+          try{
+            if(queueLocked())return;
+            if(!p.getAuthStatus().connected)await p.signIn(true);
+            const result=await p.retryOne(item.qid);
+            drawQueue();
+            feedback(result.error||'Retry finished. Check remaining changes.',!result.error);
+            if(result.flushed)backgroundSync(true);
+          }catch(e){feedback(e.message,false);}
+        };
+      }
+      const reviewed=make(panel,'button','Already resolved on Sheet');reviewed.className='btn-outline btn-sm';
+      reviewed.onclick=()=>customConfirm('Only continue after checking this exact record on the linked Sheet. Remove it from sync and retain a reviewed copy on this device?',async()=>{
+        try {
+          if(queueLocked())return;
+          if(!p.getAuthStatus().connected)throw Error('Reconnect and check the Sheet before marking resolved.');
+          await p.resolveOne(item.qid); drawQueue();backgroundSync(true);
+        }catch(e){feedback(e.message,false);}
+      });
+    }
+  }
+  window.ombInspectQueue=async()=>{
+    if(queueLocked())return;
+    openModal('queueInspector','Pending changes');
+    try { await window.OpenMoneybookPWA.queueReady(); drawQueue(); }
+    catch(e){feedback('Queue storage unavailable. Keep this device data intact.',false);}
+  };
+  let syncing=false;
+  window.ombManualFlushOfflineQueue = async function () {
+    const pwa=window.OpenMoneybookPWA;
+    if(queueLocked()||syncing)return;
+    syncing=true;
+    try {
+      if(!pwa?.getAuthStatus().linked)throw Error('Connect the original workbook first.');
+      if(!navigator.onLine)throw Error('Offline. Pending entries remain on this device.');
+      feedback('Checking pending changes…');
+      if(!pwa.getAuthStatus().connected)await pwa.signIn(true);
+      const res=await pwa.flushOfflineQueue();
+      window.refreshOfflineQueueUi();
+      if(res.error||res.failed)throw Error(res.error||'Review the failed entries.');
+      feedback(res.remaining?res.remaining+' still pending.':res.flushed?'Synced '+res.flushed+' changes.':'No remaining changes for this workbook.');
+      if(!res.remaining)backgroundSync(true);
+    } catch(e){feedback(e.message,false);} finally{syncing=false;}
+  };
+  window.ombDownloadQueuedBackup = async function () {
+    if(queueLocked())return;
+    try {
+      const pwa=window.OpenMoneybookPWA;
+      await pwa.queueReady();
+      if(queueLocked())return;
+      const json=pwa.exportQueuedBackup(), check=JSON.parse(json);
+      if(!check.queuedOperations.length && !check.failedOperations.length)throw Error('No verified pending entries for this workbook. Nothing was downloaded.');
+      const filename='OpenMoneybook_Queued_Backup_'+new Date().toISOString().slice(0,10)+'.json';
+      await saveJsonFile(json,filename);
+    } catch(e){feedback(e.message,false);}
+  };
+  window.saveJsonFile=async function(json,filename) {
+    const plugin=window.Capacitor?.Plugins?.OpenMoneybookWidget;
+    const desktop=window.__TAURI_INTERNALS__||window.__TAURI__?.core;
+    if(plugin?.saveJson) await plugin.saveJson({filename,json});
+    else if(desktop?.invoke) await desktop.invoke('save_json',{json});
+    else {
+      const blob=new Blob([json],{type:'application/json'});
+      if(!blob.size)throw Error('Empty backup');
+      const url=URL.createObjectURL(blob),a=document.createElement('a');
+      a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();
+      setTimeout(()=>URL.revokeObjectURL(url),60000);
+      feedback('Download requested. Check your Downloads folder. Keep this financial file private.');return;
+    }
+    feedback('Backup saved. Keep this financial file private.');
   };
 
   // =========================================================================
@@ -18915,7 +19111,8 @@ window.addEventListener('beforeunload', (e) => {
   };
 
   window.onPwaAuthExpired = function () {
-    if (typeof window.showToast === 'function') {
+    setupRecovery();
+    if (typeof window.showToast === 'function' && !queueLocked()) {
       window.showToast('Google session expired. Tap Settings -> Reconnect Google Sheets to sync queued entries.', false);
     }
     if (typeof window.refreshOfflineQueueUi === 'function') window.refreshOfflineQueueUi();

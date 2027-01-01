@@ -1,6 +1,6 @@
 {
   "name": "openmoneybook",
-  "version": "1.47.0",
+  "version": "1.48.0",
   "description": "OpenMoneybook \u2014 Personal Finance & Freedom (Apps Script + PWA + Android Capacitor)",
   "private": true,
   "scripts": {
@@ -8,14 +8,15 @@
     "build:www": "node scripts/build_web.js www"
   },
   "dependencies": {
-    "@capacitor/android": "^6.1.2",
-    "@capacitor/app": "^6.0.1",
-    "@capacitor/core": "^6.1.2"
+    "@capacitor/android": "6.2.4",
+    "@capacitor/app": "6.0.3",
+    "@capacitor/core": "6.2.4"
   },
   "devDependencies": {
-    "@capacitor/cli": "^6.1.2",
+    "@capacitor/cli": "6.2.4",
     "chart.js": "4.4.1",
     "@fortawesome/fontawesome-free": "6.4.0",
-    "@fontsource/inter": "5.2.5"
+    "@fontsource/inter": "5.2.5",
+    "@tauri-apps/cli": "2.5.0"
   }
 }

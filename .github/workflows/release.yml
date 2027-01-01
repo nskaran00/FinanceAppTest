@@ -1,0 +1,45 @@
+name: Assemble verified release candidate
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+concurrency:
+  group: candidate-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  android:
+    uses: ./.github/workflows/build-android-apk.yml
+    secrets: inherit
+  windows:
+    uses: ./.github/workflows/build-windows.yml
+    secrets: inherit
+  candidate:
+    needs: [android, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          path: packages
+          merge-multiple: true
+      - name: Check tag and artifacts
+        env:
+          WIN_CERT: ${{ secrets.WINDOWS_PFX_BASE64 != '' }}
+        run: |
+          VERSION=$(node -p "require('./package.json').version.replace(/\.0$/,'')")
+          test "$GITHUB_REF_NAME" = "v$VERSION"
+          test "$WIN_CERT" = true
+          cd packages
+          test -f "OpenMoneybook-v$VERSION-Android.apk"
+          test -f "OpenMoneybook-v$VERSION-Windows-Setup.exe"
+          test -f "OpenMoneybook-v$VERSION-Windows.msi"
+          sha256sum *.apk *.msi *.exe > SHA256SUMS
+      - uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          prerelease: true
+          make_latest: false
+          files: packages/*

@@ -46,6 +46,7 @@ def main():
     with open(MF_PATH, "r", encoding="utf-8") as f:
         mf = f.read()
 
+    mf = mf.replace('android:allowBackup="true"', 'android:allowBackup="false"')
     if "android.permission.RECORD_AUDIO" not in mf:
         mf = mf.replace(
             "<application",

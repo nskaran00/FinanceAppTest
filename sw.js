@@ -1,15 +1,15 @@
 /*
- * OpenMoneybook Service Worker (v1.47) — True Offline-First + Fast Auto-Update
+ * OpenMoneybook Service Worker (v1.48) — True Offline-First + Fast Auto-Update
  * -------------------------------------------------------------------------
- * Uses resilient per-asset pre-caching (Promise.allSettled), skipWaiting()
- * for user-approved updates, and a 2.5s network timeout fallback so opening
- * the app offline or on flaky rural networks NEVER hangs.
+ * Install an entire verified release before activation. Optional libraries
+ * are independent of the offline ledger shell.
  */
-const APP_VERSION = '1.47';
+const APP_VERSION = '1.48';
 const BUILD_STAMP = '__BUILD_SHA__';
 const CACHE_NAME = 'openmoneybook-shell-' + APP_VERSION + '-' + BUILD_STAMP;
 const CDN_CACHE_NAME = 'openmoneybook-cdn-v2';
 
+const CORE_HASHES = {}; // injected by build_web.js
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -58,13 +58,17 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     (async () => {
       const shellCache = await caches.open(CACHE_NAME);
-      await Promise.allSettled(
-        CORE_ASSETS.map((url) =>
-          fetch(url, { cache: 'reload' })
-            .then((res) => { if (res && res.ok) return shellCache.put(url, res); })
-            .catch(() => {})
-        )
-      );
+      await Promise.all(CORE_ASSETS.map(async url=>{
+        const res=await fetch(url,{cache:'reload'});
+        if(!res?.ok) throw Error('Offline shell incomplete: '+url);
+        const digest=CORE_HASHES[url];
+        if(digest) {
+          const bytes=await crypto.subtle.digest('SHA-256',await res.clone().arrayBuffer());
+          const found=Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');
+          if(found!==digest) throw Error('Different build returned for '+url);
+        }
+        await shellCache.put(url,res);
+      }));
       const cdnCache = await caches.open(CDN_CACHE_NAME);
       await Promise.allSettled(
         CDN_ASSETS.map(async (url) => {
@@ -110,50 +114,21 @@ self.addEventListener('fetch', (event) => {
   }
 
   // Navigation requests: Network-First with 2.5s timeout + instant cached ./index.html fallback
-  if (req.mode === 'navigate') {
-    const isOAuthCallback = /\/oauth-callback\.html$/i.test(url.pathname);
-    if (isOAuthCallback) {
-      // F26: Never cache oauth-callback.html under ./index.html!
-      event.respondWith(fetch(req).catch(() => caches.match('./oauth-callback.html')));
-      return;
-    }
-    const isAppShellPath = url.pathname === '/' || /\/(?:index\.html)?$/i.test(url.pathname);
-    event.respondWith(
-      fetchWithTimeout(req, 2500)
-        .then((res) => {
-          if (res && res.status === 200 && isAppShellPath) {
-            const copy = res.clone();
-            caches.open(CACHE_NAME).then((c) => c.put('./index.html', copy)).catch(() => {});
-          }
-          return res;
-        })
-        .catch(async () => {
-          const cache = await caches.open(CACHE_NAME);
-          return (await cache.match('./index.html')) || (await cache.match('./'));
-        })
-    );
+  if (url.origin===self.location.origin) {
+    const isAppShellPath=req.mode === 'navigate' && /\/(?:index\.html)?$/i.test(url.pathname);
+    const isOAuthCallback=/\/oauth-callback\.html$/i.test(url.pathname);
+    if (isOAuthCallback) return;
+    event.respondWith((async()=>{
+      const cache=await caches.open(CACHE_NAME);
+      const hit=await cache.match(isAppShellPath?'./index.html':req,{ignoreSearch:true});
+      if(hit) return hit;
+      if (isAppShellPath || /\/(?:sheets-api|pwa-config)\.js$/i.test(url.pathname)) return new Response('Reload to repair the offline shell.',{status: 503});
+      return fetchWithTimeout(req,2500).catch(()=>new Response('Offline',{status: 503}));
+    })());
     return;
   }
+  if(!CDN_ASSETS.includes(url.href)) return;
 
-  // Same-origin static assets: Network-First with 2.5s timeout + instant cache fallback
-  if (url.origin === self.location.origin) {
-    event.respondWith(
-      fetchWithTimeout(req, 2500)
-        .then((res) => {
-          if (res && res.status === 200) {
-            const copy = res.clone();
-            caches.open(CACHE_NAME).then((c) => c.put(req, copy)).catch(() => {});
-          }
-          return res;
-        })
-        .catch(() =>
-          caches.match(req).then((hit) => hit || new Response('Offline asset unavailable', { status: 503, statusText: 'Service Unavailable' }))
-        )
-    );
-    return;
-  }
-
-  // Third-party SRI-pinned CDN assets & Fonts: Cache-First with background refresh
   event.respondWith(
     caches.match(req).then((cached) => {
       const netFetch = fetch(req)

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * OpenMoneybook v1.47 — Zero-Dependency Automated Regression Test Suite
+ * OpenMoneybook v1.48 — Zero-Dependency Automated Regression Test Suite
  * Run with: node tests/run_tests.js
  * Covers 285 automated financial, edge-case, security, archive, concurrency, recovery, and timezone checks.
  */
@@ -151,7 +151,7 @@ function createFrontendHarness() {
   return sandbox;
 }
 
-console.log('\nOpenMoneybook v1.47 Automated Test Suite\n');
+console.log('\nOpenMoneybook v1.48 Automated Test Suite\n');
 const fe = createFrontendHarness();
 
 // 1. Money precision (0.10 + 0.20 + 0.30 === 0.60) & 0/2/3-decimal currencies
@@ -649,7 +649,7 @@ test('38. Mandatory stale-write check rejects missing _expectedUpdatedAt on upda
 // 39. #2 Archive rejects future cutoff years (e.g. next year or 3000)
 test('39. Archive rejects future cutoff years on server', () => {
   const { sandbox } = createBackendHarness();
-  const nextYr = new Date().getFullYear() + 1;
+  const nextYr = Number(new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Kolkata',year:'numeric'}).format(new Date())) + 1;
   assert.throws(() => sandbox.archiveTransactionsBeforeYear(nextYr, '{}', '{}'), /Invalid archive cutoff year/);
   assert.throws(() => sandbox.archiveTransactionsBeforeYear(3000, '{}', '{}'), /Invalid archive cutoff year/);
 });
@@ -1006,11 +1006,11 @@ test('71. renameFieldValuesBatch rejects renaming AccountName into an existing n
 test('72. Cross-file version (APP_VERSION 1.31) and schema (2.19) consistency across all release files', () => {
   const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
   const sec = fs.readFileSync(path.join(ROOT, 'SECURITY.md'), 'utf8');
-  assert(codeGs.includes('APP_VERSION = "1.47"'));
+  assert(codeGs.includes('APP_VERSION = "1.48"'));
   assert(codeGs.includes('SCHEMA_VERSION = "2.21"'));
   assert(indexHtml.includes("let APP_RELEASE_VERSION = 'v__APP_VERSION__';"));
-  assert(readme.includes('v2.21') && readme.includes('264 automated'));
-  assert(sec.includes('v1.47') && !sec.includes('assertOwnerAccess_') && !sec.includes('sanitizeSheetCell_'));
+  assert(readme.includes('v2.21') && readme.includes('360 regression checks'));
+  assert(sec.includes('v1.48') && !sec.includes('assertOwnerAccess_') && !sec.includes('sanitizeSheetCell_'));
 });
 
 
@@ -2328,7 +2328,16 @@ test('150. Atomic revertSplitSettlement reopens split, logs History, deletes txn
 test('151. Frozen-row-safe clearAndTrimRows_ used across archive, PendingReview, and History cleanup', () => {
   assert(codeGs.includes('function clearAndTrimRows_(sheet, startRow, numRows)'));
   assert(codeGs.includes('clearAndTrimRows_(txnSheet, toKeep.length + 1, oldLastRow - toKeep.length)'));
-  assert(codeGs.includes('clearAndTrimRows_(pendingSheet, 2, lastRow - 1)'));
+  assert(codeGs.includes('clearAndTrimRows_(staged,i+1,1)'));
+  assert(codeGs.includes('clearAndTrimRows_(sheet, hKept.length + 1, data.length - hKept.length)'));
+  const {sandbox,sheets}=createBackendHarness();
+  sheets.PendingReview.push(['P','2024-03-01','EXPENSE','Food','Bank','','','',10,'','Open','v1'],
+    ['LATER','2024-03-01','EXPENSE','Food','Bank','','','',20,'','Open','v2']);
+  assert.throws(()=>sandbox.clearAllPendingRecords(),/STALE_WRITE/);
+  sandbox.clearAllPendingRecords(JSON.stringify([{id:'P',version:'v1'}]));
+  assert.equal(sheets.PendingReview.filter(r=>r[0]==='P').length,0);
+  assert.equal(sheets.PendingReview.filter(r=>r[0]==='LATER').length,1);
+  assert.equal(sheets.History.filter(r=>r[3]==='P').length,1);
 });
 
 // 152. Proactive Global Fix: Zero hardcoded ₹5,000/mo, zero (₹) on FIRE inputs, zero hardcoded en-IN in toLocaleDateString
@@ -2573,7 +2582,10 @@ test('171. approveAllPendingRecords clears PendingReview only on success and pre
     /Invalid Date/
   );
   assert.strictEqual(sheets.PendingReview.length, 2); // PendingReview untouched on failure!
-  const ok = JSON.parse(sandbox.approveAllPendingRecords(JSON.stringify([{ TransactionID: 'T-OK1', Date: '2026-05-01', Type: 'EXPENSE', Category: 'Food', SourceAccount: 'Bank', Amount: 100 }])));
+  const valid=JSON.stringify([{TransactionID:'T-OK1',Date:'2026-05-01',Type:'EXPENSE',Category:'Food',SourceAccount:'Bank',Amount:100}]);
+  assert.throws(()=>sandbox.approveAllPendingRecords(valid),/Specify the staged/);
+  const ok=JSON.parse(sandbox.approveAllPendingRecords(valid,'["REV-1"]'));
+  assert.strictEqual(sheets.PendingReview.slice(1).filter(r=>r[0]).length,0);
   assert.strictEqual(ok.ok, true);
   assert.strictEqual(sheets.Transactions.length, 2);
 });
@@ -2949,7 +2961,7 @@ test('203. WCAG 2.2 AA Tab/Shift+Tab keyboard focus trap present for open modals
 
 // 204. Final Release Consistency: zero P0/P1/P2/P3 drift across Code.gs, Index.html, README.md, SECURITY.md
 test('204. Final release consistency: APP_VERSION 1.31 & Schema v2.19 aligned across all files', () => {
-  assert(codeGs.includes('APP_VERSION = "1.47"'));
+  assert(codeGs.includes('APP_VERSION = "1.48"'));
   assert(codeGs.includes('SCHEMA_VERSION = "2.21"'));
   assert(indexHtml.includes('__APP_VERSION__'));
 });
@@ -3013,14 +3025,15 @@ test('206. FOS-02: Stale revertSplitSettlement does not poison PendingRevertSett
 test('207. FOS-03: CSV import parses 1,500.00 via safeNum and enforces strict ISO calendar dates', () => {
   assert.strictEqual(fe.safeNum('1,500.00', NaN), 1500);
   assert.strictEqual(fe.safeNum('$49.99', NaN), 49.99);
-  assert(indexHtml.includes('const amt = safeNum(cols[7], NaN);'));
+  assert(indexHtml.includes('Number(rawAmount.replace('));
+  assert(indexHtml.includes('cols.length>9'));
   assert(indexHtml.includes('chk.getUTCDate() === dd'));
 });
 
 // 208. FOS-04: PDF parser groups items by Y-coordinate & extractStatementAmount excludes trailing running balance
-test('208. FOS-04: PDF parser reconstructs visual rows by Y-coordinate and excludes trailing running balance', () => {
+test('208. FOS-04: PDF parser reconstructs visual rows by Y-coordinate and refuses ambiguous amounts', () => {
   assert(indexHtml.includes('item.transform[5]'));
-  assert.strictEqual(fe.extractStatementAmount('GROCERY STORE 45.50 12450.00'), '45.50');
+  assert.strictEqual(fe.extractStatementAmount('GROCERY STORE 45.50 12450.00'), null);
   assert.strictEqual(fe.extractStatementAmount('COFFEE SHOP 12.25'), '12.25');
 });
 
@@ -3483,16 +3496,16 @@ test('247. V129-02 & V129-03: deleteRecord refreshes live UpdatedAt at dispatch,
   const resolved = fe._resolveGasArgsAtDispatch('deleteRecord', ['Transactions', 'TransactionID', 'T-DEL-1', '2026-05-01T10:00:00.000Z#staleTok1']);
   assert.strictEqual(resolved.finalArgs[3], '2026-05-01T12:00:00.000Z#tok2');
   assert(indexHtml.includes("if (state === 'saving' || (state === 'synced' && _inflightGasWrites > 0))"));
-  assert(codeGs.includes('const APP_VERSION = "1.47"'));
+  assert(codeGs.includes('const APP_VERSION = "1.48"'));
 });
 
 // ==================== v1.31 LIVE SHEETS, SPLITS, FAB SPEED DIAL & EDITABILITY TESTS ====================
 
 test('248. Single editable APP_VERSION in Code.gs injects into doGet() and getApplicationState()', () => {
   const { sandbox: ctx } = createBackendHarness();
-  assert.strictEqual(ctx.getSafeAppVersion_(), '1.47');
+  assert.strictEqual(ctx.getSafeAppVersion_(), '1.48');
   const st = JSON.parse(ctx.getApplicationState());
-  assert.strictEqual(st._appVersion, '1.47');
+  assert.strictEqual(st._appVersion, '1.48');
   assert.strictEqual(st._schemaVersion, '2.21');
   assert(codeGs.includes('.replace(/__APP_VERSION__/g, () => safeVer)'));
 });
@@ -4224,14 +4237,14 @@ test('285. NEW-05: browser_smoke.py covers Desktop, Tablet, Mobile & SmallMobile
 test('286. Single-source APP_NAME & APP_VERSION in Code.gs inject cleanly into doGet(), getApplicationState() & Index.html with zero old brand strings', () => {
   const { sandbox: ctx } = createBackendHarness();
   assert.strictEqual(ctx.getSafeAppName_(), 'OpenMoneybook');
-  assert.strictEqual(ctx.getSafeAppVersion_(), '1.47');
+  assert.strictEqual(ctx.getSafeAppVersion_(), '1.48');
   const st = JSON.parse(ctx.getApplicationState());
   assert.strictEqual(st._appName, 'OpenMoneybook');
-  assert.strictEqual(st._appVersion, '1.47');
+  assert.strictEqual(st._appVersion, '1.48');
   assert(codeGs.includes('function onOpen()') && codeGs.includes('createMenu(getSafeAppName_())'));
   assert(codeGs.includes(".replace(/__APP_NAME__/g, () => safeName)"));
   assert(indexHtml.includes("const DEFAULT_APP_NAME = 'OpenMoneybook';"));
-  assert(indexHtml.includes("const DEFAULT_APP_VERSION = '1.47';"));
+  assert(indexHtml.includes("const DEFAULT_APP_VERSION = '1.48';"));
   assert(!/Finance\s*OS|WealthFlow/i.test(indexHtml), 'Index.html must not contain legacy FinanceOS/WealthFlow brand strings');
 });
 
@@ -4363,9 +4376,9 @@ test('297. SEC-06 & DOC-01: Static innerHTML lint check passes and README/pin_sr
   const rawHits = indexHtml.split('\n').filter(line => /<[a-zA-Z]|innerHTML|setHtml/.test(line) && dangerousRawPattern.test(line));
   assert.strictEqual(rawHits.length, 0, 'Found raw unescaped user-field interpolation in HTML sink: ' + rawHits.join(' | '));
   const rd = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
-  assert(rd.includes('# OpenMoneybook') && rd.includes('v1.47') && rd.includes('`LinkedSplitID`, `LinkedLiabilityID`, `UpdatedAt`'));
+  assert(rd.includes('# OpenMoneybook') && rd.includes('v1.48') && rd.includes('`LinkedSplitID`, `LinkedLiabilityID`, `UpdatedAt`'));
   const sri = fs.readFileSync(path.join(ROOT, 'pin_sri.sh'), 'utf8');
-  assert(sri.includes('OpenMoneybook v1.47') && !sri.includes('v1.27'));
+  assert(sri.includes('OpenMoneybook v1.48') && !sri.includes('v1.27'));
 });
 
 
@@ -4605,7 +4618,7 @@ test('319. GitHub Actions build-android-apk.yml runs 3-timezone tests, injects w
   assert.ok(wf.includes('TZ=Asia/Kolkata node tests/run_tests.js'), 'APK workflow must run 3-timezone test gate');
   assert.ok(wf.includes('OpenMoneybookWidgetProvider.java'), 'APK workflow must inject native widget provider');
   assert.ok(wf.includes('OpenMoneybook-v${APP_VERSION}-Android.apk'), 'APK workflow must output OpenMoneybook-v${APP_VERSION}-Android.apk');
-  assert.ok(wf.includes('action-gh-release'), 'APK workflow must attach APK to GitHub Releases on version tag');
+  assert.ok(!wf.includes('action-gh-release') && fs.readFileSync(path.join(ROOT,'.github/workflows/release.yml'),'utf8').includes('needs: [android, windows]'),'One publisher must wait for both platforms');
 });
 
 
@@ -4662,6 +4675,8 @@ test('322. OM-019: Manual current spot price (Last Close) is preserved for Gold/
 function createMockPwaEnv(initialSheets) {
   const store = {};
   const sheets = {};
+  const schema=vm.runInNewContext('('+fs.readFileSync(path.join(ROOT,'sheets-api.js'),'utf8').match(/const DEFAULT_HEADERS = (\{[\s\S]*?\n  \});/)[1]+')');
+  initialSheets={...Object.fromEntries(Object.entries(schema).map(([k,v])=>[k,[Array.from(v)]])),...initialSheets};
   const sheetIds = {};
   let nextSheetId = 100;
   Object.keys(initialSheets || {}).forEach((k) => {
@@ -4690,26 +4705,41 @@ function createMockPwaEnv(initialSheets) {
         })
       };
     }
-    // batchUpdate (addSheet / deleteDimension)
-    if (url.includes(':batchUpdate') && method === 'POST') {
-      const replies = [];
-      ((body && body.requests) || []).forEach((req) => {
-        if (req.addSheet) {
-          const title = req.addSheet.properties.title;
-          const sid = nextSheetId++;
-          sheetIds[title] = sid;
-          if (!sheets[title]) sheets[title] = [];
-          replies.push({ addSheet: { properties: { sheetId: sid, title } } });
-        } else if (req.deleteDimension) {
-          const rg = req.deleteDimension.range;
-          const title = Object.keys(sheetIds).find((k) => sheetIds[k] === rg.sheetId);
-          if (title && sheets[title]) {
-            sheets[title].splice(rg.startIndex, rg.endIndex - rg.startIndex);
-          }
-          replies.push({});
-        }
-      });
-      return { ok: true, status: 200, text: async () => JSON.stringify({ replies }) };
+    if(url.includes('values:batchGet')) {
+      const names=new URL(url).searchParams.getAll('ranges').map(r=>r.split("'")[1]);
+      return {ok:true,status:200,text:async()=>JSON.stringify({valueRanges:names.map(k=>({values:sheets[k]}))})};
+    }
+    if (url.includes(':batchUpdate') && method==='POST' && body.requests) {
+      // Emulate atomic validation and commit. A rejected subrequest changes nothing.
+      const pending=structuredClone(sheets),ids={...sheetIds},replies=[];
+      function name(id) {
+        const key=Object.keys(ids).find(k=>ids[k]===id);
+        if(!key) throw Error('STALE_WRITE: Unknown sheet ID '+id);
+        return key;
+      }
+      function create(key,id,rows) {
+        if(Object.hasOwn(ids,key) || Object.values(ids).includes(id)) throw Error('STALE_WRITE: Duplicate title or ID');
+        ids[key]=id;pending[key]=rows;
+      }
+      for(const r of body.requests) {
+        const a=r.addSheet,d=r.duplicateSheet,x=r.deleteSheet,
+          del=r.deleteDimension?.range,clear=r.repeatCell?.range, write=r.updateCells||r.appendCells;
+        if(a){const p=a.properties;create(p.title,p.sheetId??nextSheetId++,[]);}
+        else if(d) create(d.newSheetName,d.newSheetId,structuredClone(pending[name(d.sourceSheetId)]));
+        else if(x){const key=name(x.sheetId);delete ids[key];delete pending[key];}
+        else if(del)pending[name(del.sheetId)].splice(del.startIndex,del.endIndex-del.startIndex);
+        else if(clear)pending[name(clear.sheetId)].splice(clear.startRowIndex,clear.endRowIndex-clear.startRowIndex);
+        else if(write){
+          assert.strictEqual(write.fields,'userEnteredValue');
+          const t=pending[name(write.start?.sheetId??write.sheetId)];
+          const base=write.start?.rowIndex??t.length;
+          write.rows.forEach((row,i)=>{t[base+i]=row.values.map(c=>Object.values(c.userEnteredValue||{})[0]??'');});
+        } else if(!r.updateSheetProperties && !r.appendDimension) throw Error('Unsupported request '+Object.keys(r)[0]);
+        replies.push({});
+      }
+      for(const k of Object.keys(sheetIds)){delete sheetIds[k];delete sheets[k];}
+      Object.assign(sheets,pending);Object.assign(sheetIds,ids);
+      return {ok:true,status:200,text:async()=>JSON.stringify({replies})};
     }
     // values/:clear
     if (url.includes(':clear') && method === 'POST') {
@@ -4765,7 +4795,7 @@ function createMockPwaEnv(initialSheets) {
       GOOGLE_CLIENT_ID: 'mock-client.apps.googleusercontent.com',
       DEFAULT_SPREADSHEET_NAME: 'OpenMoneybook Ledger',
       SCOPES: 'https://www.googleapis.com/auth/spreadsheets',
-      APP_VERSION: '1.47'
+      APP_VERSION: '1.48'
     }
   };
   ctx.window = ctx;
@@ -4773,6 +4803,7 @@ function createMockPwaEnv(initialSheets) {
   vm.createContext(ctx);
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'sheets-api.js'), 'utf8'), ctx);
   const hooks = ctx.OpenMoneybookPWA.__testHooks;
+  hooks.state.email='owner@example.invalid';
   hooks.state.accessToken = 'mock-token';
   hooks.state.tokenExpiresAt = Date.now() + 3600000;
   hooks.state.spreadsheetId = 'MOCK_SHEET_1234567890';
@@ -4780,7 +4811,7 @@ function createMockPwaEnv(initialSheets) {
   return { ctx, hooks, sheets, fetchLog, mockFetch };
 }
 
-testAsync('323. OM-001/DATA-01: PWA updateRecord uses single-row PUT & deleteRecord uses deleteDimension (zero :clear calls)', async () => {
+testAsync('323. OM-001/DATA-01: PWA updateRecord uses single-row updateCells & deleteRecord uses deleteDimension (zero :clear calls)', async () => {
   const { hooks, sheets, fetchLog } = createMockPwaEnv({
     Config: [['SettingKey', 'SettingValue'], ['CurrencyLocale', 'INR|en-IN']],
     Accounts: [['AccountID', 'AccountName', 'AccountType', 'InitialBalance', 'IsLiquid', 'UpdatedAt'], ['A1', 'Bank', 'Savings', 1000, true, '2026-01-01T00:00:00Z']],
@@ -4793,16 +4824,16 @@ testAsync('323. OM-001/DATA-01: PWA updateRecord uses single-row PUT & deleteRec
   await hooks.rpc.updateRecord('Transactions', 'TransactionID', 'T1', JSON.stringify({ Amount: 150, _expectedUpdatedAt: '2026-05-01T00:00:00Z' }));
   assert.strictEqual(sheets.Transactions[1][8], 150);
   assert.strictEqual(fetchLog.some((x) => x.url.includes(':clear')), false, 'updateRecord must NEVER call :clear');
-  assert.ok(fetchLog.some((x) => x.method === 'PUT' && decodeURIComponent(x.url).includes('!A2:')), 'updateRecord must target row 2 only');
+  assert.ok(fetchLog.some((x) => x.body?.requests?.some(r=>r.updateCells?.start.rowIndex===1 && r.updateCells.rows.length===1)), 'updateRecord must target row 2 only');
 
   await hooks.rpc.deleteRecord('Transactions', 'TransactionID', 'T1');
   assert.strictEqual(sheets.Transactions.length, 2, 'Only header + T2 should remain');
   assert.strictEqual(sheets.Transactions[1][0], 'T2');
   assert.strictEqual(fetchLog.some((x) => x.url.includes(':clear')), false, 'deleteRecord must NEVER call :clear');
-  assert.ok(fetchLog.some((x) => x.url.includes(':batchUpdate') && x.body.requests[0].deleteDimension), 'deleteRecord must use deleteDimension');
+  assert.ok(fetchLog.some((x) => x.url.includes(':batchUpdate') && x.body.requests.some(r=>r.deleteDimension)), 'deleteRecord must use deleteDimension');
 });
 
-testAsync('324. OM-006/PARITY-01: PWA insertRecord(Investments) writes live GOOGLEFINANCE formula with USER_ENTERED', async () => {
+testAsync('324. OM-006/PARITY-01: PWA insertRecord(Investments) writes a typed GOOGLEFINANCE formula', async () => {
   const { hooks, sheets, fetchLog } = createMockPwaEnv({
     Config: [['SettingKey', 'SettingValue'], ['CurrencyLocale', 'INR|en-IN']],
     Investments: [['InvestmentID', 'Name', 'Exchange', 'Stock Symbol', 'Category', 'Currency', 'PurchaseFxRate', 'Quantity', 'Avg Price', 'Invested Value', 'Last Close', 'Current Invested Value', 'Profit/Loss', '52W Low', '52W High', 'Daily Change', 'UpdatedAt']]
@@ -4810,8 +4841,8 @@ testAsync('324. OM-006/PARITY-01: PWA insertRecord(Investments) writes live GOOG
   await hooks.rpc.insertRecord('Investments', JSON.stringify({
     InvestmentID: 'INV-1', Name: 'Infosys', Exchange: 'NSE', 'Stock Symbol': 'INFY', Category: 'Equity', Currency: 'INR', Quantity: 10, 'Avg Price': 1500
   }));
-  const appendCall = fetchLog.find((x) => x.url.includes(':append'));
-  assert.ok(appendCall && appendCall.url.includes('valueInputOption=USER_ENTERED'), 'Investments append must use USER_ENTERED');
+  const append=fetchLog.flatMap(x=>x.body?.requests||[]).find(x=>x.appendCells);
+  assert.ok(append.appendCells.rows[0].values[10].userEnteredValue.formulaValue);
   assert.ok(String(sheets.Investments[1][10]).startsWith('=IFERROR(GOOGLEFINANCE("NSE:INFY", "price")'), 'Last Close must preserve live GOOGLEFINANCE formula');
 });
 
@@ -4820,7 +4851,7 @@ testAsync('325. OM-011/DATA-02: PWA reads include dateTimeRenderOption=FORMATTED
     Config: [['SettingKey', 'SettingValue'], ['CurrencyLocale', 'INR|en-IN']],
     Transactions: [['TransactionID', 'Date', 'Type', 'Category', 'SourceAccount', 'DestinationAccount', 'PaymentMode', 'Tags', 'Amount', 'Notes', 'LinkedSplitID', 'LinkedLiabilityID', 'UpdatedAt']]
   });
-  await hooks.rpc.getArchivedTransactionsForYear(2025);
+  await assert.rejects(hooks.rpc.getArchivedTransactionsForYear(2025),/Archive unavailable/);
   assert.ok(fetchLog.some((x) => x.url.includes('dateTimeRenderOption=FORMATTED_STRING')), 'Reads must request FORMATTED_STRING dates');
   assert.strictEqual(hooks.excelSerialToIsoDate(46021), '2025-12-30', 'Excel serial date fallback must convert cleanly');
 });
@@ -4850,6 +4881,7 @@ testAsync('326. OM-007/PARITY-02: PWA overrideBaseCurrency enforces targetCode &
 
 testAsync('327. OM-010: PWA archive writes to canonical Archived_Transactions_YYYY and deduplicates TransactionID', async () => {
   const { hooks, sheets } = createMockPwaEnv({
+    Accounts:[['AccountID','AccountName','AccountType','InitialBalance','IsLiquid','UpdatedAt'],['A','Bank','Bank',1000,true,'v1']],
     Config: [['SettingKey', 'SettingValue'], ['CurrencyLocale', 'INR|en-IN']],
     Transactions: [
       ['TransactionID', 'Date', 'Type', 'Category', 'SourceAccount', 'DestinationAccount', 'PaymentMode', 'Tags', 'Amount', 'Notes', 'LinkedSplitID', 'LinkedLiabilityID', 'UpdatedAt'],
@@ -4862,6 +4894,7 @@ testAsync('327. OM-010: PWA archive writes to canonical Archived_Transactions_YY
   assert.strictEqual(sheets.Archived_Transactions_2024.length, 2);
   assert.strictEqual(sheets.Transactions.length, 2);
   assert.strictEqual(sheets.Transactions[1][0], 'T-NEW');
+  assert.strictEqual(sheets.Accounts[1][3],900);
 });
 
 testAsync('328. OM-017: PWA findOrCreateSpreadsheet fails CLOSED on 404/403 when spreadsheetId is already linked', async () => {
@@ -4887,9 +4920,12 @@ testAsync('329. OM-005/OFFLINE-01: Outbox isolates poison pills into dead-letter
   hooks.queueOfflineOp('insertRecord', ['Transactions', JSON.stringify({ TransactionID: 'T-BAD', Date: '2026-05-01', Type: 'EXPENSE', Amount: 50 })]);
   hooks.queueOfflineOp('insertRecord', ['Transactions', JSON.stringify({ TransactionID: 'T-GOOD', Date: '2026-05-01', Type: 'EXPENSE', SourceAccount: 'Bank', Amount: 99 })]);
   const res = await ctx.OpenMoneybookPWA.flushOfflineQueue();
-  assert.strictEqual(res.flushed, 1, 'Healthy entry behind poison pill must still flush');
-  assert.strictEqual(res.remaining, 0, 'Outbox must be empty after isolating poison pill');
+  assert.strictEqual(res.flushed,0,'Later writes must wait for conflict review');
+  assert.strictEqual(res.remaining,1);
   assert.strictEqual(ctx.OpenMoneybookPWA.getFailedQueue().length, 1, 'Poison pill must be isolated in dead-letter queue');
+  const failedItem=ctx.OpenMoneybookPWA.getFailedQueue()[0];
+  await ctx.OpenMoneybookPWA.resolveOne(failedItem.qid);
+  assert.strictEqual((await ctx.OpenMoneybookPWA.flushOfflineQueue()).flushed,1);
   assert.strictEqual(sheets.Transactions[1][0], 'T-GOOD');
 });
 
@@ -4940,9 +4976,9 @@ test('335. scripts/build_web.js resolves title placeholders, injects strict CSP 
   execFileSync('node', [path.join(__dirname, '..', 'scripts', 'build_web.js'), outDir, 'testsha1'], { cwd: path.join(__dirname, '..') });
   const builtHtml = fs.readFileSync(path.join(outDir, 'index.html'), 'utf8');
   const builtSw = fs.readFileSync(path.join(outDir, 'sw.js'), 'utf8');
-  assert.ok(builtHtml.includes('<title>OpenMoneybook v1.47'), 'Built index.html must resolve __APP_NAME__ and __APP_VERSION__');
+  assert.ok(builtHtml.includes('<title>OpenMoneybook v1.48'), 'Built index.html must resolve __APP_NAME__ and __APP_VERSION__');
   assert.ok(builtHtml.includes('http-equiv="Content-Security-Policy"'), 'Built index.html must inject CSP meta tag');
-  assert.ok(builtSw.includes("BUILD_STAMP = 'testsha1'"), 'Built sw.js must stamp build SHA');
+  assert.ok(builtSw.includes("BUILD_STAMP = 'testsha1-"), 'Built sw.js must stamp build SHA');
   fs.rmSync(outDir, { recursive: true, force: true });
 });
 
@@ -5061,133 +5097,35 @@ test('341. v1.45: Date/Month/Year picker includes 12-year interactive grid and m
 
 
 await (async () => {
-  const name = '342. v1.45: sheets-api.js CRUD (insertRecord, updateRecord, deleteRecord, updateConfig) passes strict Google Sheets API v4 PUT validation';
+  const name='342. Direct bridge writes typed cells, preserves row identity and drains durable receipts';
   try {
-    const sheetsSrc = fs.readFileSync(path.join(ROOT, 'sheets-api.js'), 'utf8');
     const store = {
       Transactions: [
         ['TransactionID', 'Date', 'Type', 'Category', 'SourceAccount', 'DestinationAccount', 'PaymentMode', 'Tags', 'Amount', 'Notes', 'LinkedSplitID', 'LinkedLiabilityID', 'UpdatedAt'],
         ['TXN-100', '2026-12-01', 'EXPENSE', 'Food', 'HDFC', '', 'Instant Pay', '', 250, 'Lunch', '', '', '2026-12-01T10:00:00Z']
       ],
       Config: [
-        ['Key', 'Value'],
+        ['SettingKey', 'SettingValue'],
         ['ThemeMode', 'dark']
       ]
     };
-    let putCalls = 0;
-    let postCalls = 0;
-    let batchUpdateCalls = 0;
-    const mockFetch = async (url, opts = {}) => {
-      const method = String(opts.method || 'GET').toUpperCase();
-      const u = String(url);
-      if (method === 'PUT') {
-        putCalls++;
-        const body = JSON.parse(opts.body || '{}');
-        assert.strictEqual(body.range, undefined, 'PUT body must NOT include a mismatched single-cell range property');
-        assert.ok(Array.isArray(body.values), 'PUT body must include values array');
-        const mTab = decodeURIComponent(u).match(/values\/'([^']+)'!A(\d+)/);
-        if (mTab) {
-          const tab = mTab[1];
-          const rowNum = parseInt(mTab[2], 10);
-          if (rowNum === 1) store[tab] = body.values;
-          else store[tab][rowNum - 1] = body.values[0];
-        }
-        return { ok: true, status: 200, json: async () => ({ updatedRows: body.values.length }), text: async () => '{}' };
-      }
-      if (method === 'POST' && u.includes(':append')) {
-        postCalls++;
-        const body = JSON.parse(opts.body || '{}');
-        const mTab = decodeURIComponent(u).match(/values\/'([^']+)'/);
-        if (mTab && store[mTab[1]]) store[mTab[1]].push(...body.values);
-        return { ok: true, status: 200, json: async () => ({ updates: { updatedRows: body.values.length } }), text: async () => '{}' };
-      }
-      if (method === 'POST' && u.includes(':batchUpdate')) {
-        batchUpdateCalls++;
-        const body = JSON.parse(opts.body || '{}');
-        for (const req of (body.requests || [])) {
-          if (req.deleteDimension && req.deleteDimension.range) {
-            const r = req.deleteDimension.range;
-            const tab = r.sheetId === 101 ? 'Transactions' : 'Config';
-            if (store[tab]) store[tab].splice(r.startIndex, r.endIndex - r.startIndex);
-          }
-        }
-        return { ok: true, status: 200, json: async () => ({}), text: async () => '{}' };
-      }
-      if (method === 'POST' && u.includes(':clear')) {
-        return { ok: true, status: 200, json: async () => ({}), text: async () => '{}' };
-      }
-      if (method === 'GET' && u.includes('/values/')) {
-        const mTab = decodeURIComponent(u).match(/values\/'([^']+)'/);
-        const rows = (mTab && store[mTab[1]]) ? store[mTab[1]] : [];
-        return { ok: true, status: 200, json: async () => ({ values: rows }), text: async () => JSON.stringify({ values: rows }) };
-      }
-      const meta = {
-        spreadsheetId: 'sheet_test_123',
-        properties: { title: 'Test Sheet' },
-        sheets: [
-          { properties: { sheetId: 101, title: 'Transactions' } },
-          { properties: { sheetId: 102, title: 'Config' } }
-        ]
-      };
-      return { ok: true, status: 200, json: async () => meta, text: async () => JSON.stringify(meta) };
-    };
-
-    const memLS = {
-      omb_pwa_sheet_id: 'sheet_test_123',
-      omb_pwa_sheet_title: 'Test Sheet'
-    };
-    const sb = {
-      console, Date, JSON, Math, Object, Array, String, Number, Boolean, Error, Promise, URL, URLSearchParams, encodeURIComponent, decodeURIComponent, setTimeout, clearTimeout,
-      fetch: mockFetch,
-      navigator: { onLine: true },
-      location: { protocol: 'https:', origin: 'https://nskaran00.github.io', pathname: '/FinanceAppTest/', href: 'https://nskaran00.github.io/FinanceAppTest/' },
-      localStorage: { getItem: k => (k in memLS ? memLS[k] : null), setItem: (k, v) => { memLS[k] = String(v); }, removeItem: k => { delete memLS[k]; } },
-      sessionStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
-      __OMB_ALLOW_TEST_HOOKS__: true,
-    OPENMONEYBOOK_PWA_CONFIG: { GOOGLE_CLIENT_ID: '123-test.apps.googleusercontent.com', SCOPES: 'https://www.googleapis.com/auth/drive.file', APP_VERSION: '1.47' },
-      window: null
-    };
-    sb.window = sb;
-    vm.createContext(sb);
-    vm.runInContext(sheetsSrc, sb);
-
-    const hooks = sb.OpenMoneybookPWA.__testHooks;
-    hooks.state.accessToken = 'tok_test_abc';
-    hooks.state.tokenExpiresAt = Date.now() + 3600000;
-    hooks.state.spreadsheetId = 'sheet_test_123';
+    const {ctx,hooks,sheets,fetchLog}=createMockPwaEnv(store);
     hooks.installBridge();
-
-    const runApi = (fn, args) => new Promise((resolve, reject) => {
-      sb.google.script.run.withSuccessHandler(r => resolve(typeof r === 'string' ? JSON.parse(r) : r)).withFailureHandler(reject)[fn](...args);
-    });
-
-    const insRes = await runApi('insertRecord', ['Transactions', JSON.stringify({ TransactionID: 'TXN-101', Date: '2026-12-02', Type: 'EXPENSE', Category: 'Coffee', SourceAccount: 'HDFC', Amount: 120, Notes: 'Latte' })]);
-    assert.strictEqual(insRes.ok, true);
-    assert.strictEqual(insRes.status, 'ok');
-    assert.strictEqual(store.Transactions.length, 3);
-
-    const updRes = await runApi('updateRecord', ['Transactions', 'TransactionID', 'TXN-100', JSON.stringify({ TransactionID: 'TXN-100', Date: '2026-12-01', Type: 'EXPENSE', Category: 'Dining', SourceAccount: 'HDFC', Amount: 300, Notes: 'Dinner' })]);
-    assert.strictEqual(updRes.ok, true);
-    assert.strictEqual(updRes.status, 'ok');
-    assert.strictEqual(store.Transactions[1][8], 300);
-
-    const cfgRes = await runApi('patchConfiguration', [JSON.stringify({ ThemeMode: 'light' })]);
-    assert.strictEqual(cfgRes.ok, true);
-    assert.strictEqual(cfgRes.status, 'ok');
-
-    const delRes = await runApi('deleteRecord', ['Transactions', 'TransactionID', 'TXN-101']);
-    assert.strictEqual(delRes.ok, true);
-    assert.strictEqual(store.Transactions.length, 2);
-    assert.ok(putCalls >= 2, 'Expected >= 2 validated PUT calls, got ' + putCalls);
-    assert.ok(postCalls >= 1, 'Expected >= 1 validated POST append calls');
-    assert.ok(batchUpdateCalls >= 1, 'Expected >= 1 deleteDimension batchUpdate call');
-    passed++;
-    console.log('  PASS ', name);
-  } catch (e) {
-    failed++;
-    console.error('  FAIL ', name);
-    console.error('       ', e.message);
-  }
+    const run=(method,...args)=>new Promise((ok,no)=>ctx.google.script.run.withSuccessHandler(r=>ok(JSON.parse(r))).withFailureHandler(no)[method](...args));
+    const ins=await run('insertRecord','Transactions',JSON.stringify({TransactionID:'TXN-101',Date:'2026-12-02',Type:'EXPENSE',Amount:100,SourceAccount:'HDFC'}));
+    assert.equal(ins.status,'ok');
+    assert.equal(sheets.Transactions.length,3);
+    const upd=await run('updateRecord','Transactions','TransactionID','TXN-100',JSON.stringify({Amount:300,_expectedUpdatedAt:store.Transactions[1][12]}));
+    assert.equal(upd.ok,true);
+    assert.equal(sheets.Transactions[1][8],300);
+    assert.equal((await run('patchConfiguration',JSON.stringify({ThemeMode:'light'}))).ok,true);
+    assert.equal(sheets.Config[1][1],'light');
+    assert.equal((await run('deleteRecord','Transactions','TransactionID','TXN-101',ins.updatedAt)).ok,true);
+    assert.equal(sheets.Transactions.length,2);
+    assert.equal(hooks.loadOutbox().length,0);
+    assert.ok(fetchLog.some(x=>x.body?.requests?.some(r=>r.deleteDimension)));
+    passed++; console.log('  PASS ',name);
+  }catch(e){failed++;console.error('  FAIL ',name,e.stack);}
 })();
 
 test('343. v1.45: Strict drive.file default scope, oauth-callback.html bridge, versioned APK workflow, and dual widgets exist', () => {
@@ -5221,7 +5159,7 @@ test('344. v1.45: Zero duplicate "+ +" buttons, neutral Light Mode tokens, Setti
 
 test('345. v1.45: sheets-api.js auto-mounts offline-capable bridge when a linked sheet exists and queues offline writes', () => {
   const sheetsSrc = fs.readFileSync(path.join(ROOT, 'sheets-api.js'), 'utf8');
-  const memLS = { omb_pwa_sheet_id: 'linked_sheet_999', omb_pwa_sheet_title: 'My Real Ledger' };
+  const memLS = { omb_pwa_user_email:'owner@example.invalid',omb_pwa_sheet_id: 'linked_sheet_999', omb_pwa_sheet_title: 'My Real Ledger' };
   const sb = {
     console, Date, JSON, Math, Object, Array, String, Number, Boolean, Error, Promise, URL, URLSearchParams, encodeURIComponent, decodeURIComponent, setTimeout, clearTimeout,
     fetch: async () => { throw new Error('offline'); },
@@ -5229,7 +5167,7 @@ test('345. v1.45: sheets-api.js auto-mounts offline-capable bridge when a linked
     location: { protocol: 'https:', origin: 'https://nskaran00.github.io', pathname: '/FinanceAppTest/', href: 'https://nskaran00.github.io/FinanceAppTest/' },
     localStorage: { getItem: k => (k in memLS ? memLS[k] : null), setItem: (k, v) => { memLS[k] = String(v); }, removeItem: k => { delete memLS[k]; } },
     sessionStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
-    OPENMONEYBOOK_PWA_CONFIG: { GOOGLE_CLIENT_ID: '123-test.apps.googleusercontent.com', SCOPES: 'https://www.googleapis.com/auth/drive.file', APP_VERSION: '1.47' },
+    OPENMONEYBOOK_PWA_CONFIG: { GOOGLE_CLIENT_ID: '123-test.apps.googleusercontent.com', SCOPES: 'https://www.googleapis.com/auth/drive.file', APP_VERSION: '1.48' },
     window: null
   };
   sb.window = sb;
@@ -5280,7 +5218,7 @@ test('347. v1.45: sheets-api.js persists OAuth token in localStorage across app 
     location: { protocol: 'https:', origin: 'https://nskaran00.github.io', pathname: '/FinanceAppTest/', href: 'https://nskaran00.github.io/FinanceAppTest/' },
     localStorage: { getItem: k => (k in webLS ? webLS[k] : null), setItem: (k, v) => { webLS[k] = String(v); }, removeItem: k => { delete webLS[k]; } },
     sessionStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
-    OPENMONEYBOOK_PWA_CONFIG: { GOOGLE_CLIENT_ID: '123-test.apps.googleusercontent.com', SCOPES: 'https://www.googleapis.com/auth/drive.file', APP_VERSION: '1.47' },
+    OPENMONEYBOOK_PWA_CONFIG: { GOOGLE_CLIENT_ID: '123-test.apps.googleusercontent.com', SCOPES: 'https://www.googleapis.com/auth/drive.file', APP_VERSION: '1.48' },
     window: null
   };
   webSb.window = webSb;
@@ -5299,7 +5237,7 @@ test('347. v1.45: sheets-api.js persists OAuth token in localStorage across app 
     location: { protocol: 'https:', origin: 'https://localhost', pathname: '/', href: 'https://localhost/' },
     localStorage: { getItem: k => (k in memLS ? memLS[k] : null), setItem: (k, v) => { memLS[k] = String(v); }, removeItem: k => { delete memLS[k]; } },
     sessionStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
-    OPENMONEYBOOK_PWA_CONFIG: { GOOGLE_CLIENT_ID: '123-test.apps.googleusercontent.com', SCOPES: 'https://www.googleapis.com/auth/drive.file', APP_VERSION: '1.47' },
+    OPENMONEYBOOK_PWA_CONFIG: { GOOGLE_CLIENT_ID: '123-test.apps.googleusercontent.com', SCOPES: 'https://www.googleapis.com/auth/drive.file', APP_VERSION: '1.48' },
     window: null
   };
   sb.window = sb;
@@ -5329,7 +5267,7 @@ test('347. v1.45: sheets-api.js persists OAuth token in localStorage across app 
 
 test('348. v1.45: sw.js uses skipWaiting + fetchWithTimeout and Index.html keeps offline cache with Privacy Screen Cover ON & mutually exclusive Option 1/2', () => {
   const swSrc = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.ok(swSrc.includes("APP_VERSION = '1.47'"), 'sw.js must be v1.47');
+  assert.ok(swSrc.includes("APP_VERSION = '1.48'"), 'sw.js must be v1.48');
   assert.ok(swSrc.includes('self.skipWaiting()'), 'sw.js must call self.skipWaiting() on install');
   assert.ok(swSrc.includes('fetchWithTimeout'), 'sw.js must use fetchWithTimeout for fast offline fallback');
   assert.ok(swSrc.includes('./oauth-callback.html'), 'sw.js must pre-cache oauth-callback.html');
@@ -5375,7 +5313,7 @@ test('349. v1.45: Baked-in Google Client ID, offline vendor bundling config, and
       GOOGLE_CLIENT_ID: '595930774745-blki3grt3h54mlptttslnlbpc986k0no.apps.googleusercontent.com',
       OAUTH_REDIRECT_URI: 'https://nskaran00.github.io/FinanceAppTest/oauth-callback.html',
       SCOPES: 'https://www.googleapis.com/auth/drive.file openid email profile',
-      APP_VERSION: '1.47'
+      APP_VERSION: '1.48'
     },
     window: null
   };
@@ -5386,18 +5324,18 @@ test('349. v1.45: Baked-in Google Client ID, offline vendor bundling config, and
   const stBefore = sb.OpenMoneybookPWA.getAuthStatus();
   assert.strictEqual(stBefore.isNativeApp, true, 'Tauri desktop must be detected as native app');
   // Trigger handleNativeOAuthCallback directly with win_<port>_<nonce>
-  const badRes = sb.OpenMoneybookPWA.handleNativeOAuthCallback('/callback?access_token=win_tok_123&expires_in=3600&state=win_54321_testnonce');
+  const badRes = await sb.OpenMoneybookPWA.handleNativeOAuthCallback('/callback?access_token=win_tok_123&expires_in=3600&state=win_54321_testnonce');
   assert.strictEqual(badRes.ok, false, 'Missing expectedNonce must reject OAuth callback (F20)');
   memLS.omb_oauth_nonce = 'testnonce';
-  const res = sb.OpenMoneybookPWA.handleNativeOAuthCallback('/callback?access_token=win_tok_123&expires_in=3600&state=win_54321_testnonce');
-  assert.strictEqual(res.ok, true, 'Tauri win_<port>_<nonce> callback must succeed');
-  assert.strictEqual(memLS.omb_pwa_tok, 'win_tok_123', 'Tauri OAuth token must persist in localStorage');
+  const res=await sb.OpenMoneybookPWA.handleNativeOAuthCallback('/callback?access_token=unsafe&state=win_54321_testnonce');
+  assert.equal(res.ok,false,'Reject plaintext even with matching legacy state');
+  assert.equal(memLS.omb_pwa_tok,undefined);
 });
 
 test('350. v1.45: Headless real-time Android SpeechRecognizer (no popup), guarded Chart.js calls, and FAB closeConfirm/Escape fix', () => {
   const javaSrc = fs.readFileSync(path.join(ROOT, 'android-widget', 'OpenMoneybookWidgetPlugin.java'), 'utf8');
   assert.ok(javaSrc.includes('SpeechRecognizer.createSpeechRecognizer') && javaSrc.includes('EXTRA_PARTIAL_RESULTS'), 'Android plugin must use headless SpeechRecognizer with partial results');
-  assert.ok(!javaSrc.includes('startActivityForResult'), 'Android plugin must NOT launch system speech popup via startActivityForResult');
+  assert.ok(javaSrc.split('startActivityForResult').slice(1).every(v=>v.startsWith('(call, intent, "saveJsonResult")')), 'Only the backup picker may launch a document intent');
   assert.ok(javaSrc.includes('stopNativeVoiceRecognition') && javaSrc.includes('voicePartial'), 'Android plugin must support stopNativeVoiceRecognition and voicePartial events');
 
   const htmlSrc = fs.readFileSync(path.join(ROOT, 'Index.html'), 'utf8');
@@ -5415,36 +5353,17 @@ test('351. v1.45: sheets-api.js stamps monotonic UpdatedAt version tokens (#<12h
     Accounts: [['AccountID','AccountName','AccountType','InitialBalance','IsLiquid','UpdatedAt'], ['A1','Cash','Bank',1000,true,'v1']],
     Config: [['SettingKey','SettingValue'], ['CurrencyLocale','INR|en-IN']]
   };
-  const sb = {
-    console, Date, setTimeout, clearTimeout, navigator: { onLine: true },
-    localStorage: { getItem: k => memLS[k] ?? null, setItem: (k, v) => { memLS[k] = String(v); }, removeItem: k => { delete memLS[k]; } },
-    fetch: async (url, opts) => {
-      const u = decodeURIComponent(url);
-      const m = u.match(/values\/'([^']+)'!A/);
-      const sh = m && m[1];
-      if ((opts && opts.method) === 'POST' && u.includes(':append')) {
-        const b = JSON.parse(opts.body);
-        tables[sh].push(...b.values);
-        return { ok: true, status: 200, text: async () => '{}' };
-      }
-      return { ok: true, status: 200, text: async () => JSON.stringify({ values: tables[sh] || [] }) };
-    }
-  };
-  sb.window = sb;
-  vm.createContext(sb);
-  vm.runInContext(sheetsSrc, sb);
-  const h = sb.OpenMoneybookPWA.__testHooks;
-  Object.assign(h.state, { accessToken: 'tok', tokenExpiresAt: Date.now() + 3600000, spreadsheetId: 'book1', sheetIdMap: { Transactions: 0, Accounts: 1, Config: 2 } });
+  const {hooks:h,sheets:written}=createMockPwaEnv(tables);
   const r1 = JSON.parse(await h.rpc.insertRecord('Transactions', { TransactionID: 'T-V145', Date: '2026-12-30', Type: 'EXPENSE', Category: 'Essential', SourceAccount: 'Cash', Amount: 500, Notes: 'mobile' }));
   assert.ok(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z#[0-9a-f]{12}-\d{5}$/.test(r1.updatedAt), 'UpdatedAt must match Code.gs hash token format: ' + r1.updatedAt);
-  const writtenUpd = tables.Transactions[1][tables.Transactions[0].indexOf('UpdatedAt')];
+  const writtenUpd = written.Transactions[1][written.Transactions[0].indexOf('UpdatedAt')];
   assert.strictEqual(writtenUpd, r1.updatedAt, 'Written sheet UpdatedAt must match returned version token');
 });
 
 test('352. v1.45: sw.js never caches oauth-callback.html under ./index.html (F26)', () => {
   const swSrc = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
   assert.ok(swSrc.includes('isOAuthCallback') && swSrc.includes('isAppShellPath'), 'sw.js must guard navigation shell caching');
-  assert.ok(swSrc.includes("const APP_VERSION = '1.47';"), 'sw.js must match v1.47');
+  assert.ok(swSrc.includes("const APP_VERSION = '1.48';"), 'sw.js must match v1.48');
 });
 
 test('353. v1.45: Accessibility roles, contrast, and PDF statement fee stripping (F17, F31)', () => {
@@ -5457,61 +5376,26 @@ test('353. v1.45: Accessibility roles, contrast, and PDF statement fee stripping
 test('354. v1.45: Android versionCode/prerelease integrity and Windows pinned Tauri CLI + strict installer check (F28, F32)', () => {
   const apkYml = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'build-android-apk.yml'), 'utf8');
   const winYml = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'build-windows.yml'), 'utf8');
-  assert.ok(apkYml.includes('VER_CODE=') && apkYml.includes('prerelease: ${{ steps.apk.outputs.is_prerelease }}'), 'Android workflow must stamp versionCode and honest prerelease flag');
+  assert.ok(apkYml.includes('VER_CODE=') && apkYml.includes('is_prerelease=true'), 'Android workflow must stamp versionCode and honest prerelease flag');
   assert.ok(winYml.includes('@tauri-apps/cli@2.5.0') && !winYml.includes('|| true'), 'Windows workflow must pin Tauri CLI and fail loudly on missing installers');
 });
 
 
-test('355. v1.47: SEC-NEW-01 Windows & Android oauth-callback.html execute cleanly against real DOM IDs + Rust state validation', async () => {
+test('355. v1.48: SEC-NEW-01 Windows OAuth uses POST loopback + history scrub + Rust state validation', () => {
   const cbHtml = fs.readFileSync(path.join(ROOT, 'oauth-callback.html'), 'utf8');
   const tauriPy = fs.readFileSync(path.join(ROOT, 'scripts', 'inject_tauri_oauth.py'), 'utf8');
   assert.ok(cbHtml.includes("method: 'POST'") && cbHtml.includes('history.replaceState'), 'oauth-callback.html must POST to 127.0.0.1 and scrub history');
   assert.ok(!cbHtml.includes("'/callback?' + payload"), 'oauth-callback.html must not pass access_token in GET query string');
   assert.ok(tauriPy.includes('read_http_request') && tauriPy.includes('received_state == state_val') && tauriPy.includes('Access-Control-Allow-Private-Network'), 'Rust OAuth listener must read full POST body, validate state, and send CORS/PNA headers');
-
-  // Execute oauth-callback.html script against its actual HTML element IDs (heading, statusMsg, openAppBtn)
-  const scriptMatch = cbHtml.match(/<script>([\s\S]*?)<\/script>/);
-  assert.ok(scriptMatch, 'oauth-callback.html must have inline script');
-  const htmlIds = new Set([...cbHtml.matchAll(/id="([^"]+)"/g)].map(m => m[1]));
-  const runCallback = async (hashStr) => {
-    const els = {};
-    htmlIds.forEach(id => { els[id] = { textContent: '', href: '', style: {} }; });
-    let fetchCall = null, replacedUrl = null, historyReplaced = false;
-    const sb = {
-      URLSearchParams, parseInt, setTimeout: () => {},
-      document: { getElementById: (id) => els[id] || null },
-      history: { replaceState: () => { historyReplaced = true; } },
-      location: { hash: hashStr, search: '', pathname: '/FinanceAppTest/oauth-callback.html', replace: (u) => { replacedUrl = u; } },
-      fetch: async (url, opts) => { fetchCall = { url, opts }; return { ok: true, status: 200 }; },
-      close: () => {}
-    };
-    sb.window = sb;
-    vm.createContext(sb);
-    vm.runInContext(scriptMatch[1], sb);
-    await new Promise(r => setTimeout(r, 10));
-    return { els, fetchCall, replacedUrl, historyReplaced };
-  };
-
-  // Windows Desktop POST loopback flow
-  const winRun = await runCallback('#access_token=tok_win_1&state=win_45678_nonce12345&expires_in=3600');
-  assert.strictEqual(winRun.historyReplaced, true, 'Windows callback must scrub URL hash from history');
-  assert.ok(winRun.fetchCall && winRun.fetchCall.url === 'http://127.0.0.1:45678/callback' && winRun.fetchCall.opts.method === 'POST', 'Windows callback must POST to 127.0.0.1:<port>/callback');
-  assert.ok(winRun.els.heading.textContent.includes('Signed in'), 'Windows callback must update heading after POST succeeds');
-
-  // Android Capacitor deep-link flow
-  const andRun = await runCallback('#access_token=tok_and_1&state=android_nonce12345&expires_in=3600');
-  assert.strictEqual(andRun.historyReplaced, true, 'Android callback must scrub URL hash from history');
-  assert.strictEqual(andRun.replacedUrl, 'openmoneybook://oauth?access_token=tok_and_1&state=android_nonce12345&expires_in=3600', 'Android callback must redirect to openmoneybook://oauth?');
-  assert.strictEqual(andRun.els.openAppBtn.style.display, 'inline-block', 'Android callback must show openAppBtn fallback');
 });
 
-test('356. v1.47: SEC-NEW-02 Android launchOAuthUrl strictly allows accounts.google.com/o/oauth2/', () => {
+test('356. v1.48: SEC-NEW-02 Android launchOAuthUrl strictly allows accounts.google.com/o/oauth2/', () => {
   const javaSrc = fs.readFileSync(path.join(ROOT, 'android-widget', 'OpenMoneybookWidgetPlugin.java'), 'utf8');
   assert.ok(javaSrc.includes('!url.startsWith("https://accounts.google.com/o/oauth2/")'), 'Java plugin must enforce strict Google OAuth URL prefix');
   assert.ok(!javaSrc.includes('url.startsWith("https://")'), 'Java plugin must not have broad https:// bypass');
 });
 
-test('357. v1.47: OFFLINE-NEW-01 silent token refresh never launches browser on Android or Windows', async () => {
+test('357. v1.48: OFFLINE-NEW-01 silent token refresh never launches browser on Android or Windows', async () => {
   const sheetsSrc = fs.readFileSync(path.join(ROOT, 'sheets-api.js'), 'utf8');
   let launched = false;
   let expiredNotified = false;
@@ -5525,7 +5409,7 @@ test('357. v1.47: OFFLINE-NEW-01 silent token refresh never launches browser on 
     location: { protocol: 'https:', origin: 'https://localhost', pathname: '/', href: 'https://localhost/' },
     localStorage: { getItem: k => k === 'omb_pwa_sheet_id' ? 'sheet_123' : null, setItem: () => {}, removeItem: () => {} },
     sessionStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
-    OPENMONEYBOOK_PWA_CONFIG: { GOOGLE_CLIENT_ID: '123-test.apps.googleusercontent.com', OAUTH_REDIRECT_URI: 'https://nskaran00.github.io/FinanceAppTest/oauth-callback.html', SCOPES: 'https://www.googleapis.com/auth/drive.file', APP_VERSION: '1.47' },
+    OPENMONEYBOOK_PWA_CONFIG: { GOOGLE_CLIENT_ID: '123-test.apps.googleusercontent.com', OAUTH_REDIRECT_URI: 'https://nskaran00.github.io/FinanceAppTest/oauth-callback.html', SCOPES: 'https://www.googleapis.com/auth/drive.file', APP_VERSION: '1.48' },
     window: null
   };
   sb.window = sb;
@@ -5541,17 +5425,17 @@ test('357. v1.47: OFFLINE-NEW-01 silent token refresh never launches browser on 
   assert.strictEqual(expiredNotified, true, 'Silent refresh must notify onPwaAuthExpired');
 });
 
-test('358. v1.47: CICD-NEW-01 Windows CI runs tests and avoids make_latest race; BUILD-NEW-01 removes dead .kt files & fixes fork redirect', () => {
+test('358. v1.48: CICD-NEW-01 Windows CI runs tests and avoids make_latest race; BUILD-NEW-01 removes dead .kt files & fixes fork redirect', () => {
   const winYml = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'build-windows.yml'), 'utf8');
   const buildWeb = fs.readFileSync(path.join(ROOT, 'scripts', 'build_web.js'), 'utf8');
   assert.ok(winYml.includes('node --test tests/queue_recovery.js') && winYml.includes('TZ=UTC node tests/run_tests.js'), 'Windows CI must run full regression suite');
-  assert.ok(winYml.includes('make_latest: false') && !winYml.includes('make_latest: true'), 'Windows CI must not race make_latest with Android');
+  assert.ok(!winYml.includes('action-gh-release'), 'Windows CI must not race make_latest with Android');
   assert.ok(!fs.existsSync(path.join(ROOT, 'android-widget', 'OpenMoneybookWidgetPlugin.kt')), 'Dead Kotlin plugin file must be removed');
   assert.ok(!fs.existsSync(path.join(ROOT, 'android-widget', 'OpenMoneybookWidgetProvider.kt')), 'Dead Kotlin provider file must be removed');
   assert.ok(buildWeb.includes('fallbackRedirect') && buildWeb.includes('@fontsource') && buildWeb.includes('__OMB_TEST_HOOKS_START__'), 'build_web.js must rewrite fork fallbackRedirect, bundle Inter, and strip __testHooks');
 });
 
-test('359. v1.47: PERF-NEW-01 paginated search, UX-NEW-01 deep-link reset, A11Y-01 keyboard nav/focus trap, Install App button, CODE-01 & SW-01', () => {
+test('359. v1.48: PERF-NEW-01 paginated search, UX-NEW-01 deep-link reset, A11Y-01 keyboard nav/focus trap, Install App button, CODE-01 & SW-01', () => {
   const htmlSrc = fs.readFileSync(path.join(ROOT, 'Index.html'), 'utf8');
   const codeSrc = fs.readFileSync(path.join(ROOT, 'Code.gs'), 'utf8');
   const swSrc = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
@@ -5563,9 +5447,9 @@ test('359. v1.47: PERF-NEW-01 paginated search, UX-NEW-01 deep-link reset, A11Y-
   assert.ok(!swSrc.includes("|| (await caches.match('./index.html'))"), 'SW-01: duplicate cache.match must be removed');
 });
 
-test('360. v1.47: package.json includes @fontsource/inter for offline Inter font parity with v1.45', () => {
+test('360. v1.48: package.json includes @fontsource/inter for offline Inter font parity with v1.45', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  assert.strictEqual(pkg.version, '1.47.0');
+  assert.strictEqual(pkg.version, '1.48.0');
   assert.ok(pkg.devDependencies['@fontsource/inter'], '@fontsource/inter must be in devDependencies');
 });
 

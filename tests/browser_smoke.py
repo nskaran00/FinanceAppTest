@@ -28,7 +28,8 @@ opts.add_argument("--window-size=1440,900")
 
 driver = webdriver.Chrome(options=opts)
 try:
-    driver.get("about:blank")
+    from pathlib import Path
+    driver.get(Path(ROOT, 'tests', 'empty.html').as_uri())
     # Keep the offline harness deterministic and exercise the release UI.
     driver.execute_script("""
       const original = window.fetch;
@@ -433,7 +434,7 @@ try:
     result = driver.execute_async_script("""
       const done=arguments[0];
       const h=OpenMoneybookPWA.__testHooks;
-      h.state.spreadsheetId='book';
+      h.state.spreadsheetId='book';h.state.email='owner@example.invalid';
       Promise.all(['a','b'].map(id=>h.queueOfflineOp('insertRecord',['Transactions',{TransactionID:id}])))
         .then(()=>done(h.loadOutbox().length)).catch(err=>done(String(err)));
     """)
@@ -442,7 +443,7 @@ try:
     driver.execute_script(bridge)
     result = driver.execute_async_script("""
       const done=arguments[0], app=OpenMoneybookPWA, h=app.__testHooks;
-      h.state.spreadsheetId='book';
+      h.state.spreadsheetId='book';h.state.email='owner@example.invalid';
       const inserted=[];
       h.rpc.insertRecord=async(name,row)=>inserted.push(row.TransactionID);
       app.flushOfflineQueue().then(()=>done([inserted,app.getUnboundCount(),app.getOfflineQueueCount()])).catch(err=>done(String(err)));

@@ -1,14 +1,8 @@
-/** @OnlyCurrentDoc */
 /**
- * OpenMoneybook — Open-Source Personal Finance & Financial Freedom Engine (Backend)
- * Architecture: Stateless API Proxy for Google Sheets (9-Sheet Schema, v2.21)
- *
- * Zero-Config Deployment:
- *  - Container-bound (recommended, via Extensions -> Apps Script): leave SPREADSHEET_ID as "MASKED-SHEET-ID".
- *    The @OnlyCurrentDoc directive restricts OAuth access strictly to the bound Google Sheet.
- *  - Standalone deployment (script.google.com): replace "MASKED-SHEET-ID" with your Google Sheet ID and
- *    remove the @OnlyCurrentDoc directive on line 1 if Apps Script requests broader Drive scope.
- *  - Recommended Web App Deployment: Execute as "Me", Who has access "Only myself".
+ * OpenMoneybook backend for a single private spreadsheet, schema v2.21.
+ * Run setupSheets in the intended bound project to store SHEET_ID before deployment.
+ * The manifest requests spreadsheet and user email access. Keep the deployment
+ * restricted to the owner. Use a separate workbook for direct Sheets API clients.
  */
 
 const SPREADSHEET_ID = "MASKED-SHEET-ID";
@@ -19,7 +13,7 @@ const SPREADSHEET_ID = "MASKED-SHEET-ID";
 // ============================================================================
 const APP_NAME = "OpenMoneybook";
 const APP_SUBTITLE = "Personal Finance & Freedom";
-const APP_VERSION = "1.47";
+const APP_VERSION = "1.48";
 const SCHEMA_VERSION = "2.21";
 
 const SCHEMAS = {
@@ -266,6 +260,7 @@ function coerceStrictNumber_(sheetName, field, rawVal, minVal, maxVal, isRequire
   if (effMin !== null && n < effMin) throw new Error("Validation error (" + sheetName + "): " + field + " cannot be less than " + effMin + ".");
   if (effMax !== null && n > effMax) throw new Error("Validation error (" + sheetName + "): " + field + " exceeds maximum allowed bound (" + effMax + ").");
   const maxDec = HIGH_PREC_FIELDS_[field] ? 6 : moneyMaxDec;
+  if (/e/i.test(String(rawVal)) && Number(n.toFixed(maxDec))!==n) throw Error("Validation error: Amount exceeds currency decimal places");
   const s = String(rawVal).trim();
   if (s.indexOf(".") !== -1) {
     const frac = s.split(".")[1].replace(/0+$/, "");
@@ -421,6 +416,7 @@ function validateSheetRow_(sheetName, rowObj, isPartialUpdate) {
     }
     if (req || hasField("Amount")) {
       const nAmt = coerceStrictNumber_(sheetName, "Amount", rowObj.Amount, 0, MAX_AMOUNT_BOUND_, true);
+      if(sheetName===SCHEMAS.TRANSACTIONS && !(nAmt>0)) throw Error("Validation error: Transaction amount must be positive.");
       if (nAmt !== undefined) rowObj.Amount = nAmt;
     }
     if (req || hasField("Date")) {
@@ -703,6 +699,12 @@ function setupSheets() {
   lock.waitLock(15000);
   try {
     const ss = getSpreadsheet_();
+    if (typeof PropertiesService!=="undefined" && typeof ss.getId==="function") {
+      const props=PropertiesService.getScriptProperties();
+      const old=props.getProperty("SHEET_ID");
+      if(old && old!==ss.getId()) throw Error("Setup stopped. SHEET_ID points to a different workbook.");
+      props.setProperty("SHEET_ID",ss.getId());
+    }
     ALLOWED_SHEETS_.forEach(name => ensureSheetSchema_(ss, name));
     runSchemaMigrations_(ss);
     patchConfigurationUnlocked_(ss, { SchemaVersion: SCHEMA_VERSION });
@@ -726,9 +728,9 @@ function getSafeAppSubtitle_() {
 }
 
 function getSafeAppVersion_() {
-  return String(typeof APP_VERSION !== "undefined" ? APP_VERSION : "1.47")
+  return String(typeof APP_VERSION !== "undefined" ? APP_VERSION : "1.48")
     .replace(/[<>&"'`\\]/g, "")
-    .trim() || "1.47";
+    .trim() || "1.48";
 }
 
 function onOpen() {
@@ -1006,7 +1008,9 @@ function prepareInvestmentRow_(data, baseCurrency) {
     // Non-market / FD / Gold / Silver holding: allow optional manual current spot price (Last Close), else default to Avg Price
     const rawSpot = Number(data["Last Close"]);
     const spotPrice = (data["Last Close"] !== undefined && data["Last Close"] !== "" && data["Last Close"] !== null && isFinite(rawSpot) && rawSpot > 0) ? rawSpot : avgP;
-    if (needsFx) {
+    if (needsFx && data.SpotIsBaseCurrency===true) {
+      out["Last Close"]=out["52W Low"]=out["52W High"]=spotPrice;
+    } else if (needsFx) {
       out["Last Close"] = '=IFERROR(' + spotPrice + fxExpr + ', "#FX_NA")';
       out["52W Low"] = out["Last Close"];
       out["52W High"] = out["Last Close"];
@@ -1020,9 +1024,15 @@ function prepareInvestmentRow_(data, baseCurrency) {
     }
     out["Daily Change"] = 0;
   }
-  out["Current Invested Value"] = out["Invested Value"];
-  if (serverFormulaCols["Invested Value"]) serverFormulaCols["Current Invested Value"] = true;
-  out["Profit/Loss"] = 0;
+  if(serverFormulaCols["Last Close"]) {
+    out["Current Invested Value"]='=IFERROR(INDEX(K:K,ROW())*INDEX(H:H,ROW()),"#N/A")';
+    out["Profit/Loss"]='=IFERROR(INDEX(L:L,ROW())-INDEX(J:J,ROW()),"#N/A")';
+    serverFormulaCols["Current Invested Value"]=serverFormulaCols["Profit/Loss"]=true;
+  } else {
+    const dec=getCurrencyDecimalsServer_(baseCurrency);
+    out["Current Invested Value"]=Number((qty*Number(out["Last Close"])).toFixed(dec));
+    out["Profit/Loss"]=Number((out["Current Invested Value"]-out["Invested Value"]).toFixed(dec));
+  }
   return { row: out, serverFormulaCols: serverFormulaCols };
 }
 
@@ -1091,6 +1101,7 @@ function getArchivedTransactionsForYear(year) {
 }
 
 const INTERNAL_CONFIG_KEYS_ = {
+  PendingApprovalOp:true, PendingArchiveOp:true, LastArchiveCutoffYear:true,
   ArchiveOperationState: true,
   PendingRenameOp: true,
   PendingSplitOp: true,
@@ -1182,12 +1193,19 @@ function parseJournalKeyStrict_(ss, keyName) {
 }
 
 function getIncompleteArchiveState_(ss) {
-  const st = parseJournalKeyStrict_(ss, "ArchiveOperationState");
+  const st = parseJournalKeyStrict_(ss, "ArchiveOperationState") || parseJournalKeyStrict_(ss,"PendingArchiveOp");
+  if (st && !st.status) throw Error("CORRUPT_OPERATION_JOURNAL: Missing archive status");
   if (st && st.status && st.status !== "COMPLETED") return st;
   return null;
 }
 
+function assertNoRecoveryCopies_(ss) {
+  if (typeof ss.getSheets === "function" && ss.getSheets().some(s => s.getName().startsWith("_OMB_Recovery_")))
+    throw Error("RECOVERY_REQUIRED: Review hidden recovery sheets before using this workbook.");
+}
+
 function assertNoIncompleteArchive_(ss) {
+  assertNoRecoveryCopies_(ss);
   const st = getIncompleteArchiveState_(ss);
   if (st) {
     throw new Error("ARCHIVE_IN_PROGRESS: An archive operation (cutoff " + st.cutoffYear + ", status " + st.status + ") is incomplete. Resume and complete the archive before making further financial changes.");
@@ -1225,6 +1243,7 @@ function getApplicationState() {
   try {
     const ss = getSpreadsheet_();
     const tz = (typeof ss.getSpreadsheetTimeZone === 'function' ? ss.getSpreadsheetTimeZone() : null) || Session.getScriptTimeZone();
+    assertNoRecoveryCopies_(ss);
     const pendingArchive = getIncompleteArchiveState_(ss);
     const pendingSettle = parseJournalKeyStrict_(ss, "PendingSettlementOp");
     const pendingSplit = parseJournalKeyStrict_(ss, "PendingSplitOp");
@@ -1234,6 +1253,8 @@ function getApplicationState() {
     const pendingUnlink = parseJournalKeyStrict_(ss, "PendingUnlinkOp");
     const pendingCcyOverride = parseJournalKeyStrict_(ss, "PendingCurrencyOverrideOp");
     const pendingOps = [];
+    const approval=parseJournalKeyStrict_(ss,"PendingApprovalOp");
+    if(approval && approval.status!=="COMPLETED") pendingOps.push({kind:"Review approval",status:approval.status});
     if (pendingArchive) pendingOps.push({ kind: "Archive", opId: pendingArchive.opId, cutoffYear: pendingArchive.cutoffYear, status: pendingArchive.status });
     if (pendingRename && pendingRename.status !== "COMPLETED") pendingOps.push({ kind: "Rename", opId: pendingRename.opId, status: pendingRename.status });
     if (pendingSplit && pendingSplit.status !== "COMPLETED") pendingOps.push({ kind: "Split", opId: pendingSplit.opId, status: pendingSplit.status });
@@ -1393,7 +1414,7 @@ function recordsMatchBusinessFields_(sheetName, existingObj, incomingObj) {
  * so accidental historical CSV re-imports cannot double-count rolled-forward Account balances.
  */
 function assertDateNotBeforeArchiveCutoff_(ss, dateVal, allowPreArchive, cachedCutoff) {
-  if (allowPreArchive) return;
+  // Closed periods cannot be bypassed by a client property.
   const lastCut = cachedCutoff !== undefined ? cachedCutoff : parseInt(readConfigKeyUnlocked_(ss, "LastArchiveCutoff"), 10);
   if (!lastCut || isNaN(lastCut)) return;
   const tz = (typeof ss.getSpreadsheetTimeZone === "function" ? ss.getSpreadsheetTimeZone() : null) || Session.getScriptTimeZone();
@@ -1601,6 +1622,8 @@ function updateRecord(sheetName, idColumnName, recordId, jsonPayload) {
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
+    const pk=(DEFAULT_HEADERS[sheetName]||[])[0], input=JSON.parse(jsonPayload);
+    if(idColumnName!==pk || (input[pk]!==undefined && String(input[pk])!==String(recordId))) throw Error("STALE_WRITE: Immutable primary key.");
     const ss = getSpreadsheet_();
     assertNoIncompleteArchive_(ss);
     const sheet = ensureSheetSchema_(ss, sheetName);
@@ -2611,7 +2634,7 @@ function computeLoanBalanceOnServer_(loanObj, preCutoffTxns, allLiabilities, cut
     if (p.ms > prevMs) prevMs = p.ms;
   }
 
-  const notYetStarted = Boolean(!hasOpening && isFinite(startMs) && isFinite(cutoffMs) && startMs > cutoffMs && payments.length === 0);
+  const notYetStarted = Boolean(isFinite(startMs) && isFinite(cutoffMs) && startMs > cutoffMs && payments.length === 0);
   if (notYetStarted) {
     bal = 0;
     unpaidInterest = 0;
@@ -2823,7 +2846,7 @@ function renameAccountAndReferences(accountId, payloadJson) {
 
       if (!opState.auditDone) {
         const histSheet = ensureSheetSchema_(ss, SCHEMAS.HISTORY);
-        histSheet.appendRow([
+        if(!histSheet.getDataRange().getValues().some(r=>String(r[0])==="HIST-REN-"+opState.opId)) histSheet.appendRow([
           "HIST-REN-" + opState.opId,
           new Date().toISOString(),
           "Accounts",
@@ -3189,7 +3212,7 @@ function recordBulkSplitSettlement(allocationsJson, txnJson) {
     }
 
     // Findings 3, 4, 7, 11: Full pre-write validation BEFORE modifying any sheet
-    validateSheetRow_(SCHEMAS.TRANSACTIONS, txnObj, false);
+    if(Number(txnObj.Amount)!==0) validateSheetRow_(SCHEMAS.TRANSACTIONS, txnObj, false);
     const seenSplitIds = Object.create(null);
     const seenSetIds = Object.create(null);
     let allocSumMinor = 0;
@@ -3232,7 +3255,7 @@ function recordBulkSplitSettlement(allocationsJson, txnJson) {
       });
     }
 
-    const isZeroSumBulk = Math.abs(allocSumMinor) <= 1 && Number(txnObj.Amount || 0) === 0;
+    const isZeroSumBulk = allocSumMinor === 0 && Number(txnObj.Amount) === 0;
     const txnMinor = toMinorServer_(txnObj.Amount || 0);
     if (!isZeroSumBulk) {
       const expectedTxnType = allocSumMinor >= 0 ? "RECEIVED_BACK" : "PAID_BACK";
@@ -3410,6 +3433,11 @@ function resumePendingOperations() {
   try {
     const ss = getSpreadsheet_();
     const resumed = [];
+    const approval=parseJournalKeyStrict_(ss,"PendingApprovalOp");
+    if(approval && approval.status!=="COMPLETED") {
+      completeReviewReceipt_(ss);
+      resumed.push({kind:"Review approval",status:"COMPLETED"});
+    }
 
     const archOp = getIncompleteArchiveState_(ss);
     if (archOp && archOp.cutoffYear) {
@@ -3556,7 +3584,7 @@ function resumePendingOperations() {
       }
       if (!renOp.auditDone) {
         const histSh = ensureSheetSchema_(ss, SCHEMAS.HISTORY);
-        histSh.appendRow([
+        if(!histSh.getDataRange().getValues().some(r=>String(r[0])==="HIST-REN-"+renOp.opId)) histSh.appendRow([
           "HIST-REN-" + renOp.opId,
           new Date().toISOString(),
           "Accounts",
@@ -3977,7 +4005,7 @@ function verifyArchiveBeforeTrimUnlocked_(ss, opState, toArchiveByYear, headers,
  * NEW-04: Blocks annual archiving when any non-archive multi-step operation journal is incomplete.
  */
 function assertNoIncompletePendingOps_(ss) {
-  const keys = ["PendingRenameOp", "PendingSettlementOp", "PendingSplitOp", "PendingRevertSettlementOp", "PendingDeleteOp", "PendingUnlinkOp", "PendingCurrencyOverrideOp"];
+  const keys = ["PendingApprovalOp", "PendingRenameOp", "PendingSettlementOp", "PendingSplitOp", "PendingRevertSettlementOp", "PendingDeleteOp", "PendingUnlinkOp", "PendingCurrencyOverrideOp"];
   for (let i = 0; i < keys.length; i++) {
     const k = keys[i];
     const op = parseJournalKeyStrict_(ss, k);
@@ -4422,55 +4450,43 @@ function archiveTransactionsBeforeYear(cutoffYear, updatedBalancesJson, updatedL
   }
 }
 
-function approvePendingRecord(recordId, txnPayload) {
-  assertOwner_();
-  const lock = LockService.getScriptLock();
-  lock.waitLock(12000);
-  try {
-    const ss = getSpreadsheet_();
-    assertNoIncompleteArchive_(ss);
-    const pendingSheet = ss.getSheetByName(SCHEMAS.PENDING_REVIEW);
-    const txnData = JSON.parse(txnPayload);
-
-    // Enforce identical validation, duplicate-ID rejection & UpdatedAt stamping as insertRecord()
-    const insRes = insertValidatedRecordUnlocked_(ss, SCHEMAS.TRANSACTIONS, txnData);
-    const nowIso = insRes.updatedAt;
-
-    // Delete from PendingReview ONLY after the validated Transactions row is written
-    if (pendingSheet && pendingSheet.getLastRow() > 1) {
-      const pData = pendingSheet.getDataRange().getValues();
-      const idIdx = pData[0].indexOf("EntryID");
-      if (idIdx !== -1) {
-        for (let i = pData.length - 1; i >= 1; i--) {
-          if (String(pData[i][idIdx]) === String(recordId)) {
-            clearAndTrimRows_(pendingSheet, i + 1, 1);
-            break;
-          }
-        }
-      }
-    }
-    SpreadsheetApp.flush();
-    return JSON.stringify({ ok: true, updatedAt: nowIso });
-  } finally {
-    lock.releaseLock();
+// Receipt is written before the cash rows. On restart, only consume staged rows
+// whose matching transaction was actually committed. Never infer a fresh payment.
+function completeReviewReceipt_(ss) {
+  const op=parseJournalKeyStrict_(ss,"PendingApprovalOp");
+  if(!op || op.status==="COMPLETED") return;
+  if(!Array.isArray(op.pairs)) throw Error("CORRUPT_OPERATION_JOURNAL: Review receipt");
+  const tx=ss.getSheetByName(SCHEMAS.TRANSACTIONS);
+  const posted=new Set(tx.getDataRange().getValues().slice(1).map(r=>String(r[0])));
+  const staged=ss.getSheetByName(SCHEMAS.PENDING_REVIEW);
+  const rows=staged.getDataRange().getValues();
+  const remove=new Set(op.pairs.filter(p=>posted.has(p[1])).map(p=>p[0]));
+  const ver=rows[0].indexOf("UpdatedAt");
+  const versions=new Map(op.pairs.map(p=>[p[0],p[2]]));
+  for(let i=rows.length-1;i>0;i--) if(remove.has(String(rows[i][0]))) {
+    if(ver>=0 && String(rows[i][ver]||"")!==versions.get(String(rows[i][0]))) throw Error("STALE_WRITE: Staged entry changed. Reconcile the posted transaction.");
+    clearAndTrimRows_(staged,i+1,1);
   }
+  patchConfigurationUnlocked_(ss,{PendingApprovalOp:{status:"COMPLETED"}});
+}
+function approvePendingRecord(recordId, txnPayload) {
+  const obj=JSON.parse(txnPayload);
+  const result=JSON.parse(approveAllPendingRecords(JSON.stringify([obj]),JSON.stringify([recordId])));
+  return JSON.stringify({ok:true,updatedAt:result.updatedAtById[obj.TransactionID]});
 }
 
-function clearAllPendingRecords() {
+function clearAllPendingRecords(confirmed) {
   assertOwner_();
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
-  try {
-    const ss = getSpreadsheet_();
-    const pendingSheet = ss.getSheetByName(SCHEMAS.PENDING_REVIEW);
-    if (!pendingSheet) return true;
-    const lastRow = pendingSheet.getLastRow();
-    if (lastRow > 1) clearAndTrimRows_(pendingSheet, 2, lastRow - 1);
-    SpreadsheetApp.flush();
-    return true;
-  } finally {
-    lock.releaseLock();
+  const entries=JSON.parse(confirmed||'[]');
+  if (!Array.isArray(entries)||!entries.length) throw Error('STALE_WRITE: Reconfirm the listed review entries.');
+  // One restartable deletion per reviewed ID. The normal deletion journal
+  // keeps the original in History even if Apps Script stops during this loop.
+  for (const item of entries) {
+    if (!item.id) throw Error('Invalid review ID');
+    const receipt=JSON.parse(deleteToHistory(SCHEMAS.PENDING_REVIEW,'EntryID',item.id,item.version,'Review '+item.id));
+    if (!receipt.ok && receipt.reason!=='NOT_FOUND') throw Error('STALE_WRITE: Reload Review before continuing.');
   }
+  return JSON.stringify({ok:true});
 }
 
 /**
@@ -4766,23 +4782,11 @@ function overrideBaseCurrency(newCurrencyLocale, confirmCode) {
   }
 }
 
-function clearAllHistoryRecords() {
+function clearAllHistoryRecords(idsJson) {
   assertOwner_();
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
-  try {
-    const ss = getSpreadsheet_();
-    const sheet = ss.getSheetByName(SCHEMAS.HISTORY);
-    if (!sheet) return true;
-    const lastRow = sheet.getLastRow();
-    if (lastRow > 1) clearAndTrimRows_(sheet, 2, lastRow - 1);
-    SpreadsheetApp.flush();
-    return true;
-  } finally {
-    lock.releaseLock();
-  }
+  if(!idsJson) throw Error('STALE_WRITE: Reconfirm the listed history IDs.');
+  return deleteHistoryRecords(idsJson);
 }
-
 
 /**
  * P0-2: Single-lock atomic Approve All for PendingReview -> Transactions.
@@ -4856,38 +4860,29 @@ function approveAllPendingRecords(recordsJson, entryIdsToDeleteJson) {
       }));
     }
 
+    completeReviewReceipt_(ss);
+    const review=ss.getSheetByName(SCHEMAS.PENDING_REVIEW);
+    const staged=review?review.getDataRange().getValues():[];
+    const revIndex=staged.length?staged[0].indexOf("UpdatedAt"):-1;
+    const rowsById=new Map(staged.slice(1).map(r=>[String(r[0]),r]));
+    if (!Array.isArray(entryIdsToDelete) || entryIdsToDelete.length!==records.length ||
+        new Set(entryIdsToDelete.map(String)).size!==records.length) throw Error("Validation error: Specify the staged entry IDs to approve.");
+    const pairs=[];
+    records.forEach((obj,i)=>{
+      const id=String(entryIdsToDelete[i]), row=rowsById.get(id);
+      if(!row && !existingById[obj.TransactionID]) throw Error("STALE_WRITE: Review entry was already processed.");
+      if(row && obj._reviewVersion && !versionsMatch_(row[revIndex],obj._reviewVersion)) throw Error("STALE_WRITE: Review changed");
+      if(row) pairs.push([id,String(obj.TransactionID),String(row[revIndex]||"")]);
+    });
+    if(JSON.stringify(pairs).length>23000) throw Error("Validation error: Split this review into smaller batches.");
+    if(pairs.length) patchConfigurationUnlocked_(ss,{PendingApprovalOp:{status:"PREPARED",pairs:pairs}});
     // Write ALL validated rows in ONE atomic setValues() call
     if (rowsToWrite.length > 0) {
       txnSheet.getRange(txnSheet.getLastRow() + 1, 1, rowsToWrite.length, headers.length).setValues(rowsToWrite);
       try { patchConfigurationUnlocked_(ss, { BaseCurrencyLocked: "true" }, true); } catch (e) { Logger.log("BaseCurrencyLocked update warning: " + (e && e.message ? e.message : e)); }
     }
 
-    // Remove approved rows from PendingReview (only specific EntryIDs if provided, else clear all)
-    const pendingSheet = ss.getSheetByName(SCHEMAS.PENDING_REVIEW);
-    if (pendingSheet && pendingSheet.getLastRow() > 1) {
-      if (Array.isArray(entryIdsToDelete) && entryIdsToDelete.length > 0) {
-        const delSet = Object.create(null);
-        entryIdsToDelete.forEach(function(id) { delSet[String(id)] = true; });
-        const pRg = pendingSheet.getDataRange();
-        const pData = pRg.getValues();
-        const pFmls = pRg.getFormulas();
-        const pIdIdx = pData[0].indexOf("EntryID");
-        if (pIdIdx !== -1) {
-          const pKept = [pData[0]];
-          for (let r = 1; r < pData.length; r++) {
-            if (!delSet[String(pData[r][pIdIdx])]) {
-              pKept.push(pData[r].map((v, c) => reSanitizeExistingCell_(v, pFmls[r][c])));
-            }
-          }
-          if (pKept.length < pData.length) {
-            pendingSheet.getRange(1, 1, pKept.length, pData[0].length).setValues(pKept);
-            clearAndTrimRows_(pendingSheet, pKept.length + 1, pData.length - pKept.length);
-          }
-        }
-      } else {
-        clearAndTrimRows_(pendingSheet, 2, pendingSheet.getLastRow() - 1);
-      }
-    }
+    if(pairs.length) completeReviewReceipt_(ss);
     SpreadsheetApp.flush();
     return JSON.stringify({ ok: true, inserted: rowsToWrite.length, updatedAtById: updatedAtById });
   } finally {
@@ -4974,6 +4969,7 @@ function deleteHistoryRecords(idsJson) {
   lock.waitLock(10000);
   try {
     const ss = getSpreadsheet_();
+    assertNoIncompleteArchive_(ss);
     const sheet = ss.getSheetByName(SCHEMAS.HISTORY);
     if (!sheet || sheet.getLastRow() <= 1) return JSON.stringify({ ok: true, deleted: 0 });
     const ids = JSON.parse(idsJson || "[]");

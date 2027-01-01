@@ -25,7 +25,7 @@ const pick = (name, fallback) => {
 
 const appName = pick('APP_NAME', 'OpenMoneybook');
 const appSubtitle = pick('APP_SUBTITLE', 'Personal Finance & Freedom');
-const appVersion = pick('APP_VERSION', '1.47');
+const appVersion = pick('APP_VERSION', '1.48');
 
 const cspPolicy = [
   "default-src 'self'",
@@ -33,7 +33,7 @@ const cspPolicy = [
   "style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://fonts.googleapis.com",
   "font-src 'self' data: https://cdnjs.cloudflare.com https://fonts.gstatic.com",
   "img-src 'self' data: blob: https://lh3.googleusercontent.com",
-  "connect-src 'self' https://api.github.com http://127.0.0.1:* https://sheets.googleapis.com https://www.googleapis.com https://accounts.google.com https://oauth2.googleapis.com https://cdnjs.cloudflare.com https://cdn.sheetjs.com",
+  "connect-src 'self' ipc: http://ipc.localhost https://ipc.localhost https://api.github.com http://127.0.0.1:* https://sheets.googleapis.com https://www.googleapis.com https://accounts.google.com https://oauth2.googleapis.com https://cdnjs.cloudflare.com https://cdn.sheetjs.com",
   "worker-src 'self' blob: https://cdnjs.cloudflare.com",
   "frame-src https://accounts.google.com https://docs.google.com",
   "object-src 'none'",
@@ -115,6 +115,9 @@ if (!html.includes('http-equiv="Content-Security-Policy"')) {
   html = html.replace('<meta charset="UTF-8">', '<meta charset="UTF-8">\n' + cspMeta);
 }
 
+if (/^[\w.-]+\/[\w.-]+$/.test(process.env.GITHUB_REPOSITORY||'')) {
+  html=html.replaceAll('nskaran00/FinanceAppTest/releases/',process.env.GITHUB_REPOSITORY+'/releases/');
+}
 fs.writeFileSync(path.join(outDir, 'index.html'), html, 'utf8');
 
 // Stamp APP_VERSION (and auto OAUTH_REDIRECT_URI from GITHUB_REPOSITORY if blank) into pwa-config.js
@@ -150,11 +153,24 @@ if (bundledVendorPaths.length > 0) {
   const vendorEntries = bundledVendorPaths.map((p) => "  '" + p + "'").join(',\n');
   sw = sw.replace("  './oauth-callback.html',", "  './oauth-callback.html',\n" + vendorEntries + ",");
 }
-fs.writeFileSync(path.join(outDir, 'sw.js'), sw, 'utf8');
+
 
 fs.readdirSync('icons').forEach((f) => {
   if (f.endsWith('.png')) fs.copyFileSync(path.join('icons', f), path.join(outDir, 'icons', f));
 });
 
+const crypto=require('node:crypto');
+const hashes={};
+for(const file of fs.readdirSync(outDir,{recursive:true}).sort()) {
+  if(file==='sw.js'||file==='.nojekyll')continue;
+  const full=path.join(outDir,file);
+  if(!fs.statSync(full).isFile()) continue;
+  hashes['./'+file.replace(/\\/g,'/')]=crypto.createHash('sha256').update(fs.readFileSync(full)).digest('hex');
+}
+hashes['./']=hashes['./index.html'];
+const revision=crypto.createHash('sha256').update(JSON.stringify(hashes)).digest('hex').slice(0,12);
+sw=sw.replace('const CORE_HASHES = {};','const CORE_HASHES = '+JSON.stringify(hashes)+';')
+  .replace("const BUILD_STAMP = '"+buildSha+"';","const BUILD_STAMP = '"+buildSha+"-"+revision+"';");
+fs.writeFileSync(path.join(outDir,'sw.js'),sw,'utf8');
 fs.writeFileSync(path.join(outDir, '.nojekyll'), '', 'utf8');
 console.log(`Built ${outDir}/ bundle for ${appName} v${appVersion} (sha=${buildSha}, bundledVendor=${bundledVendorPaths.length})`);

@@ -96,7 +96,9 @@
   };
 
   const INTERNAL_CONFIG_KEYS = {
-    LastArchiveCutoffYear: true,
+    LastArchiveCutoffYear: true, LastArchiveCutoff: true, ArchiveOperationState:true, LastArchiveAt:true,
+    PendingApprovalOp:true, PendingRevertSettlementOp:true, PendingSettlementOp:true, PendingDeleteOp:true,
+    PendingRenameOp:true, PendingUnlinkOp:true, BaseCurrencyLocked:true,
     PendingArchiveOp: true,
     PendingCurrencyOverrideOp: true,
     PendingSplitOp: true,
@@ -112,14 +114,14 @@
   };
 
   const CURRENCY_DECIMALS = {
-    JPY: 0, KRW: 0, VND: 0, CLP: 0,
+    JPY: 0, IDR: 0, KRW: 0, VND: 0, CLP: 0,
     KWD: 3, BHD: 3, OMR: 3, JOD: 3, TND: 3
   };
 
   const ALLOWED_CURRENCY_CODES = new Set([
     'INR', 'USD', 'EUR', 'GBP', 'AED', 'AUD', 'CAD', 'CHF', 'CNY', 'HKD',
     'IDR', 'JPY', 'KRW', 'KWD', 'MYR', 'NZD', 'OMR', 'PHP', 'PLN', 'QAR',
-    'SAR', 'SEK', 'SGD', 'THB', 'TRY', 'TWD', 'VND', 'ZAR', 'BRL', 'MXN', 'BHD'
+    'SAR', 'SEK', 'SGD', 'THB', 'TRY', 'TWD', 'VND', 'ZAR', 'BRL', 'MXN', 'BHD','JOD','NOK','DKK','NGN','KES','PKR','BDT'
   ]);
 
   const FORMULA_INJECTION_RE = /^[\s]*[=+\-@\t\r]/;
@@ -160,21 +162,18 @@
     const dec = getCurrencyDecimals(baseCcy);
     const scale = Math.pow(10, dec);
     const scaled = n * scale;
-    if (Math.abs(scaled - Math.round(scaled)) > 1e-6) {
+    if (!Number.isSafeInteger(Math.round(scaled)) || Number(n.toFixed(dec)) !== n) {
       throw new Error('Validation error (' + sheetName + '): Amount ' + n + ' exceeds ' + dec + ' decimal places for ' + baseCcy + '.');
     }
   }
 
   function assertNoIncompleteArchive(cfgMap) {
-    const raw = (cfgMap && (cfgMap.ArchiveOperationState || cfgMap.PendingArchiveOp)) || '';
-    if (!raw) return;
-    try {
-      const st = JSON.parse(raw);
-      if (st && st.status && st.status !== 'COMPLETED') {
-        throw new Error('ARCHIVE_IN_PROGRESS: An interrupted archive operation is awaiting recovery. Run resumePendingOperations() first.');
-      }
-    } catch (e) {
-      if (String(e.message || '').startsWith('ARCHIVE_IN_PROGRESS')) throw e;
+    for (const key of Object.keys(cfgMap||{})) {
+      if (!/^(ArchiveOperationState|Pending\w+Op)$/.test(key) || !cfgMap[key]) continue;
+      let item;
+      try { item=JSON.parse(cfgMap[key]); } catch (_) {}
+      if (!item || !item.status) throw Error('CORRUPT_OPERATION_JOURNAL: '+key);
+      if (item.status!=='COMPLETED') throw Error('ARCHIVE_IN_PROGRESS: Resume '+key+' in the original writer first.');
     }
   }
 
@@ -251,6 +250,112 @@
     return n;
   }
 
+  function parseIsoUtcMs_(dateStr) {
+    const m = String(dateStr || "").trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (!m) return NaN;
+    return Date.UTC(parseInt(m[1], 10), parseInt(m[2], 10) - 1, parseInt(m[3], 10));
+  }
+  
+  /**
+   * Server-authoritative loan payoff balance at cutoffIsoStr (YYYY-MM-DD).
+   * Mirrors frontend computeLoanMetrics() exact monthly-compounding convention
+   * (bal + unpaidInterest, 30.4375-day months, LinkedLiabilityID + unique LinkedCategory fallback).
+   */
+  function computeLoanBalanceOnServer_(loanObj, preCutoffTxns, allLiabilities, cutoffIsoStr, tz, decOpt) {
+    const origP = Math.max(0, Number(loanObj.PrincipalAmount) || 0);
+    const hasOpening = loanObj.OpeningBalance !== undefined && loanObj.OpeningBalance !== "" && loanObj.OpeningBalance !== null && isFinite(Number(loanObj.OpeningBalance));
+    const startPrincipal = hasOpening ? Math.max(0, Number(loanObj.OpeningBalance)) : origP;
+    const annualRate = Math.max(0, Number(loanObj.InterestRate) || 0);
+    const r = (annualRate / 100) / 12;
+  
+    const lid = String(loanObj.LiabilityID || "").trim();
+    const linkedCat = String(loanObj.LinkedCategory || "").trim().toLowerCase();
+    const asOfStr = loanObj.AsOfDate;
+    const startStr = loanObj.StartDate;
+    const asOfMs = parseIsoUtcMs_(asOfStr);
+    const startMs = parseIsoUtcMs_(startStr);
+    const cutoffMs = parseIsoUtcMs_(cutoffIsoStr);
+  
+    let loansSharingCat = 0;
+    if (linkedCat && Array.isArray(allLiabilities)) {
+      for (let i = 0; i < allLiabilities.length; i++) {
+        if (String(allLiabilities[i].LinkedCategory || "").trim().toLowerCase() === linkedCat) {
+          loansSharingCat++;
+        }
+      }
+    }
+    const allowCatFallback = (loansSharingCat === 1);
+  
+    const payments = [];
+    for (let i = 0; i < preCutoffTxns.length; i++) {
+      const t = preCutoffTxns[i];
+      if (t.Type !== "EXPENSE") continue;
+      const tLid = String(t.LinkedLiabilityID || "").trim();
+      const matched = tLid
+        ? (tLid === lid)
+        : (allowCatFallback && String(t.Category || "").trim().toLowerCase() === linkedCat);
+      if (!matched) continue;
+      const amt = Number(t.Amount) || 0;
+      const pMs = parseIsoUtcMs_(t.DateStr);
+      if (amt > 0 && isFinite(pMs) && (!isFinite(startMs) || pMs >= startMs) && (!isFinite(asOfMs) || pMs > asOfMs) && (!isFinite(cutoffMs) || pMs <= cutoffMs)) {
+        payments.push({ amt: amt, ms: pMs });
+      }
+    }
+    payments.sort(function(a, b) { return a.ms - b.ms; });
+  
+    let bal = startPrincipal;
+    let unpaidInterest = 0;
+    let prevMs = isFinite(asOfMs) ? asOfMs : (isFinite(startMs) ? startMs : NaN);
+    if (!isFinite(prevMs)) {
+      prevMs = payments.length ? (payments[0].ms - 30 * 86400000) : cutoffMs;
+    }
+  
+    function accrueMonths(principal, fromMs, toMs) {
+      const months = Math.max(0, (toMs - fromMs) / (30.4375 * 86400000));
+      if (principal <= 0 || r <= 0 || months <= 0) return 0;
+      return principal * (Math.pow(1 + r, months) - 1);
+    }
+  
+    for (let i = 0; i < payments.length; i++) {
+      const p = payments[i];
+      unpaidInterest += accrueMonths(bal + unpaidInterest, prevMs, p.ms);
+      const intApplied = Math.min(p.amt, unpaidInterest);
+      unpaidInterest -= intApplied;
+      const prinApplied = Math.min(bal, Math.max(0, p.amt - intApplied));
+      bal = Math.max(0, bal - prinApplied);
+      if (p.ms > prevMs) prevMs = p.ms;
+    }
+  
+    const notYetStarted = Boolean(isFinite(startMs) && isFinite(cutoffMs) && startMs > cutoffMs && payments.length === 0);
+    if (notYetStarted) {
+      bal = 0;
+      unpaidInterest = 0;
+    } else if ((bal + unpaidInterest) > 0 && isFinite(cutoffMs) && cutoffMs > prevMs) {
+      unpaidInterest += accrueMonths(bal + unpaidInterest, prevMs, cutoffMs);
+    }
+    const lDec = (decOpt !== undefined && decOpt !== null) ? decOpt : 2;
+    return lDec === 0 ? Math.round(bal + unpaidInterest) : Number((bal + unpaidInterest).toFixed(lDec));
+  }
+
+  function sameRecord(name,existing,incoming) {
+    return DEFAULT_HEADERS[name].every(k=>{
+      if (k==='UpdatedAt'||(name==='Investments' && ['Current Invested Value','Profit/Loss','52W Low','52W High','Daily Change'].includes(k))) return true;
+      const a=existing[k]??'',b=incoming[k]??'';
+      if (String(a)===String(b)) return true;
+      return ['Amount','Quantity','InitialBalance','Avg Price','PurchaseFxRate','TotalAmount','YourShare'].includes(k) &&
+        a!=='' && b!=='' && Number(a)===Number(b);
+    });
+  }
+  function assertReplay(name,existing,incoming) {
+    if(!sameRecord(name,existing,incoming)) throw Error('DUPLICATE_ID: Different contents for '+name+'. Review the existing entry.');
+  }
+  async function assertAccountUnused(name) {
+    const key=normalizeKey(name);
+    for(const sheet of [...unit.props.keys()].filter(n=>/^(Transactions|PendingReview|(?:Archived_)?Transactions_\d{4})$/.test(n))) {
+      const t=await readSheetRaw(sheet);
+      if (t.rows.some(r=>['SourceAccount','DestinationAccount'].some(k=>normalizeKey(r[t.headers.indexOf(k)])===key))) throw Error('Validation error: This account has linked records in '+sheet);
+    }
+  }
   function validateSheetRow(sheetName, rowObj, isPartialUpdate) {
     if (!rowObj || typeof rowObj !== 'object' || Array.isArray(rowObj)) {
       throw new Error('Validation error (' + sheetName + '): Record payload must be a JSON object.');
@@ -303,6 +408,7 @@
       }
       if (req || hasField('Amount')) {
         const nAmt = coerceStrictNumber(sheetName, 'Amount', rowObj.Amount, 0, MAX_AMOUNT_BOUND, true);
+        if (sheetName==='Transactions' && !(nAmt>0)) throw Error('Validation error: Transaction amount must be positive.');
         if (nAmt !== undefined) rowObj.Amount = nAmt;
       }
       if (req || hasField('Date')) {
@@ -462,20 +568,9 @@
       const hasExplicitSpot = rawSpotVal !== undefined && rawSpotVal !== '' && rawSpotVal !== null && isFinite(rawSpot) && rawSpot > 0;
       const spotPrice = hasExplicitSpot ? rawSpot : avgP;
       if (needsFx) {
-        if (rawSpotStr.startsWith('=')) {
-          out['Last Close'] = rawSpotStr;
-          out['52W Low'] = rawSpotStr;
-          out['52W High'] = rawSpotStr;
-          serverFormulaCols['Last Close'] = true;
-          serverFormulaCols['52W Low'] = true;
-          serverFormulaCols['52W High'] = true;
-        } else {
-          // If editing a manual foreign holding whose Last Close is already expressed in base currency
-          // (e.g. converted at purchaseFxRate), do not multiply by GOOGLEFINANCE FX a second time.
-          const alreadyConverted = hasExplicitSpot && data.SpotIsNative !== true && (
-            data.SpotIsBaseCurrency === true ||
-            (hasExplicitFx && avgP > 0 && purchaseFxRate > 1 && rawSpot >= avgP * purchaseFxRate * 0.25)
-          );
+        if (rawSpotStr.startsWith('=')) throw Error('Validation error: Manual quotes must be numeric.');
+        {
+          const alreadyConverted = hasExplicitSpot && data.SpotIsNative !== true;
           if (alreadyConverted) {
             out['Last Close'] = String(spotPrice);
             out['52W Low'] = String(spotPrice);
@@ -496,8 +591,14 @@
       }
       out['Daily Change'] = 0;
     }
-    out['Current Invested Value'] = out['Invested Value'];
-    out['Profit/Loss'] = 0;
+    if (serverFormulaCols['Last Close']) {
+      out['Current Invested Value']='=IFERROR(INDEX(K:K,ROW())*INDEX(H:H,ROW()),"#N/A")';
+      out['Profit/Loss']='=IFERROR(INDEX(L:L,ROW())-INDEX(J:J,ROW()),"#N/A")';
+      serverFormulaCols['Current Invested Value']=serverFormulaCols['Profit/Loss']=true;
+    } else {
+      out['Current Invested Value']=Number((Number(out['Last Close'])*qty).toFixed(invDec));
+      out['Profit/Loss']=Number((out['Current Invested Value']-out['Invested Value']).toFixed(invDec));
+    }
     return { row: out, serverFormulaCols };
   }
 
@@ -546,7 +647,76 @@
     return isNativeCapacitorApp() || isNativeTauriApp();
   }
 
+  let vaultChain = Promise.resolve(), vaultWarning = '', nativeKeys = null;
+  async function nativeVault(value) {
+    const plugin = global.Capacitor?.Plugins?.OpenMoneybookWidget;
+    if (plugin?.sessionVault) return (await plugin.sessionVault(value == null ? {} : {value})).value;
+    const host = global.__TAURI_INTERNALS__ || global.__TAURI__?.core;
+    if (host?.invoke) return host.invoke('session_vault', {value:value ?? null});
+    throw Error('Native session store unavailable');
+  }
+  function rememberConnection() {
+    if (!isIsolatedNativeOrigin()) return;
+    const value = !state.spreadsheetId || isSharedDeviceModeActive() ? '' : JSON.stringify({
+      id:state.spreadsheetId, title:state.spreadsheetTitle, email:state.email, mode:state.linkMode,
+      client:getClientId(), redirect:getOAuthRedirectUri(), legacy:_useLegacySheetsScope,
+      token:state.email ? state.accessToken : '', expires:state.tokenExpiresAt
+    });
+    vaultChain = vaultChain.then(()=>nativeVault(value)).then(()=>{vaultWarning='';}).catch(()=>{
+      vaultWarning='Device could not remember the session. Keep a copy of your Sheet link.';
+      if (typeof global.showToast==='function') global.showToast(vaultWarning,false);
+    });
+    return vaultChain;
+  }
+  async function restoreConnection() {
+    if (!isIsolatedNativeOrigin() || isSharedDeviceModeActive()) return;
+    try {
+      const saved = JSON.parse((await nativeVault()) || 'null');
+      if (!saved) { if (state.spreadsheetId) await rememberConnection(); return; }
+      if (!/^[\w-]+$/.test(saved.id) || (state.spreadsheetId && state.spreadsheetId!==saved.id)) return;
+      if (!getClientId() && saved.client) setClientId(saved.client);
+      if (!getOAuthRedirectUri() && saved.redirect) setOAuthRedirectUri(saved.redirect);
+      if (!state.spreadsheetId) {
+        setSpreadsheetId(saved.id,saved.title); setLinkMode(saved.mode);
+        _useLegacySheetsScope=!!saved.legacy;
+        if (_useLegacySheetsScope) localStorage.setItem('omb_pwa_legacy_scope','1');
+        localStorage.setItem('omb_privacy_lock_hint','1');
+        global.document?.documentElement?.classList.add('omb-boot-locked');
+      }
+      if (saved.email && (!state.email || state.email===saved.email) && localStorage.getItem('omb_signed_out')!=='1') {
+        state.email=saved.email;
+        localStorage.setItem(STORAGE_KEYS.EMAIL,saved.email);
+        if (saved.token && !state.accessToken && saved.client===getClientId() && Number(saved.expires)>Date.now()+60000) {
+          state.accessToken=saved.token; state.tokenExpiresAt=Number(saved.expires);
+        }
+      }
+      installBridge();
+    } catch (_) { vaultWarning='Session restore unavailable. Reconnect to the original Sheet.'; }
+  }
+  async function nativeState() {
+    nativeKeys = await crypto.subtle.generateKey({name:'RSA-OAEP',modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'},false,['wrapKey','unwrapKey']);
+    const spki=await crypto.subtle.exportKey('spki',nativeKeys.publicKey);
+    return makeOAuthNonce()+'_key_'+btoa(String.fromCharCode(...new Uint8Array(spki))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+  }
+  async function acceptNativeResponse(url) {
+    try {
+      const params=new URLSearchParams(String(url).split('?')[1]||'');
+      const outer=params.get('state')||'';
+      if (!nativeKeys || !_nativeOAuthState || outer.replace(/^win_\d{4,5}_/,'')!==_nativeOAuthState) throw Error();
+      const bytes=k=>Uint8Array.from(atob(params.get(k)),c=>c.charCodeAt(0));
+      const secret=await crypto.subtle.unwrapKey('raw',bytes('key'),nativeKeys.privateKey,'RSA-OAEP','AES-GCM',false,['decrypt']);
+      const text=new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes('iv')},secret,bytes('sealed')));
+      if(new URLSearchParams(text).get('state')!==outer) throw Error();
+      nativeKeys=null;
+      return handleNativeOAuthCallback('?'+text);
+    } catch (_) {
+      const error='Unable to validate sign-in. Update the hosted callback page and reconnect.';
+      if (_pendingNativeOAuth) { _pendingNativeOAuth.reject(Error(error)); _pendingNativeOAuth=null; }
+      return {ok:false,error};
+    }
+  }
   function persistToken(tok, exp) {
+    if(isIsolatedNativeOrigin())return; // Persist only after successful identity verification.
     try {
       if (typeof sessionStorage !== 'undefined') {
         sessionStorage.setItem(STORAGE_KEYS.TOKEN, tok);
@@ -555,14 +725,8 @@
     } catch (e) {}
     try {
       if (typeof localStorage !== 'undefined') {
-        if (isIsolatedNativeOrigin() && !isSharedDeviceModeActive()) {
-          localStorage.setItem(STORAGE_KEYS.TOKEN, tok);
-          localStorage.setItem(STORAGE_KEYS.TOKEN_EXP, String(exp));
-        } else {
-          // Option A (SEC-NEW-03): Never persist live OAuth tokens in localStorage on shared web origins (*.github.io)
-          localStorage.removeItem(STORAGE_KEYS.TOKEN);
-          localStorage.removeItem(STORAGE_KEYS.TOKEN_EXP);
-        }
+        localStorage.removeItem(STORAGE_KEYS.TOKEN);
+        localStorage.removeItem(STORAGE_KEYS.TOKEN_EXP);
       }
     } catch (e) {}
   }
@@ -770,7 +934,7 @@
       if (!plugin || typeof plugin.launchOAuthUrl !== 'function') {
         throw new Error('Native Android browser launcher plugin is unavailable.');
       }
-      const nonce = makeOAuthNonce();
+      const nonce = await nativeState();
       _nativeOAuthState = nonce;
       persistOAuthNonce(nonce);
       const authUrl = 'https://accounts.google.com/o/oauth2/v2/auth'
@@ -781,7 +945,7 @@
         + '&include_granted_scopes=true'
         + '&state=' + encodeURIComponent(nonce)
         + (state.email ? ('&login_hint=' + encodeURIComponent(state.email)) : '')
-        + (interactive ? '&prompt=select_account' : '');
+        + (interactive && !state.email ? '&prompt=select_account' : '');
 
       return new Promise((resolve, reject) => {
         const timer = setTimeout(() => {
@@ -819,7 +983,7 @@
       if (!tauriInvoke) {
         throw new Error('Desktop browser sign-in bridge is unavailable in this build. Please reinstall the latest Windows installer.');
       }
-      const nonce = makeOAuthNonce();
+      const nonce = await nativeState();
       _nativeOAuthState = nonce;
       persistOAuthNonce(nonce);
       const authUrlBase = 'https://accounts.google.com/o/oauth2/v2/auth'
@@ -829,10 +993,10 @@
         + '&scope=' + encodeURIComponent(scopeStr)
         + '&include_granted_scopes=true'
         + (state.email ? ('&login_hint=' + encodeURIComponent(state.email)) : '')
-        + (interactive ? '&prompt=select_account' : '');
+        + (interactive && !state.email ? '&prompt=select_account' : '');
 
       const callbackPath = await tauriInvoke('start_windows_oauth', { authUrlBase, nonce });
-      const res = handleNativeOAuthCallback(callbackPath);
+      const res = await acceptNativeResponse(callbackPath);
       if (!res || !res.ok) {
         throw new Error((res && res.error) || 'Desktop Google Sign-In failed.');
       }
@@ -862,8 +1026,8 @@
           reject(new Error('Google Sign-In popup blocked or closed: ' + (err && err.type ? err.type : 'cancelled')));
         }
       });
-      const reqOpts = { prompt: interactive ? 'select_account' : '' };
-      if (!interactive && state.email) reqOpts.hint = state.email;
+      const reqOpts = { prompt: interactive && !state.email ? 'select_account' : '' };
+      if (state.email) reqOpts.hint = state.email;
       state.tokenClient.requestAccessToken(reqOpts);
     });
   }
@@ -928,9 +1092,11 @@
     if ((writingBook && state.spreadsheetId !== writingBook) || (replayBook && state.spreadsheetId !== replayBook)) throw new Error('Workbook changed during sync');
     const res = await fetch(url, Object.assign({}, opts || {}, { headers }));
     if (res.status === 401) {
+      if(state.accessToken!==token) throw Error('Previous session expired. Retry.');
       state.accessToken = '';
       state.tokenExpiresAt = 0;
       clearPersistedToken();
+      await rememberConnection();
       try {
         if (typeof global.onPwaAuthExpired === 'function') global.onPwaAuthExpired();
       } catch (e) {}
@@ -954,13 +1120,25 @@
 
   async function fetchUserEmail() {
     try {
-      const info = await apiFetch('https://www.googleapis.com/oauth2/v3/userinfo', { method: 'GET' });
-      if (info && info.email) {
-        state.email = info.email;
-        if (typeof localStorage !== 'undefined') localStorage.setItem(STORAGE_KEYS.EMAIL, info.email);
+      const info = await apiFetch('https://www.googleapis.com/oauth2/v3/userinfo',{method:'GET'});
+      const email = String(info?.email || '').toLowerCase().trim();
+      const bound = state.spreadsheetId && localStorage.getItem('omb_owner_'+state.spreadsheetId);
+      if (!email || info.email_verified===false || (bound && bound!==email) ||
+          (state.spreadsheetId && state.email && state.email.toLowerCase()!==email)) {
+        throw Error('Use the original Google account for this workbook. No pending entries were sent.');
       }
-    } catch (e) {}
-    return state.email;
+      state.email=email;
+      localStorage.setItem(STORAGE_KEYS.EMAIL,email);
+      localStorage.removeItem('omb_signed_out');
+      return email;
+    } catch (err) {
+      state.accessToken=''; state.tokenExpiresAt=0; clearPersistedToken(); throw err;
+    }
+  }
+  async function confirmBinding() {
+    if (!state.email || !state.spreadsheetId) return;
+    localStorage.setItem('omb_owner_'+state.spreadsheetId,state.email);
+    await rememberConnection();
   }
 
   function updateSheetIdMap(meta) {
@@ -1035,9 +1213,11 @@
     return created;
   }
 
-  async function ensureAllSheets(meta) {
+  async function ensureAllSheets(meta, initialize = false) {
     const existing = new Set((meta.sheets || []).map((s) => s.properties && s.properties.title));
     const missing = Object.keys(DEFAULT_HEADERS).filter((name) => !existing.has(name));
+    if (missing.length && (!initialize || missing.length !== Object.keys(DEFAULT_HEADERS).length))
+      throw Error('SCHEMA_MISMATCH: Missing tabs ('+missing.join(', ')+'). Check the original Sheet and restore from a copy before continuing.');
     if (missing.length > 0) {
       const addReqs = missing.map((title) => ({ addSheet: { properties: { title } } }));
       const batchRes = await apiFetch(
@@ -1064,7 +1244,120 @@
 
   const DATE_COLUMNS = new Set(['Date', 'StartDate', 'AsOfDate', 'TargetDate', 'DeletedAt']);
 
+  // A write unit plans mutations locally. Sheets applies the complete batch or none of it.
+  // Concurrent app writers must replace the same old revision sheet ID. A stale ID
+  // or a duplicate first revision title makes the entire request fail.
+  const REVISION = '_OMB_Revision', SAFETY = '_OMB_Recovery_';
+  let unit = null;
+  const copy = value => JSON.parse(JSON.stringify(value));
+  const endpoint = () => 'https://sheets.googleapis.com/v4/spreadsheets/'+encodeURIComponent(state.spreadsheetId);
+  const getMeta = () => apiFetch(endpoint()+'?fields=spreadsheetId,properties(timeZone),sheets(properties(sheetId,title,gridProperties(rowCount,columnCount)))',{method:'GET'});
+  const sendBatch = requests => apiFetch(endpoint()+':batchUpdate',{method:'POST',body:JSON.stringify({requests})});
+  function sheetNumber() {
+    let id;
+    do { id=1+Math.floor(Math.random()*2000000000); } while(unit.ids.has(id));
+    unit.ids.add(id);
+    return id;
+  }
+  function tableId(name) {
+    const id=unit.props.get(name)?.sheetId;
+    if (id==null) throw Error('Missing sheet: '+name);
+    return id;
+  }
+  function newTable(title,rows,cols) {
+    const properties={title,sheetId:sheetNumber(),gridProperties:{rowCount:Math.max(2,rows),columnCount:Math.max(1,cols)}};
+    unit.props.set(title,properties);
+    unit.created.add(title);
+    unit.requests.push({addSheet:{properties}});
+  }
+  function rowData(row, formulas) {
+    return {values:row.map((v,i)=>{
+      if (v==null || v==='') return {};
+      if (typeof v==='number' && !Number.isFinite(v)) throw Error('Validation error: Non-finite cell');
+      const key=typeof v==='boolean'?'boolValue':typeof v==='number'?'numberValue':
+        (formulas?.has(i) && typeof v==='string' && v.startsWith('=IFERROR('))?'formulaValue':'stringValue';
+      return {userEnteredValue:{[key]:key==='stringValue'?String(v):v}};
+    })};
+  }
+  function protect(name) {
+    if (!unit.created.has(name)) unit.protected.add(name);
+  }
+  function stageRows(name,index,matrix,formulas,header=false,previous=0) {
+    protect(name);
+    const sheetId=tableId(name);
+    const rows=matrix.map((row,i)=>rowData(row,header && i===0?null:formulas));
+    const grid=unit.props.get(name).gridProperties;
+    if(grid && index+rows.length>grid.rowCount) {
+      unit.requests.push({appendDimension:{sheetId,dimension:'ROWS',length:index+rows.length-grid.rowCount}});
+      grid.rowCount=index+rows.length;
+    }
+    unit.requests.push({updateCells:{start:{sheetId,rowIndex:index,columnIndex:0},rows,fields:'userEnteredValue'}});
+    if (previous>rows.length) unit.requests.push({repeatCell:{range:{sheetId,startRowIndex:rows.length,endRowIndex:previous,
+      startColumnIndex:0,endColumnIndex:matrix[0].length},cell:{},fields:'userEnteredValue'}});
+    const current=unit.tables.get(name);
+    if (header) unit.tables.set(name,{headers:matrix[0].slice(),rows:copy(matrix.slice(1))});
+    else if (current) current.rows.splice(index-1,matrix.length,...copy(matrix));
+  }
+  async function beginUnit() {
+    const meta=await getMeta();
+    if (!meta.sheets || meta.spreadsheetId!==writingBook) throw Error('STALE_WRITE: Cannot verify workbook revision.');
+    const props=new Map(meta.sheets.map(x=>[x.properties.title,x.properties]));
+    if (Object.keys(DEFAULT_HEADERS).some(name=>!props.has(name))) throw Error('SCHEMA_MISMATCH: Restore the missing tabs before editing.');
+    if ([...props.keys()].some(name=>name.startsWith(SAFETY))) throw Error('RECOVERY_REQUIRED: An interrupted verification needs review. Preserve the hidden recovery sheets.');
+    unit={props,meta,requests:[],tables:new Map(),original:new Map(),created:new Set(),protected:new Set(),
+      ids:new Set(meta.sheets.map(x=>x.properties.sheetId)),email:state.email};
+  }
+  function comparable(name,table) {
+    // Market data can change between two reads. Compare stable inputs only.
+    const skip=name==='Investments'?new Set(['Last Close','52W Low','52W High','Daily Change','Current Invested Value','Profit/Loss']):new Set();
+    return JSON.stringify([table.headers, table.rows.map(r=>table.headers.map((h,i)=>skip.has(h)?'':r[i]??''))]);
+  }
+  async function commitUnit() {
+    if (!unit.requests.length) return;
+    const old=unit.props.get(REVISION), next=sheetNumber(), requests=[];
+    if(old) requests.push({deleteSheet:{sheetId:old.sheetId}});
+    requests.push({addSheet:{properties:{title:REVISION,sheetId:next,hidden:true,gridProperties:{rowCount:1,columnCount:1}}}});
+    const backups=[];
+    for (const name of unit.protected) {
+      if(!unit.original.has(name)) throw Error('STALE_WRITE: Missing base snapshot for '+name);
+      const newSheetId=sheetNumber(),newSheetName=SAFETY+name;
+      requests.push({duplicateSheet:{sourceSheetId:tableId(name),newSheetId,newSheetName}},
+        {updateSheetProperties:{properties:{sheetId:newSheetId,hidden:true},fields:'hidden'}});
+      backups.push({name,newSheetName,newSheetId});
+    }
+    if (state.email!==unit.email || writingBook!==state.spreadsheetId) throw Error('Workbook or identity changed.');
+    const body=requests.concat(unit.requests);
+    try { await sendBatch(body); }
+    catch (err) {
+      if (!isLikelyNetworkError(err) && err.httpStatus && err.httpStatus<500) throw err;
+      const meta=await getMeta();
+      if(!meta.sheets.some(x=>x.properties.title===REVISION && x.properties.sheetId===next)) throw err;
+    }
+    // A manual sort bypasses the app revision. Verify actual before-images captured
+    // inside the atomic batch, retaining every original cell on any discrepancy.
+    if(backups.length) {
+      const ranges=backups.map(x=>'ranges='+encodeURIComponent("'"+x.newSheetName+"'!A1:ZZ")).join('&');
+      const checked=await apiFetch(endpoint()+'/values:batchGet?'+ranges+'&valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=FORMATTED_STRING',{method:'GET'});
+      for (let i=0;i<backups.length;i++) {
+        const {name}=backups[i], values=checked.valueRanges?.[i]?.values || [];
+        const before={headers:values[0]||[],rows:values.slice(1)};
+        if (comparable(name,before)!==comparable(name,unit.original.get(name))) {
+          throw Error('RECOVERY_REQUIRED: Concurrent Sheet edit detected. Before-images retained. Stop edits and reconcile '+name+'.');
+        }
+      }
+      await sendBatch(backups.map(x=>({deleteSheet:{sheetId:x.newSheetId}})));
+    }
+  }
   async function readSheetRaw(sheetName) {
+    if (unit?.tables.has(sheetName)) return copy(unit.tables.get(sheetName));
+    const t = await loadTable(sheetName);
+    if (unit) {
+      unit.tables.set(sheetName,copy(t));
+      if (!unit.original.has(sheetName)) unit.original.set(sheetName,copy(t));
+    }
+    return t;
+  }
+  async function loadTable(sheetName) {
     const range = encodeURIComponent("'" + sheetName + "'!A1:ZZ");
     const res = await apiFetch(
       'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(state.spreadsheetId) +
@@ -1073,6 +1366,7 @@
     );
     const values = Array.isArray(res.values) ? res.values : [];
     const expected = DEFAULT_HEADERS[sheetName];
+    if(unit && !unit.original.has(sheetName)) unit.original.set(sheetName,{headers:(values[0]||[]).slice(),rows:copy(values.slice(1))});
     if (values.length === 0 && expected) {
       await writeSheetSafe(sheetName, [expected], { prevRowCount: 0 });
       return { headers: expected.slice(), rows: [] };
@@ -1088,23 +1382,17 @@
     });
     if (expected) {
       const missingCols = expected.filter((h) => !headers.includes(h));
-      if (missingCols.length > 0) {
-        const prevCount = rows.length + 1;
-        const nowIso = makeVersionToken();
-        headers = headers.concat(missingCols);
-        rows = rows.map((r) => {
-          const next = r.slice();
-          missingCols.forEach((mc) => { next.push(mc === 'UpdatedAt' ? nowIso : ''); });
-          return next;
-        });
-        await writeSheetSafe(sheetName, [headers].concat(rows), { prevRowCount: prevCount });
+      if (missingCols.length > 0 || expected.some((key,i)=>headers[i]!==key)) {
+        throw Error('SCHEMA_MISMATCH: Missing columns in '+sheetName+'. Run setupSheets on a backup copy before continuing.');
       }
+      if (new Set(headers).size!==headers.length || headers.some(h=>!h || PROTOTYPE_KEYS.has(h))) throw Error('SCHEMA_MISMATCH: Invalid headers');
     }
     return { headers, rows };
   }
 
   // OM-001 / DATA-01: Safe Write-First + Trim-Tail (NEVER clears the sheet before writing)
   async function writeSheetSafe(sheetName, matrix, opts) {
+    if(unit) return stageRows(sheetName,0,matrix,opts?.formulaColIndices,true,opts?.prevRowCount);
     const o = opts || {};
     const prevRowCount = typeof o.prevRowCount === 'number' ? o.prevRowCount : 0;
     const useUserEntered = Boolean(o.allowFormulas);
@@ -1155,7 +1443,7 @@
 
   // Targeted single-row update (never touches other rows!)
   async function verifyRowPosition(sheetName, headers, row, index, idColumn) {
-    const latest = await readSheetRaw(sheetName);
+    const latest = unit ? await loadTable(sheetName) : await readSheetRaw(sheetName);
     const id = headers.indexOf(idColumn);
     const version = headers.indexOf('UpdatedAt');
     const current = latest.rows[index];
@@ -1167,6 +1455,7 @@
   }
 
   async function updateSingleRowRaw(sheetName, rowNumber1Based, headers, rowValues, serverFormulaCols) {
+    if(unit) return stageRows(sheetName,rowNumber1Based-1,[rowValues],new Set(headers.map((h,i)=>serverFormulaCols?.[h]?i:-1)));
     const hasFormulas = Boolean(serverFormulaCols && Object.keys(serverFormulaCols).length > 0);
     const sanitizedRow = headers.map((h, idx) => sanitizeCell(rowValues[idx], Boolean(hasFormulas && serverFormulaCols[h])));
     const endCol = colIndexToLetter(Math.max(0, headers.length - 1));
@@ -1182,7 +1471,7 @@
   // Atomic single-row or multi-row delete via deleteDimension (never wipes the sheet!)
   async function deleteRowsRaw(sheetName, zeroBasedDataRowIndices) {
     if (!zeroBasedDataRowIndices || zeroBasedDataRowIndices.length === 0) return;
-    const sheetId = await ensureSheetId(sheetName);
+    const sheetId = unit ? tableId(sheetName) : await ensureSheetId(sheetName);
     // Data row index 0 is sheet row index 1 (row 0 is header). Sort descending so indices stay valid.
     const sorted = Array.from(new Set(zeroBasedDataRowIndices)).sort((a, b) => b - a);
     const requests = sorted.map((dataIdx) => ({
@@ -1195,6 +1484,12 @@
         }
       }
     }));
+    if(unit) {
+      protect(sheetName);
+      unit.requests.push(...requests);
+      for (const i of sorted) unit.tables.get(sheetName).rows.splice(i,1);
+      return;
+    }
     await apiFetch(
       'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(state.spreadsheetId) + ':batchUpdate',
       { method: 'POST', body: JSON.stringify({ requests }) }
@@ -1203,6 +1498,11 @@
 
   async function appendRowsRaw(sheetName, rowsMatrix, opts) {
     if (!rowsMatrix || rowsMatrix.length === 0) return;
+    if (unit) {
+      unit.requests.push({appendCells:{sheetId:tableId(sheetName),rows:rowsMatrix.map(r=>rowData(r,opts?.formulaColIndices)),fields:'userEnteredValue'}});
+      if(unit.tables.has(sheetName)) unit.tables.get(sheetName).rows.push(...copy(rowsMatrix));
+      return;
+    }
     const o = opts || {};
     const useUserEntered = Boolean(o.allowFormulas);
     const formulaColsSet = o.formulaColIndices || null;
@@ -1228,12 +1528,18 @@
     return headers.map((h) => (obj[h] !== undefined && obj[h] !== null ? obj[h] : ''));
   }
 
-  function enqueue(fn) {
+  function enqueue(fn, recovery=false) {
     const origin = state.spreadsheetId;
     const run = async () => {
       if (state.spreadsheetId !== origin) throw new Error('Workbook changed before write');
       writingBook = origin;
-      try { return await fn(); } finally { writingBook = ''; }
+      try {
+        await beginUnit();
+        if (!recovery) assertNoIncompleteArchive((await getConfigMap()).map);
+        const result=await fn();
+        await commitUnit();
+        return result;
+      } finally { unit=null; writingBook=''; }
     };
     const next = state.writeQueue.then(run, run);
     state.writeQueue = next.catch(() => {});
@@ -1242,8 +1548,12 @@
 
   async function getConfigMap() {
     const cfg = await readSheetRaw('Config');
-    const map = {};
-    cfg.rows.forEach((r) => { if (r[0]) map[String(r[0]).trim()] = r[1]; });
+    const map = Object.create(null);
+    for(const r of cfg.rows) if (r[0]) {
+      const key=String(r[0]).trim();
+      if(key in map || PROTOTYPE_KEYS.has(key)) throw Error('SCHEMA_MISMATCH: Duplicate or invalid setting '+key);
+      map[key]=r[1];
+    }
     return { map, prevRowCount: cfg.rows.length + 1 };
   }
 
@@ -1259,7 +1569,7 @@
   }
 
   function assertDateNotBeforeArchiveCutoff(cfgMap, dateStr, allowPreArchive) {
-    if (allowPreArchive) return;
+    // No client flag may bypass a closed period.
     const cutoff = Number((cfgMap && (cfgMap.LastArchiveCutoff || cfgMap.LastArchiveCutoffYear)) || 0);
     if (!isFinite(cutoff) || cutoff <= 0) return;
     const m = String(dateStr || '').trim().match(/^(\d{4})/);
@@ -1330,6 +1640,7 @@
         { method: 'GET' }
       );
       if (meta.spreadsheetId !== state.spreadsheetId) throw new Error('Workbook changed while loading');
+      if ((meta.sheets||[]).some(x=>x.properties.title.startsWith(SAFETY))) throw Error('RECOVERY_REQUIRED: Review the hidden recovery copies before using balances.');
       const archivedYears = extractArchivedYearsFromMeta(meta);
 
       const cfg = getConfig();
@@ -1337,7 +1648,7 @@
         _compact: true,
         _appName: (typeof global.DEFAULT_APP_NAME === 'string' && global.DEFAULT_APP_NAME) || 'OpenMoneybook',
         _appSubtitle: (typeof global.DEFAULT_APP_SUBTITLE === 'string' && global.DEFAULT_APP_SUBTITLE) || 'Personal Finance & Freedom',
-        _appVersion: cfg.APP_VERSION || '1.47',
+        _appVersion: cfg.APP_VERSION || '1.48',
         _schemaVersion: '2.21',
         sheets: {},
         _sysInfo: {
@@ -1359,12 +1670,15 @@
       };
 
       const valueRanges = (batch && batch.valueRanges) || [];
+      if(valueRanges.length!==sheetNames.length) throw Error('Incomplete workbook response. Retry sync.');
       sheetNames.forEach((name, idx) => {
         const vals = (valueRanges[idx] && Array.isArray(valueRanges[idx].values)) ? valueRanges[idx].values : [];
         if (vals.length === 0) {
-          payload.sheets[name] = [DEFAULT_HEADERS[name]];
+          throw Error('SCHEMA_MISMATCH: Empty '+name+' tab. Check the original Sheet before continuing.');
         } else {
           const hdrs = vals[0].map((h) => String(h || '').trim());
+          if (DEFAULT_HEADERS[name].some((key,i)=>hdrs[i]!==key) || new Set(hdrs).size!==hdrs.length ||
+              hdrs.some(h=>!h || PROTOTYPE_KEYS.has(h))) throw Error('SCHEMA_MISMATCH: Check column headers in '+name);
           const normRows = [hdrs];
           for (let r = 1; r < vals.length; r++) {
             const row = vals[r].slice();
@@ -1382,20 +1696,22 @@
       const cfgRows = (payload.sheets && payload.sheets.Config) || [];
       for (let i = 1; i < cfgRows.length; i++) {
         const k = String(cfgRows[i][0] || '').trim();
-        if (k === 'PendingArchiveOp' && cfgRows[i][1]) {
+        if ((k === 'ArchiveOperationState' || k==='PendingArchiveOp') && cfgRows[i][1]) {
           try {
             const op = JSON.parse(cfgRows[i][1]);
+            if(!op || !op.status) throw Error();
             if (op && op.status !== 'COMPLETED') {
               payload._sysInfo.pendingArchiveOp = op;
-              payload._sysInfo.pendingOps.push({ key: k, op });
+              payload._sysInfo.pendingOps.push({ key: k, op,kind:k,status:op.status });
             }
-          } catch (e) {}
+          } catch (e) { throw Error('RECOVERY_REQUIRED: Invalid journal '+k+'. Preserve the original workbook.'); }
         }
-        if (k === 'PendingCurrencyOverrideOp' && cfgRows[i][1]) {
+        if (/^Pending\w+Op$/.test(k) && k!=='PendingArchiveOp' && cfgRows[i][1]) {
           try {
             const op = JSON.parse(cfgRows[i][1]);
-            if (op && op.status !== 'COMPLETED') payload._sysInfo.pendingOps.push({ key: k, op });
-          } catch (e) {}
+            if(!op || !op.status) throw Error();
+            if (op && op.status !== 'COMPLETED') payload._sysInfo.pendingOps.push({ key: k, op,kind:k,status:op.status });
+          } catch (e) { throw Error('RECOVERY_REQUIRED: Invalid journal '+k+'. Preserve the original workbook.'); }
         }
       }
 
@@ -1403,6 +1719,7 @@
     },
 
     async insertRecord(sheetName, jsonPayload, opts) {
+      if(!Object.hasOwn(DEFAULT_HEADERS,sheetName)||sheetName==='Config') throw Error('CONFIG_PROTECTED_KEY: Use a dedicated writer.');
       return enqueue(async () => {
         const obj = typeof jsonPayload === 'string' ? JSON.parse(jsonPayload) : Object.assign({}, jsonPayload);
         validateSheetRow(sheetName, obj, false);
@@ -1414,6 +1731,7 @@
           const existingIdx = rows.findIndex((r) => String(r[idIdx]) === String(obj[idCol]));
           if (existingIdx >= 0) {
             if (opts && opts.idempotent) {
+              assertReplay(sheetName,rowToObj(headers,rows[existingIdx]),obj);
               const uIdx = headers.indexOf('UpdatedAt');
               return JSON.stringify({ ok: true, status: 'ok', idempotent: true, updatedAt: (uIdx >= 0 ? rows[existingIdx][uIdx] : new Date().toISOString()) });
             }
@@ -1468,7 +1786,10 @@
     },
 
     async insertBatchRecords(sheetName, jsonArrayPayload, opts) {
-      return enqueue(async () => {
+      return enqueue(()=>rpc._insertBatchRecords(sheetName, jsonArrayPayload, opts));
+    },
+    async _insertBatchRecords(sheetName, jsonArrayPayload, opts) {
+      if(!Object.hasOwn(DEFAULT_HEADERS,sheetName)||['Config','History'].includes(sheetName)) throw Error('CONFIG_PROTECTED_KEY: Use a dedicated writer.');
         const arr = typeof jsonArrayPayload === 'string' ? JSON.parse(jsonArrayPayload) : jsonArrayPayload;
         if (!Array.isArray(arr) || arr.length === 0) return JSON.stringify({ ok: true, status: 'ok', count: 0 });
         const { headers, rows } = await readSheetRaw(sheetName);
@@ -1497,13 +1818,17 @@
           if (idCol && copy[idCol]) {
             const idStr = String(copy[idCol]);
             if (existingIds.has(idStr)) {
-              if (opts && opts.idempotent) continue;
+              if (opts && opts.idempotent) {
+                assertReplay(sheetName,rowToObj(headers,rows.find(r=>String(r[idIdx])===idStr)),copy);
+                continue;
+              }
               throw new Error('DUPLICATE_ID: Record ' + idStr + ' already exists in ' + sheetName + '.');
             }
-            if (seenBatchIds.has(idStr)) continue;
+            if (seenBatchIds.has(idStr)) throw Error('DUPLICATE_ID: Duplicate batch ID '+idStr);
             seenBatchIds.add(idStr);
           }
           if (sheetName === 'Transactions') {
+            assertAmountPrecision(copy.Amount,await getBaseCurrencyCode(cfgMap),sheetName);
             assertDateNotBeforeArchiveCutoff(cfgMap, copy.Date, !!copy._allowPreArchive);
             assertTransactionAccountsExist(acc.rows, acc.headers, copy);
           }
@@ -1524,10 +1849,11 @@
           });
         }
         return JSON.stringify({ ok: true, status: 'ok', count: matrix.length, updatedAt: nowIso });
-      });
+
     },
 
     async updateRecord(sheetName, idColumnName, recordId, jsonPayload) {
+      if(!Object.hasOwn(DEFAULT_HEADERS,sheetName)||['Config','History'].includes(sheetName)) throw Error('STALE_WRITE: Invalid table');
       return enqueue(async () => {
         const obj = typeof jsonPayload === 'string' ? JSON.parse(jsonPayload) : Object.assign({}, jsonPayload);
         const expected = obj._expectedUpdatedAt;
@@ -1545,6 +1871,8 @@
         }
 
         const existingObj = rowToObj(headers, rows[rowIdx]);
+        if (idColumnName!==ID_COL_BY_SHEET[sheetName] || (obj[idColumnName]!==undefined && String(obj[idColumnName])!==target)) throw Error('STALE_WRITE: Immutable record ID.');
+        if (sheetName==='Accounts' && obj.AccountName!=null && obj.AccountName!==existingObj.AccountName) throw Error('Validation error: Use account rename.');
         const merged = Object.assign({}, existingObj, obj);
         validateSheetRow(sheetName, merged, false);
 
@@ -1569,42 +1897,8 @@
         }
         if (updIdx >= 0) finalObj.UpdatedAt = nowIso;
 
-        const prevNeighborNext = (rowIdx + 1 < rows.length) ? rows[rowIdx + 1].slice() : null;
-        const prevNeighborPrev = (rowIdx - 1 >= 0) ? rows[rowIdx - 1].slice() : null;
-
         await verifyRowPosition(sheetName, headers, rows[rowIdx], rowIdx, idColumnName);
-        // Targeted single-row PUT (zero full-sheet clear!)
         await updateSingleRowRaw(sheetName, rowIdx + 2, headers, objToRow(headers, finalObj), serverFormulaCols);
-
-        // F05: Verify post-PUT that concurrent row deletion/insertion did not shift rows and clobber a neighbor
-        const post = await readSheetRaw(sheetName);
-        const postIdIdx = post.headers.indexOf(idColumnName);
-        const postUpdIdx = post.headers.indexOf('UpdatedAt');
-        if (postIdIdx >= 0) {
-          const matchingIndices = [];
-          post.rows.forEach((r, idx) => {
-            if (String(r[postIdIdx]) === target) matchingIndices.push(idx);
-          });
-          if (!matchingIndices.length) throw new Error('STALE_WRITE: Target missing after write.');
-          if (matchingIndices.length > 1) {
-            // Our PUT landed on a shifted neighbor row! Repair using append + deleteDimension (never clobbering).
-            const staleIdx = matchingIndices.find((idx) => postUpdIdx < 0 || String(post.rows[idx][postUpdIdx]) !== nowIso);
-            const postIds = new Set(post.rows.map((r) => String(r[postIdIdx])));
-            const missingNeighbor = [prevNeighborNext, prevNeighborPrev].find(
-              (nb) => nb && String(nb[idIdx] || '') && !postIds.has(String(nb[idIdx]))
-            );
-            if (!missingNeighbor || matchingIndices.length !== 2 || staleIdx === undefined ||
-                JSON.stringify(post.rows[staleIdx]) !== JSON.stringify(rows[rowIdx])) {
-              throw new Error('STALE_WRITE: Ambiguous row change. Inspect the Sheet before retrying.');
-            }
-            if (missingNeighbor) {
-              await appendRowsRaw(sheetName, [missingNeighbor]);
-            }
-            if (staleIdx !== undefined) {
-              await deleteRowsRaw(sheetName, [staleIdx]);
-            }
-          }
-        }
         return JSON.stringify({ ok: true, status: 'ok', updatedAt: nowIso });
       });
     },
@@ -1616,7 +1910,9 @@
         const updIdx = headers.indexOf('UpdatedAt');
         const target = String(recordId);
         const rowIdx = rows.findIndex((r) => String(r[idIdx]) === target);
+        if (!ID_COL_BY_SHEET[sheetName] || idColumnName!==ID_COL_BY_SHEET[sheetName] || ['Config','History'].includes(sheetName)) throw Error('STALE_WRITE: Invalid key or protected sheet.');
         if (rowIdx < 0) return JSON.stringify({ ok: true, status: 'ok', deleted: false });
+        if (sheetName==='Accounts') await assertAccountUnused(rows[rowIdx][headers.indexOf('AccountName')]);
         if (expectedUpdatedAt && updIdx >= 0 && String(rows[rowIdx][updIdx] || '') && String(rows[rowIdx][updIdx]) !== String(expectedUpdatedAt)) {
           throw new Error('STALE_WRITE: Record was modified on another device.');
         }
@@ -1641,13 +1937,17 @@
     },
 
     async deleteToHistory(sheetName, idColumnName, recordId, expectedUpdatedAt, summaryText) {
-      return enqueue(async () => {
+      return enqueue(()=>rpc._deleteToHistory(sheetName, idColumnName, recordId, expectedUpdatedAt, summaryText));
+    },
+    async _deleteToHistory(sheetName, idColumnName, recordId, expectedUpdatedAt, summaryText) {
         const { headers, rows } = await readSheetRaw(sheetName);
         const idIdx = headers.indexOf(idColumnName);
         const updIdx = headers.indexOf('UpdatedAt');
         const target = String(recordId);
         const rowIdx = rows.findIndex((r) => String(r[idIdx]) === target);
+        if (!ID_COL_BY_SHEET[sheetName] || idColumnName!==ID_COL_BY_SHEET[sheetName] || ['Config','History'].includes(sheetName)) throw Error('STALE_WRITE: Invalid key or protected sheet.');
         if (rowIdx < 0) return JSON.stringify({ ok: true, status: 'ok', deleted: false });
+        if (sheetName==='Accounts') await assertAccountUnused(rows[rowIdx][headers.indexOf('AccountName')]);
         if (expectedUpdatedAt && updIdx >= 0 && String(rows[rowIdx][updIdx] || '') && String(rows[rowIdx][updIdx]) !== String(expectedUpdatedAt)) {
           throw new Error('STALE_WRITE: Record was modified on another device.');
         }
@@ -1661,10 +1961,12 @@
           RawJSON: JSON.stringify(recObj)
         };
         const histSheet = await readSheetRaw('History');
-        await appendRowsRaw('History', [objToRow(histSheet.headers, histEntry)]);
+        const prior=histSheet.rows.map(r=>rowToObj(histSheet.headers,r)).find(x=>x.SourceSheet===sheetName && x.RecordID===target && x.RawJSON===histEntry.RawJSON);
+        if(prior) histEntry.HistoryID=prior.HistoryID;
+        else await appendRowsRaw('History', [objToRow(histSheet.headers, histEntry)]);
         await deleteRowsRaw(sheetName, [rowIdx]);
         return JSON.stringify({ ok: true, status: 'ok', historyId: histEntry.HistoryID });
-      });
+
     },
 
     async unlinkAndDeleteToHistory(sheetName, idColumnName, recordId, expectedUpdatedAt, counterpartExpectedUpdatedAt, summaryText) {
@@ -1674,7 +1976,9 @@
         const updIdx = headers.indexOf('UpdatedAt');
         const target = String(recordId);
         const rowIdx = rows.findIndex((r) => String(r[idIdx]) === target);
+        if (!ID_COL_BY_SHEET[sheetName] || idColumnName!==ID_COL_BY_SHEET[sheetName] || ['Config','History'].includes(sheetName)) throw Error('STALE_WRITE: Invalid key or protected sheet.');
         if (rowIdx < 0) return JSON.stringify({ ok: true, status: 'ok', deleted: false });
+        if (sheetName==='Accounts') await assertAccountUnused(rows[rowIdx][headers.indexOf('AccountName')]);
         if (expectedUpdatedAt && updIdx >= 0 && String(rows[rowIdx][updIdx] || '') && String(rows[rowIdx][updIdx]) !== String(expectedUpdatedAt)) {
           throw new Error('STALE_WRITE: Record was modified on another device.');
         }
@@ -1728,9 +2032,11 @@
     },
 
     async deleteLinkedPairToHistory(splitId, expectedSplitUpdatedAt, txnId, expectedTxnUpdatedAt, summaryText) {
-      await rpc.deleteToHistory('Splits', 'SplitID', splitId, expectedSplitUpdatedAt, summaryText);
-      if (txnId) await rpc.deleteToHistory('Transactions', 'TransactionID', txnId, expectedTxnUpdatedAt, summaryText);
-      return JSON.stringify({ ok: true, status: 'ok' });
+      return enqueue(async()=>{
+        await rpc._deleteToHistory('Splits','SplitID',splitId,expectedSplitUpdatedAt,summaryText);
+        if(txnId) await rpc._deleteToHistory('Transactions','TransactionID',txnId,expectedTxnUpdatedAt,summaryText);
+        return JSON.stringify({ok:true});
+      });
     },
 
     async deleteBatchRecords(sheetName, idColumnName, idsJson) {
@@ -1738,6 +2044,8 @@
         const ids = new Set((typeof idsJson === 'string' ? JSON.parse(idsJson) : idsJson).map(String));
         const { headers, rows } = await readSheetRaw(sheetName);
         const idIdx = headers.indexOf(idColumnName);
+        if (!ID_COL_BY_SHEET[sheetName] || idColumnName!==ID_COL_BY_SHEET[sheetName] || sheetName==='Config') throw Error('Validation error: Invalid key');
+        if (sheetName==='Accounts') for (const row of rows) if(ids.has(String(row[idIdx]))) await assertAccountUnused(row[headers.indexOf('AccountName')]);
         const toDelete = [];
         rows.forEach((r, idx) => {
           if (ids.has(String(r[idIdx]))) toDelete.push(idx);
@@ -1753,6 +2061,7 @@
         const bySheet = {};
         (ops || []).forEach((op) => {
           if (!op || !op.sheet) return;
+          if (!['Transactions','PendingReview','Splits'].includes(op.sheet)) throw Error('Validation error: Protected rename target');
           if (!bySheet[op.sheet]) bySheet[op.sheet] = [];
           bySheet[op.sheet].push(op);
         });
@@ -1805,6 +2114,7 @@
         const merged = Object.assign({}, rowToObj(acc.headers, acc.rows[rowIdx]), payload);
         validateSheetRow('Accounts', merged, false);
         const newName = String(merged.AccountName || oldName);
+        if (String(merged.AccountID)!==String(accountId) || acc.rows.some((r,i)=>i!==rowIdx && normalizeKey(r[nameIdx])===normalizeKey(newName))) throw Error('Validation error: Duplicate account or changed ID');
         const nowIso = makeVersionToken();
         if (updIdx >= 0) merged.UpdatedAt = nowIso;
 
@@ -1819,7 +2129,7 @@
         await updateSingleRowRaw('Accounts', rowIdx + 2, acc.headers, objToRow(acc.headers, merged), null);
 
         if (oldName && oldName !== newName) {
-          for (const sh of ['Transactions', 'PendingReview']) {
+          for (const sh of [...unit.props.keys()].filter(n=>/^(Transactions|PendingReview|(?:Archived_)?Transactions_\d{4})$/.test(n))) {
             const t = await readSheetRaw(sh);
             const prevCount = t.rows.length + 1;
             const sIdx = t.headers.indexOf('SourceAccount');
@@ -1827,8 +2137,8 @@
             const uIdx = t.headers.indexOf('UpdatedAt');
             let changed = false;
             t.rows.forEach((r) => {
-              if (sIdx >= 0 && String(r[sIdx]) === oldName) { r[sIdx] = newName; changed = true; if (uIdx >= 0) r[uIdx] = nowIso; }
-              if (dIdx >= 0 && String(r[dIdx]) === oldName) { r[dIdx] = newName; changed = true; if (uIdx >= 0) r[uIdx] = nowIso; }
+              if (sIdx >= 0 && normalizeKey(r[sIdx]) === normalizeKey(oldName)) { r[sIdx] = newName; changed = true; if (uIdx >= 0) r[uIdx] = nowIso; }
+              if (dIdx >= 0 && normalizeKey(r[dIdx]) === normalizeKey(oldName)) { r[dIdx] = newName; changed = true; if (uIdx >= 0) r[uIdx] = nowIso; }
             });
             if (changed) await writeSheetSafe(sh, [t.headers].concat(t.rows), { prevRowCount: prevCount });
           }
@@ -1852,6 +2162,7 @@
           const txnObj = typeof txnJson === 'string' ? JSON.parse(txnJson) : Object.assign({}, txnJson);
           validateSheetRow('Transactions', txnObj, false);
           const { map: cfgMap } = await getConfigMap();
+          assertAmountPrecision(txnObj.Amount,await getBaseCurrencyCode(cfgMap),'Transactions');
           assertDateNotBeforeArchiveCutoff(cfgMap, txnObj.Date, !!txnObj._allowPreArchive);
           const acc = await readSheetRaw('Accounts');
           assertTransactionAccountsExist(acc.rows, acc.headers, txnObj);
@@ -1859,6 +2170,7 @@
           const tx = await readSheetRaw('Transactions');
           const txIdIdx = tx.headers.indexOf('TransactionID');
           const alreadyTx = txIdIdx >= 0 && txnObj.TransactionID && tx.rows.some((r) => String(r[txIdIdx]) === String(txnObj.TransactionID));
+          if(alreadyTx) assertReplay('Transactions',rowToObj(tx.headers,tx.rows.find(r=>String(r[txIdIdx])===String(txnObj.TransactionID))),txnObj);
           if (!alreadyTx) {
             if (tx.headers.includes('UpdatedAt')) txnObj.UpdatedAt = nowIso;
             await appendRowsRaw('Transactions', [objToRow(tx.headers, txnObj)]);
@@ -1870,6 +2182,7 @@
         const sp = await readSheetRaw('Splits');
         const spIdIdx = sp.headers.indexOf('SplitID');
         const alreadySp = spIdIdx >= 0 && spObj.SplitID && sp.rows.some((r) => String(r[spIdIdx]) === String(spObj.SplitID));
+        if(alreadySp) assertReplay('Splits',rowToObj(sp.headers,sp.rows.find(r=>String(r[spIdIdx])===String(spObj.SplitID))),spObj);
         if (!alreadySp) {
           if (sp.headers.includes('UpdatedAt')) spObj.UpdatedAt = nowIso;
           await appendRowsRaw('Splits', [objToRow(sp.headers, spObj)]);
@@ -1890,9 +2203,18 @@
       }
       const ev = settlementOrPatch || {};
       let list = [];
-      try { list = JSON.parse(existingObj.SettlementsJSON || '[]'); } catch (e) { list = []; }
-      if (!Array.isArray(list)) list = [];
+      list = JSON.parse(existingObj.SettlementsJSON || '[]');
+      if (!Array.isArray(list)) throw Error('Validation error: Invalid settlement history');
       const evId = String(ev.id || '');
+      if(!evId || !(Number(ev.amount)>0)) throw Error('Validation error: Missing settlement amount or ID');
+      const prior=list.find(x=>String(x.id)===evId);
+      if (prior && JSON.stringify(prior)!==JSON.stringify(ev)) throw Error('DUPLICATE_ID: Settlement details conflict');
+      const parts=JSON.parse(existingObj.ParticipantsJSON||'{}');
+      if(String(existingObj.PaidBy||'You').toLowerCase()==='you' && ev.person && !Array.isArray(parts) && Object.keys(parts).length) {
+        const share=Number(parts[ev.person]?.share ?? parts[ev.person]);
+        const received=list.filter(x=>x.person===ev.person).reduce((a,x)=>a+Number(x.amount),0);
+        if(!Number.isFinite(share)||Math.round((received+(prior?0:Number(ev.amount)))*1000)>Math.round(share*1000)) throw Error('Validation error: Invalid participant or excess settlement');
+      }
       if (!evId || !list.some((x) => String(x && x.id) === evId)) {
         list.push(ev);
       }
@@ -1903,7 +2225,8 @@
       const yourShare = Number(existingObj.YourShare) || 0;
       const paidBy = String(existingObj.PaidBy || 'You').trim();
       const targetDue = paidBy.toLowerCase() === 'you' ? Math.max(0, totalAmt - yourShare) : Math.max(0, yourShare);
-      if (targetDue > 0 && settledTotal >= targetDue - 0.005) merged.Status = 'Settled';
+      if (Math.round(settledTotal*1000)>Math.round(targetDue*1000)) throw Error('Validation error: Settlement exceeds balance');
+      if (targetDue > 0 && Math.round(settledTotal*1000) === Math.round(targetDue*1000)) merged.Status = 'Settled';
       else if (settledTotal > 0) merged.Status = 'Partial';
       else merged.Status = existingObj.Status || 'Open';
       return merged;
@@ -1917,6 +2240,20 @@
         const updIdx = sp.headers.indexOf('UpdatedAt');
         const rowIdx = sp.rows.findIndex((r) => String(r[idIdx]) === String(splitId));
         if (rowIdx < 0) throw new Error('Split not found: ' + splitId);
+        const eventData=typeof settlementJson==='string'?JSON.parse(settlementJson):settlementJson;
+        const cashData=typeof txnJson==='string'?JSON.parse(txnJson):txnJson;
+        if(!eventData?.id || (cashData && (Number(cashData.Amount)!==Number(eventData.amount) || eventData.txnId!==cashData.TransactionID))) throw Error('Validation error: Settlement and payment disagree');
+        assertAmountPrecision(eventData.amount,await getBaseCurrencyCode(),'Splits');
+        if(JSON.parse(sp.rows[rowIdx][sp.headers.indexOf('SettlementsJSON')]||'[]').some(e=>e.id===eventData.id)) {
+          rpc._applySettlementToSplitObj(rowToObj(sp.headers,sp.rows[rowIdx]),eventData);
+          if(cashData) {
+            const tx=await readSheetRaw('Transactions');
+            const existing=tx.rows.find(r=>r[tx.headers.indexOf('TransactionID')]===cashData.TransactionID);
+            if(!existing) throw Error('STALE_WRITE: Settlement is missing cash');
+            assertReplay('Transactions',rowToObj(tx.headers,existing),cashData);
+          }
+          return JSON.stringify({ok:true,idempotent:true});
+        }
         if (expectedSplitUpdatedAt && updIdx >= 0 && String(sp.rows[rowIdx][updIdx] || '') && String(sp.rows[rowIdx][updIdx]) !== String(expectedSplitUpdatedAt)) {
           throw new Error('STALE_WRITE: Split was modified on another device.');
         }
@@ -1925,6 +2262,7 @@
           validateSheetRow('Transactions', txnObj, false);
           const { map: cfgMap } = await getConfigMap();
           assertNoIncompleteArchive(cfgMap);
+          assertAmountPrecision(txnObj.Amount,await getBaseCurrencyCode(cfgMap),'Transactions');
           assertDateNotBeforeArchiveCutoff(cfgMap, txnObj.Date, !!txnObj._allowPreArchive);
           const acc = await readSheetRaw('Accounts');
           assertTransactionAccountsExist(acc.rows, acc.headers, txnObj);
@@ -1932,6 +2270,7 @@
           const tx = await readSheetRaw('Transactions');
           const txIdIdx = tx.headers.indexOf('TransactionID');
           const exists = txIdIdx >= 0 && txnObj.TransactionID && tx.rows.some((r) => String(r[txIdIdx]) === String(txnObj.TransactionID));
+          if(exists) assertReplay('Transactions',rowToObj(tx.headers,tx.rows.find(r=>String(r[txIdIdx])===String(txnObj.TransactionID))),txnObj);
           if (!exists) {
             if (tx.headers.includes('UpdatedAt')) txnObj.UpdatedAt = nowIso;
             await appendRowsRaw('Transactions', [objToRow(tx.headers, txnObj)]);
@@ -1954,7 +2293,13 @@
         const prevCount = sp.rows.length + 1;
         const idIdx = sp.headers.indexOf('SplitID');
         const updIdx = sp.headers.indexOf('UpdatedAt');
+        const payment=typeof txnJson==='string'?JSON.parse(txnJson):txnJson;
+        const base=await getBaseCurrencyCode();
+        if(!allocs?.length || new Set(allocs.map(a=>a.splitId)).size!==allocs.length ||
+            (payment && Math.round(Number(payment.Amount)*1000)*(payment.Type==='PAID_BACK'?-1:1)!==allocs.reduce((n,a)=>n+(a.settlement?.direction==='OUT'?-1:1)*Math.round(Number(a.settlement?.amount)*1000),0))) throw Error('Validation error: Bulk allocations do not match payment');
         for (const al of (allocs || [])) {
+          if(!al.settlement?.id || (payment && al.settlement.txnId!==payment.TransactionID)) throw Error('Validation error: Missing settlement link');
+          assertAmountPrecision(al.settlement.amount,base,'Splits');
           const idx = sp.rows.findIndex((r) => String(r[idIdx]) === String(al.splitId));
           if (idx < 0) throw new Error('Split not found: ' + al.splitId);
           const expUpd = al.expectedUpdatedAt || al.expectedSplitUpdatedAt;
@@ -1963,11 +2308,12 @@
           }
         }
 
-        if (txnJson) {
+        if (payment && Number(payment.Amount)!==0) {
           const txnObj = typeof txnJson === 'string' ? JSON.parse(txnJson) : Object.assign({}, txnJson);
           validateSheetRow('Transactions', txnObj, false);
           const { map: cfgMap } = await getConfigMap();
           assertNoIncompleteArchive(cfgMap);
+          assertAmountPrecision(txnObj.Amount,await getBaseCurrencyCode(cfgMap),'Transactions');
           assertDateNotBeforeArchiveCutoff(cfgMap, txnObj.Date, !!txnObj._allowPreArchive);
           const acc = await readSheetRaw('Accounts');
           assertTransactionAccountsExist(acc.rows, acc.headers, txnObj);
@@ -1975,6 +2321,7 @@
           const tx = await readSheetRaw('Transactions');
           const txIdIdx = tx.headers.indexOf('TransactionID');
           const exists = txIdIdx >= 0 && txnObj.TransactionID && tx.rows.some((r) => String(r[txIdIdx]) === String(txnObj.TransactionID));
+          if(exists) assertReplay('Transactions',rowToObj(tx.headers,tx.rows.find(r=>String(r[txIdIdx])===String(txnObj.TransactionID))),txnObj);
           if (!exists) {
             if (tx.headers.includes('UpdatedAt')) txnObj.UpdatedAt = nowIso;
             await appendRowsRaw('Transactions', [objToRow(tx.headers, txnObj)]);
@@ -2000,11 +2347,12 @@
       });
     },
 
-    async revertSplitSettlement(txnId, splitIdsJson, settlementId) {
+    async revertSplitSettlement(txnId, splitIdsJson, settlementId, expectedJson) {
       return enqueue(async () => {
         const nowIso = makeVersionToken();
         const splitIds = new Set((typeof splitIdsJson === 'string' ? JSON.parse(splitIdsJson) : splitIdsJson).map(String));
         const sp = await readSheetRaw('Splits');
+        const required=typeof expectedJson==='string'?JSON.parse(expectedJson||'{}'):expectedJson||{};
         const prevSpCount = sp.rows.length + 1;
         const idIdx = sp.headers.indexOf('SplitID');
         const setIdx = sp.headers.indexOf('SettlementsJSON');
@@ -2016,22 +2364,25 @@
 
         sp.rows.forEach((r) => {
           if (!splitIds.has(String(r[idIdx]))) return;
-          let arr = [];
-          try { arr = JSON.parse(r[setIdx] || '[]'); } catch (e) { arr = []; }
+          if(required[r[idIdx]] && required[r[idIdx]]!==r[updIdx]) throw Error('STALE_WRITE: Split changed before undo');
+          let arr=JSON.parse(r[setIdx]||'[]');
           const filtered = arr.filter((s) => {
             if (settlementId && s.id && String(s.id) === String(settlementId)) return false;
             if (txnId && s.txnId && String(s.txnId) === String(txnId)) return false;
             return true;
           });
+          if (arr.length===filtered.length) throw Error('STALE_WRITE: Settlement not found');
           r[setIdx] = JSON.stringify(filtered);
           const settledSum = filtered.reduce((sum, s) => sum + (Number(s.amount) || 0), 0);
           const total = Number(r[totIdx]) || 0;
           const yourShare = Number(r[ysIdx]) || 0;
           const paidByYou = String(r[pbIdx] || 'You').toLowerCase() === 'you';
           const expectedDue = paidByYou ? Math.max(0, total - yourShare) : yourShare;
-          r[stIdx] = settledSum <= 0.005 ? 'Pending' : (settledSum >= expectedDue - 0.01 ? 'Settled' : 'Partial');
+          r[stIdx] = Math.round(settledSum*1000)===0 ? 'Pending' : (Math.round(settledSum*1000) >= Math.round(expectedDue*1000) ? 'Settled' : 'Partial');
           if (updIdx >= 0) r[updIdx] = nowIso;
         });
+        if (sp.rows.filter(r=>splitIds.has(String(r[idIdx]))).length!==splitIds.size || !splitIds.size ||
+          (txnId && sp.rows.some(r=>JSON.parse(r[setIdx]||'[]').some(e=>e.txnId===txnId)))) throw Error('STALE_WRITE: Incomplete settlement selection');
         await writeSheetSafe('Splits', [sp.headers].concat(sp.rows), { prevRowCount: prevSpCount });
 
         if (txnId) {
@@ -2079,136 +2430,94 @@
         }
 
         if (dirty) await writeConfigMap(cfgMap, prevRowCount);
+        if (!resumed) assertNoIncompleteArchive(cfgMap);
         return JSON.stringify({ ok: true, status: 'ok', resumed });
-      });
+      },true);
     },
 
     async _executeArchiveUnlocked(cutoffYear, updatedBalancesJson, updatedLoansJson) {
-      const yrCut = Number(cutoffYear);
-      if (!isFinite(yrCut) || yrCut < 1970 || yrCut > 2200) {
-        throw new Error('Validation error: Invalid archive cutoffYear.');
+      const yrCut=Number(cutoffYear);
+      const zone=unit.meta.properties?.timeZone||'UTC';
+      const nowYear=Number(new Intl.DateTimeFormat('en-US',{year:'numeric',timeZone:zone}).format(new Date()));
+      if (!Number.isInteger(yrCut)||yrCut<1990||yrCut>nowYear) throw Error('Invalid archive cutoff year');
+      const cfg=await getConfigMap();
+      const raw=cfg.map.ArchiveOperationState||cfg.map.PendingArchiveOp;
+      if(raw && JSON.parse(raw).status!=='COMPLETED') {
+        // Old clients could have applied some balances. Never guess the missing phase.
+        throw Error('RECOVERY_REQUIRED: Legacy close has uncertain balances. Compare the original backup and year tabs before continuing.');
       }
-      const cfgState = await getConfigMap();
-      const archOpJson = JSON.stringify({
-        status: 'IN_PROGRESS',
-        cutoffYear: yrCut,
-        updatedBalancesJson: updatedBalancesJson || null,
-        updatedLoansJson: updatedLoansJson || null,
-        startedAt: new Date().toISOString()
-      });
-      cfgState.map.ArchiveOperationState = archOpJson;
-      cfgState.map.PendingArchiveOp = archOpJson;
-      await writeConfigMap(cfgState.map, cfgState.prevRowCount);
-
-      const tx = await readSheetRaw('Transactions');
-      const prevTxCount = tx.rows.length + 1;
-      const dateIdx = tx.headers.indexOf('Date');
-      const idIdx = tx.headers.indexOf('TransactionID');
-      const byYear = {};
-      const kept = [];
-      const seenKeptIds = new Set();
-      tx.rows.forEach((r) => {
-        const dStr = String(r[dateIdx] || '');
-        const m = dStr.match(/^(\d{4})/);
-        const y = m ? Number(m[1]) : yrCut;
-        if (y < yrCut) {
-          if (!byYear[y]) byYear[y] = [];
-          byYear[y].push(r);
-        } else {
-          // F03: Deduplicate kept rows by TransactionID so resuming after a failed trim never duplicates tail rows
-          const tid = idIdx >= 0 ? String(r[idIdx] || '') : '';
-          if (tid && seenKeptIds.has(tid)) return;
-          if (tid) seenKeptIds.add(tid);
-          kept.push(r);
-        }
-      });
-
-      const meta = await apiFetch(
-        'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(state.spreadsheetId) + '?fields=sheets(properties(sheetId,title))',
-        { method: 'GET' }
-      );
-      updateSheetIdMap(meta);
-      const existingTitles = new Set((meta.sheets || []).map((s) => s.properties && s.properties.title));
-
-      for (const yKey of Object.keys(byYear)) {
-        // OM-010: Canonical Code.gs archive tab name Archived_Transactions_YYYY
-        const shName = 'Archived_Transactions_' + yKey;
-        if (!existingTitles.has(shName)) {
-          const addRes = await apiFetch(
-            'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(state.spreadsheetId) + ':batchUpdate',
-            { method: 'POST', body: JSON.stringify({ requests: [{ addSheet: { properties: { title: shName } } }] }) }
-          );
-          if (addRes && addRes.replies && addRes.replies[0] && addRes.replies[0].addSheet) {
-            state.sheetIdMap[shName] = addRes.replies[0].addSheet.properties.sheetId;
-          }
-          await writeSheetSafe(shName, [tx.headers].concat(byYear[yKey]), { prevRowCount: 0 });
-        } else {
-          // Deduplicate by TransactionID so resumed archives never duplicate rows
-          const existingArch = await readSheetRaw(shName);
-          const archIdIdx = existingArch.headers.indexOf('TransactionID');
-          const archIds = new Set(archIdIdx >= 0 ? existingArch.rows.map((r) => String(r[archIdIdx])) : []);
-          const toAppend = byYear[yKey].filter((r) => idIdx < 0 || !archIds.has(String(r[idIdx])));
-          if (toAppend.length > 0) await appendRowsRaw(shName, toAppend);
+      const tx=await readSheetRaw('Transactions'), acc=await readSheetRaw('Accounts'), loans=await readSheetRaw('Liabilities');
+      const before=[],keep=[],groups=new Map(),seen=new Set(), archived=new Map();
+      const currency=await getBaseCurrencyCode(cfg.map),dec=getCurrencyDecimals(currency),scale=10**dec;
+      const balances=new Map(), stamp=makeVersionToken();
+      for(const row of acc.rows) {
+        const account=rowToObj(acc.headers,row),key=normalizeKey(account.AccountName);
+        if(!key||balances.has(key)) throw Error('Validation error: Missing or duplicate account');
+        assertAmountPrecision(account.InitialBalance,currency,'Accounts');
+        balances.set(key,Math.round(Number(account.InitialBalance||0)*scale));
+      }
+      const change=(name,delta)=>{
+        const key=normalizeKey(name);
+        if(!balances.has(key)) throw Error('UNKNOWN_ACCOUNT: '+name);
+        const amount=balances.get(key)+delta;
+        if(!Number.isSafeInteger(amount)) throw Error('Validation error: Balance out of range');
+        balances.set(key,amount);
+      };
+      for(const row of tx.rows) {
+        const t=rowToObj(tx.headers,row),y=Number(String(t.Date).slice(0,4));
+        if(!t.TransactionID||seen.has(t.TransactionID)||!isValidIsoDate(t.Date)) throw Error('Validation error: Missing or repeated transaction ID or invalid date');
+        seen.add(t.TransactionID);
+        if(y>=yrCut){keep.push(row);continue;}
+        validateSheetRow('Transactions',t,false);
+        assertAmountPrecision(t.Amount,currency,'Transactions');
+        const amt=Math.round(Number(t.Amount)*scale);
+        if(['EXPENSE','TRANSFER','PAID_BACK','HELP_GIVEN'].includes(t.Type)) change(t.SourceAccount,-amt);
+        if(['INCOME','TRANSFER','RECEIVED_BACK'].includes(t.Type)) change(t.DestinationAccount,amt);
+        before.push({...t,DateStr:t.Date});
+        if(!groups.has(y)) groups.set(y,[]);
+        groups.get(y).push(row);
+      }
+      if(!before.length) return;
+      for(const name of unit.props.keys()) if(/^(?:Archived_)?Transactions_\d{4}$/.test(name)) {
+        const t=await readSheetRaw(name);
+        if(t.headers.length && JSON.stringify(t.headers)!==JSON.stringify(tx.headers)) throw Error('SCHEMA_MISMATCH: '+name);
+        for(const r of t.rows) {
+          const entry=rowToObj(t.headers,r);
+          if(!entry.TransactionID || archived.has(entry.TransactionID) || !name.endsWith(String(entry.Date).slice(0,4))) throw Error('DUPLICATE_ID: Invalid archive '+name);
+          archived.set(entry.TransactionID,entry);
         }
       }
-
-      if (updatedBalancesJson) {
-        const balMap = typeof updatedBalancesJson === 'string' ? JSON.parse(updatedBalancesJson) : updatedBalancesJson;
-        const acc = await readSheetRaw('Accounts');
-        const prevAccCount = acc.rows.length + 1;
-        const aIdIdx = acc.headers.indexOf('AccountID');
-        const aNameIdx = acc.headers.indexOf('AccountName');
-        const balIdx = acc.headers.indexOf('InitialBalance');
-        const updIdx = acc.headers.indexOf('UpdatedAt');
-        const nowIso = makeVersionToken();
-        acc.rows.forEach((r) => {
-          const id = aIdIdx >= 0 ? String(r[aIdIdx]) : '';
-          const nm = aNameIdx >= 0 ? String(r[aNameIdx]) : '';
-          const newVal = balMap[id] !== undefined ? balMap[id] : (nm && balMap[nm] !== undefined ? balMap[nm] : undefined);
-          if (newVal !== undefined) {
-            r[balIdx] = newVal;
-            if (updIdx >= 0) r[updIdx] = nowIso;
-          }
+      for(const [y,rows] of groups) {
+        const name='Archived_Transactions_'+y;
+        const fresh=rows.filter(r=>{
+          const t=rowToObj(tx.headers,r), old=archived.get(t.TransactionID);
+          if(old) assertReplay('Transactions',old,t);
+          return !old;
         });
-        await writeSheetSafe('Accounts', [acc.headers].concat(acc.rows), { prevRowCount: prevAccCount });
+        if(!unit.props.has(name)) newTable(name,rows.length+1,tx.headers.length);
+        if(!unit.tables.get(name)?.headers.length) stageRows(name,0,[tx.headers,...fresh],null,true);
+        else if(fresh.length) await appendRowsRaw(name,fresh);
       }
-
-      if (updatedLoansJson) {
-        const loanMap = typeof updatedLoansJson === 'string' ? JSON.parse(updatedLoansJson) : updatedLoansJson;
-        const liab = await readSheetRaw('Liabilities');
-        const prevLiabCount = liab.rows.length + 1;
-        const lIdIdx = liab.headers.indexOf('LiabilityID');
-        const obIdx = liab.headers.indexOf('OpeningBalance');
-        const asIdx = liab.headers.indexOf('AsOfDate');
-        const updIdx = liab.headers.indexOf('UpdatedAt');
-        const nowIso = makeVersionToken();
-        liab.rows.forEach((r) => {
-          const id = String(r[lIdIdx]);
-          const entry = loanMap[id];
-          if (entry) {
-            const obVal = entry.OpeningBalance !== undefined ? entry.OpeningBalance : entry.openingBalance;
-            const asVal = entry.AsOfDate !== undefined ? entry.AsOfDate : entry.asOfDate;
-            if (obIdx >= 0 && obVal !== undefined) r[obIdx] = obVal;
-            if (asIdx >= 0 && asVal !== undefined) r[asIdx] = asVal;
-            if (updIdx >= 0) r[updIdx] = nowIso;
-          }
-        });
-        await writeSheetSafe('Liabilities', [liab.headers].concat(liab.rows), { prevRowCount: prevLiabCount });
+      const cutoff=(yrCut-1)+'-12-31';
+      for(const r of acc.rows) {
+        r[acc.headers.indexOf('InitialBalance')]=balances.get(normalizeKey(r[acc.headers.indexOf('AccountName')]))/scale;
+        r[acc.headers.indexOf('UpdatedAt')]=stamp;
       }
-
-      // Only trim active Transactions AFTER archives + roll-forward balances succeed
-      await writeSheetSafe('Transactions', [tx.headers].concat(kept), { prevRowCount: prevTxCount });
-
-      const finalCfg = await getConfigMap();
-      const prevCutoff = Number(finalCfg.map.LastArchiveCutoff || finalCfg.map.LastArchiveCutoffYear || 0);
-      const nextCut = String(Math.max(prevCutoff, yrCut));
-      finalCfg.map.LastArchiveCutoff = nextCut;
-      finalCfg.map.LastArchiveCutoffYear = nextCut;
-      delete finalCfg.map.ArchiveOperationState;
-      delete finalCfg.map.PendingArchiveOp;
-      await writeConfigMap(finalCfg.map, finalCfg.prevRowCount);
+      const all=loans.rows.map(r=>rowToObj(loans.headers,r));
+      loans.rows.forEach((r,i)=>{
+        const l=all[i];
+        if(String(l.StartDate||'').slice(0,10)>cutoff || String(l.AsOfDate||'').slice(0,10)>cutoff) return;
+        r[loans.headers.indexOf('OpeningBalance')]=computeLoanBalanceOnServer_(l,before,all,cutoff,zone,dec);
+        r[loans.headers.indexOf('AsOfDate')]=cutoff;
+        r[loans.headers.indexOf('UpdatedAt')]=stamp;
+      });
+      if(acc.rows.length) stageRows('Accounts',0,[acc.headers,...acc.rows],null,true);
+      if(all.length) stageRows('Liabilities',0,[loans.headers,...loans.rows],null,true);
+      stageRows('Transactions',0,[tx.headers,...keep],null,true,tx.rows.length+1);
+      cfg.map.LastArchiveCutoff=cfg.map.LastArchiveCutoffYear=String(Math.max(Number(cfg.map.LastArchiveCutoff||0),yrCut));
+      cfg.map.LastArchiveAt=new Date().toISOString();
+      await writeConfigMap(cfg.map,cfg.prevRowCount);
     },
-
     async archiveTransactionsBeforeYear(cutoffYear, updatedBalancesJson, updatedLoansJson) {
       return enqueue(async () => {
         await rpc._executeArchiveUnlocked(cutoffYear, updatedBalancesJson, updatedLoansJson);
@@ -2246,41 +2555,52 @@
           if (!isNotFound) throw e;
         }
       }
-      return JSON.stringify({ _compact: true, rows: [] });
+      throw Error('Archive unavailable for '+y);
     },
 
-    async approvePendingRecord(recordId, txnPayload) {
-      const obj = typeof txnPayload === 'string' ? JSON.parse(txnPayload) : Object.assign({}, txnPayload);
-      if (obj && obj.TransactionID) {
-        const tx = await readSheetRaw('Transactions');
-        const idIdx = tx.headers.indexOf('TransactionID');
-        const exIdx = idIdx >= 0 ? tx.rows.findIndex((r) => String(r[idIdx]) === String(obj.TransactionID)) : -1;
-        if (exIdx >= 0) {
-          const existing = rowToObj(tx.headers, tx.rows[exIdx]);
-          const amtSame = Math.abs((Number(existing.Amount) || 0) - (Number(obj.Amount) || 0)) < 1e-6;
-          const dateSame = String(existing.Date || '').slice(0, 10) === String(obj.Date || '').slice(0, 10);
-          const typeSame = String(existing.Type || '').toUpperCase() === String(obj.Type || '').toUpperCase();
-          if (!amtSame || !dateSame || !typeSame) {
-            return JSON.stringify({ ok: false, status: 'conflict', error: 'CONFLICTING_ID: Transaction ' + obj.TransactionID + ' already exists with different details. Retained in PendingReview.' });
-          }
-        }
-      }
-      const ins = JSON.parse(await rpc.insertRecord('Transactions', obj, { idempotent: true }));
-      await rpc.deleteRecord('PendingReview', 'EntryID', recordId);
-      return JSON.stringify({ ok: true, status: 'ok', updatedAt: ins.updatedAt || makeVersionToken() });
+    async approvePendingRecord(recordId,txnPayload) {
+      return rpc.approveAllPendingRecords([typeof txnPayload==='string'?JSON.parse(txnPayload):txnPayload],[recordId]);
+    },
+    async approveAllPendingRecords(recordsJson,entryIdsToDeleteJson) {
+      return enqueue(async()=>{
+        const records=typeof recordsJson==='string'?JSON.parse(recordsJson):recordsJson;
+        const ids=typeof entryIdsToDeleteJson==='string'?JSON.parse(entryIdsToDeleteJson):entryIdsToDeleteJson;
+        if (!ids?.length || ids.length!==records?.length || new Set(ids).size!==ids.length) throw Error('Validation error: Specify unique review IDs');
+        const staged=await readSheetRaw('PendingReview'), idx=staged.headers.indexOf('EntryID');
+        const positions=ids.map(id=>staged.rows.findIndex(r=>String(r[idx])===String(id)));
+        if (positions.some(i=>i<0)) throw Error('STALE_WRITE: Review already consumed. Refresh before approving.');
+        positions.forEach((i,k)=>{
+          const row=rowToObj(staged.headers,staged.rows[i]);
+          if (records[k]._reviewVersion && row.UpdatedAt!==records[k]._reviewVersion) throw Error('STALE_WRITE: Review changed.');
+          delete records[k]._reviewVersion;
+        });
+        const result=await rpc._insertBatchRecords('Transactions',records,{idempotent:true});
+        await deleteRowsRaw('PendingReview',positions);
+        return result;
+      });
     },
 
-    async approveAllPendingRecords(recordsJson, entryIdsToDeleteJson) {
-      await rpc.insertBatchRecords('Transactions', recordsJson, { idempotent: true });
-      await rpc.deleteBatchRecords('PendingReview', 'EntryID', entryIdsToDeleteJson);
-      return JSON.stringify({ ok: true, status: 'ok' });
-    },
-
-    async clearAllPendingRecords() {
+    async clearAllPendingRecords(confirmed) {
       return enqueue(async () => {
-        const cur = await readSheetRaw('PendingReview');
-        await writeSheetSafe('PendingReview', [DEFAULT_HEADERS.PendingReview], { prevRowCount: cur.rows.length + 1 });
-        return JSON.stringify({ ok: true, status: 'ok' });
+        const entries=JSON.parse(confirmed||'[]');
+        if(!Array.isArray(entries)||!entries.length) throw Error('STALE_WRITE: Reconfirm the listed review entries.');
+        const cur=await readSheetRaw('PendingReview');
+        const index=new Map(cur.rows.map(row=>[String(row[0]),row]));
+        if(index.size!==cur.rows.length) throw Error('Duplicate review IDs');
+        const selected=new Set();
+        const history=await readSheetRaw('History'),receipts=[];
+        for(const {id,version} of entries) {
+          const row=index.get(String(id));
+          if(!id||selected.has(String(id))||!row||String(row[cur.headers.indexOf('UpdatedAt')]||'')!==String(version||''))
+            throw Error('STALE_WRITE: Reload the Review tab.');
+          selected.add(String(id));
+          const rec=rowToObj(cur.headers,row);
+          receipts.push(objToRow(history.headers,{HistoryID:'HIST-REVIEW-'+makeOAuthNonce(),DeletedAt:new Date().toISOString(),
+            SourceSheet:'PendingReview',RecordID:String(id),Summary:'Review '+id,RawJSON:JSON.stringify(rec)}));
+        }
+        await appendRowsRaw('History',receipts);
+        await deleteRowsRaw('PendingReview',cur.rows.map((r,i)=>selected.has(String(r[0]))?i:-1).filter(i=>i>=0));
+        return JSON.stringify({ok:true,deleted:selected.size});
       });
     },
 
@@ -2292,7 +2612,7 @@
           throw new Error('Validation error (Config): Cannot update more than 50 configuration keys in a single request.');
         }
         for (const k of keys) {
-          if (INTERNAL_CONFIG_KEYS[k]) {
+          if (INTERNAL_CONFIG_KEYS[k] || k.trim()!==k || /^Pending\w+Op$/i.test(k) || PROTOTYPE_KEYS.has(k)) {
             throw new Error("CONFIG_PROTECTED_KEY: '" + k + "' is a system-managed internal key and cannot be modified via patchConfiguration().");
           }
         }
@@ -2442,12 +2762,20 @@
         if (rowIdx < 0) throw new Error('History record not found.');
         const entry = rowToObj(hist.headers, hist.rows[rowIdx]);
         const targetSheet = entry.SourceSheet;
+        if(!Object.hasOwn(DEFAULT_HEADERS,targetSheet)||['Config','History'].includes(targetSheet)||/^HIST-(REV|REN|CCY)-/i.test(histId)) throw Error('Validation error: Protected history entry');
         const rawObj = JSON.parse(entry.RawJSON || '{}');
         validateSheetRow(targetSheet, rawObj, false);
         const target = await readSheetRaw(targetSheet);
         const targetIdCol = ID_COL_BY_SHEET[targetSheet];
         const targetIdIdx = targetIdCol ? target.headers.indexOf(targetIdCol) : -1;
         const alreadyExists = targetIdIdx >= 0 && rawObj[targetIdCol] && target.rows.some((r) => String(r[targetIdIdx]) === String(rawObj[targetIdCol]));
+        if (alreadyExists) assertReplay(targetSheet,rowToObj(target.headers,target.rows.find(r=>String(r[targetIdIdx])===String(rawObj[targetIdCol]))),rawObj);
+        if(targetSheet==='Transactions') {
+          const cfg=(await getConfigMap()).map, acc=await readSheetRaw('Accounts');
+          assertDateNotBeforeArchiveCutoff(cfg,rawObj.Date);
+          assertAmountPrecision(rawObj.Amount,await getBaseCurrencyCode(cfg),targetSheet);
+          assertTransactionAccountsExist(acc.rows,acc.headers,rawObj);
+        }
         if (!alreadyExists) {
           let finalObj = rawObj;
           let formulaColIndices = null;
@@ -2473,12 +2801,9 @@
       return rpc.deleteBatchRecords('History', 'HistoryID', idsJson);
     },
 
-    async clearAllHistoryRecords() {
-      return enqueue(async () => {
-        const cur = await readSheetRaw('History');
-        await writeSheetSafe('History', [DEFAULT_HEADERS.History], { prevRowCount: cur.rows.length + 1 });
-        return JSON.stringify({ ok: true, status: 'ok' });
-      });
+    async clearAllHistoryRecords(idsJson) {
+      if(!idsJson) throw Error('STALE_WRITE: Reconfirm the listed history IDs.');
+      return rpc.deleteHistoryRecords(idsJson);
     }
   };
 
@@ -2493,9 +2818,9 @@
   let _deadLetterMem = [];
   let writingBook = '', replayBook = '';
   const belongs = item => Boolean(state.spreadsheetId && item.spreadsheetId === state.spreadsheetId &&
-    (!item.accountEmail || item.accountEmail === state.email));
+    item.accountEmail && state.email && item.accountEmail.toLowerCase()===state.email.toLowerCase());
   const activeQueue = () => loadOutbox().filter(belongs);
-  const activeFailures = () => loadDeadLetter().filter(belongs);
+  const activeFailures = () => loadDeadLetter().filter(x=>belongs(x)&&!internalOnly(x.method));
 
   if (typeof navigator !== 'undefined' && navigator.storage && typeof navigator.storage.persist === 'function') {
     try { navigator.storage.persist().catch(() => {}); } catch (e) {}
@@ -2582,7 +2907,18 @@
         } catch (err) { tx.abort(); reject(err); }
       }
       current.onsuccess = () => {
-        if (current.result) return apply(current.result);
+        if (current.result) {
+          // The profile may previously have run without IndexedDB. Never erase a
+          // fallback entry absent from the canonical queue. It may already have
+          // reached Sheets, so require inspection before replay.
+          try {
+            const local=localSnapshot();
+            if (!local.pending.length && !local.failed.length) return apply(current.result);
+            const existing=current.result;
+            const mixed=migrate(existing,local.pending.concat(local.failed));
+            return apply({...existing,...mixed});
+          } catch(e) { tx.abort(); reject(e); return; }
+        }
         const out = store.get('outbox'), dead = store.get('deadletter');
         dead.onsuccess = () => {
           try { apply(migrate(localSnapshot(),out.result,dead.result)); }
@@ -2647,15 +2983,30 @@
     return ids;
   }
 
+  const unsafeReplay = new Set(['clearAllPendingRecords','clearAllHistoryRecords','archiveTransactionsBeforeYear',
+    'overrideBaseCurrency','restoreHistoryRecord','revertSplitSettlement','deleteHistoryRecords','resumePendingOperations']);
+  const internalOnly = method => method==='recordPrivacyCoverAttempt';
+  function describeOperation(method,args) {
+    const labels={Transactions:'Transactions',Accounts:'Accounts',Investments:'Assets',Liabilities:'Loans',
+      Splits:'Splits',PendingReview:'Pending Review',Goals:'Goals',Config:'Settings',History:'History'};
+    return labels[args[0]] || (/settle|split/i.test(method)?'Splits and Transactions':/approv/i.test(method)?'Pending Review and Transactions':
+      /renameAccount/.test(method)?'Accounts':/History/.test(method)?'History':/archive/i.test(method)?'Archive':'Settings');
+  }
   function queueOfflineOp(methodName, args) {
+    if (internalOnly(methodName)) return JSON.stringify({status:'local',maintenance:true});
+    if (unsafeReplay.has(methodName)) throw Error('Connection required for this operation. Refresh the Sheet and confirm again.');
+    if (!state.email || !state.spreadsheetId) throw Error('STORAGE_UNBOUND: Reconnect to the original Google account before saving changes.');
+    if (queueUnavailable) throw Error('STORAGE_UNAVAILABLE: Changes have not been saved.');
     const tok = makeVersionToken();
     const item = {
       qid: 'Q-' + tok,
-      queuedAt: tok,
+      queuedAt: new Date().toISOString(),
+      section:describeOperation(methodName,args),
+      before:typeof global.ombBeforeChange==='function'?global.ombBeforeChange(methodName,args):null,
       spreadsheetId: state.spreadsheetId || '',
       accountEmail: state.email || '',
       method: methodName,
-      args: args,
+      args: copy(args),
       recordIds: extractAffectedIds(methodName, args),
       retries: 0
     };
@@ -2692,23 +3043,25 @@
     return /^(Validation error|UNKNOWN_ACCOUNT|DUPLICATE_ID|STALE_WRITE|CONFIG_PROTECTED_KEY|CURRENCY_LOCKED|ARCHIVE_CUTOFF_BLOCKED|Record not found|Column not found)/i.test(msg);
   }
 
-  async function flushOfflineQueue() {
+  async function flushOfflineQueue(receipt) {
     const book = state.spreadsheetId;
+    if (activeFailures().length) return {flushed:0,remaining:activeQueue().length,failed:activeFailures().length,error:'Review failed changes first.'};
     if (typeof navigator !== 'undefined' && navigator.locks?.request && book) {
       return navigator.locks.request('omb-sync-' + book, async () => {
         if (typeof indexedDB !== 'undefined') await commitQueue(snapshot => snapshot);
         else publish(migrate(localSnapshot()));
-        return drainOfflineQueue(book);
+        return drainOfflineQueue(book,receipt);
       });
     }
-    return drainOfflineQueue(book);
+    return drainOfflineQueue(book,receipt);
   }
 
-  async function drainOfflineQueue(book) {
+  async function drainOfflineQueue(book,receipt) {
     if (hydration) await hydration;
     if (book !== state.spreadsheetId) throw new Error('Workbook changed during sync');
+    if (activeFailures().length) return {flushed:0,remaining:activeQueue().length,failed:activeFailures().length,error:'Review failed changes first.'};
     if (_flushingOutbox) return { flushed: 0, remaining: activeQueue().length, failed: activeFailures().length };
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) return { flushed: 0, remaining: activeQueue().length, failed: activeFailures().length };
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return { error:'Offline. Changes remain on this device.', flushed: 0, remaining: activeQueue().length, failed: activeFailures().length };
     if (activeQueue().length === 0) return { flushed: 0, remaining: 0, failed: activeFailures().length };
     if (!state.spreadsheetId) return { flushed: 0, remaining: activeQueue().length, failed: activeFailures().length };
 
@@ -2722,7 +3075,11 @@
         const activeIdx = current.findIndex(belongs);
         if (activeIdx < 0) break;
         const head = current[activeIdx];
-        if (!Object.prototype.hasOwnProperty.call(rpc,head.method) || !head.qid) {
+        if (internalOnly(head.method)) {
+          await commitQueue(({pending,failed})=>({pending:pending.filter(x=>x.qid!==head.qid || !belongs(x)),failed}));
+          continue;
+        }
+        if (unsafeReplay.has(head.method) || head.method.startsWith('_') || !Object.prototype.hasOwnProperty.call(rpc,head.method) || !head.qid) {
           return {flushed, remaining:activeQueue().length, error:'Unknown queued operation. Export a backup for review.'};
         }
         const remove = pending => pending.filter(x => x.qid !== head.qid || x.spreadsheetId !== book ||
@@ -2732,11 +3089,16 @@
           if (head.method === 'insertRecord' || head.method === 'insertBatchRecords' || head.method === 'createSplitWithOptionalTransaction') {
             callArgs.push({ idempotent: true });
           }
-          await rpc[head.method].apply(null, callArgs);
+          if (!belongs(head)) throw Error('Account changed');
+          const result=await rpc[head.method].apply(null, callArgs);
+          const payload=typeof result==='string'?JSON.parse(result):result;
+          if (payload?.ok===false || payload?.status==='conflict') throw Error('STALE_WRITE: '+(payload.error||'Conflict'));
+          if(receipt && receipt.qid===head.qid) receipt.result=result;
           // F06: Re-read LIVE outbox and remove only the completed qid so mid-flush queued entries survive!
           await commitQueue(({pending,failed}) => ({pending:remove(pending),failed}));
           flushed += 1;
         } catch (err) {
+          if(receipt && receipt.qid===head.qid) receipt.error=err;
           if (isPermanentClientError(err)) {
             // Isolate poison pill into dead-letter queue without dropping mid-flush additions
             const bad = Object.assign({}, head, {
@@ -2744,8 +3106,10 @@
               lastError: err && err.message ? err.message : String(err)
             });
             await commitQueue(({pending,failed}) => ({pending:remove(pending),failed:failed.concat(bad)}));
-            continue;
+            return {flushed,remaining:activeQueue().length,failed:activeFailures().length,error:bad.lastError};
           }
+          await commitQueue(({pending,failed})=>({pending:pending.map(x=>x.qid===head.qid && belongs(x)?
+            {...x,retries:(x.retries||0)+1,lastAttempt:new Date().toISOString(),lastError:String(err.message||err)}:x),failed}));
           // Transient / network / 401 auth error: pause flushing without dropping items
           return { flushed, remaining: activeQueue().length, failed: activeFailures().length, error: err && err.message ? err.message : String(err), authExpired: Boolean(err && err.code === 'AUTH_EXPIRED') };
         }
@@ -2779,48 +3143,44 @@
       withSuccessHandler(fn) { return createRunner(fn, failureCb); },
       withFailureHandler(fn) { return createRunner(successCb, fn); }
     };
-    Object.keys(rpc).forEach((name) => {
+    Object.keys(rpc).filter(name=>!name.startsWith('_')).forEach((name) => {
       runner[name] = async function (...args) {
         const originBook = state.spreadsheetId;
         const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
         const noValidTok = !state.accessToken || (state.tokenExpiresAt && Date.now() >= state.tokenExpiresAt - 15000);
-        if (!READ_ONLY_RPCS.has(name) && (isOffline || noValidTok)) {
-          try {
-            const qRes = await queueOfflineOp(name, args);
-            if (typeof successCb === 'function') setTimeout(() => successCb(qRes), 0);
-          } catch (qErr) {
-            if (typeof failureCb === 'function') setTimeout(() => failureCb(qErr), 0);
+        const owner=state.email;
+        try {
+          let result;
+          if (internalOnly(name)) {
+            result=(isOffline||noValidTok)?JSON.stringify({status:'local'}):await rpc[name](...args);
+          } else if (READ_ONLY_RPCS.has(name) || unsafeReplay.has(name)) {
+            if(unsafeReplay.has(name) && hydration) await hydration;
+            if(unsafeReplay.has(name) && (originBook!==state.spreadsheetId || owner!==state.email || !owner)) throw Error('Verify the account before continuing.');
+            if(unsafeReplay.has(name) && (isOffline || noValidTok || activeQueue().length || activeFailures().length)) throw Error('Reconnect and resolve pending changes first. No action taken.');
+            result=await rpc[name](...args);
+          } else {
+            if(hydration) await hydration;
+            if(originBook!==state.spreadsheetId || owner!==state.email) throw Error('Workbook or account changed before save');
+            if(!state.email) throw Error('Reconnect Google to verify the workbook owner.');
+            const queued=await queueOfflineOp(name,args);
+            result=queued;
+            if(!isOffline && !noValidTok && !activeFailures().length) {
+              const ticket=JSON.parse(queued);
+              const report=await flushOfflineQueue(ticket);
+              if(ticket.error && isPermanentClientError(ticket.error)) throw ticket.error;
+              if(ticket.result!==undefined) result=ticket.result;
+              else if(!activeQueue().some(x=>x.qid===ticket.qid)) {
+                if(activeFailures().some(x=>x.qid===ticket.qid)) throw Error(report.error||'Conflict. Review pending changes.');
+                result=JSON.stringify({ok:true,verifiedByAnotherTab:true});
+              }
+            }
           }
-          return;
+          if(originBook!==state.spreadsheetId || owner!==state.email) throw Error('Workbook or account changed during sync.');
+          if(typeof successCb==='function') setTimeout(()=>successCb(result),0);
+        } catch(err) {
+          if(typeof failureCb==='function') setTimeout(()=>failureCb(err),0);
+          else if(!internalOnly(name)) global.showToast?.(String(err.message||err),false);
         }
-        Promise.resolve()
-          .then(async () => {
-            // OM-005: Strict FIFO — never let an online mutation overtake pending offline outbox entries!
-            if (hydration && !READ_ONLY_RPCS.has(name)) await hydration;
-            if (originBook !== state.spreadsheetId) throw new Error('Workbook changed');
-            if (!READ_ONLY_RPCS.has(name) && activeQueue().length > 0) {
-              const flushRes = await flushOfflineQueue();
-              if (originBook !== state.spreadsheetId) throw new Error("Workbook changed");
-              if (flushRes && flushRes.remaining > 0) {
-                return queueOfflineOp(name, args);
-              }
-            }
-            return rpc[name].apply(null, args);
-          })
-          .then((res) => { if (typeof successCb === 'function') successCb(res); })
-          .catch(async (err) => {
-            if (originBook === state.spreadsheetId && !READ_ONLY_RPCS.has(name) && isLikelyNetworkError(err)) {
-              try {
-                const qRes = await queueOfflineOp(name, args);
-                if (typeof successCb === 'function') successCb(qRes);
-              } catch (qErr) {
-                if (typeof failureCb === 'function') failureCb(qErr);
-              }
-              return;
-            }
-            if (typeof failureCb === 'function') failureCb(err);
-            else console.error('[OpenMoneybook PWA RPC Error]', name, err);
-          });
       };
     });
     return runner;
@@ -2839,6 +3199,7 @@
   }
 
   function clearAllPwaStorage() {
+    if (loadOutbox().length || loadDeadLetter().length || queueUnavailable) throw Error('Pending data exists. Review and back it up before resetting.');
     state.accessToken = '';
     state.tokenExpiresAt = 0;
     state.email = '';
@@ -2854,6 +3215,7 @@
       try { localStorage.removeItem('omb_offline_outbox_v1'); } catch (e) {}
       try { localStorage.removeItem('omb_pwa_legacy_scope'); } catch (e) {}
     }
+    rememberConnection();
     const cleared = persistQueuesOrThrow([], []);
     uninstallBridge();
     notifyQueueChanged();
@@ -2864,10 +3226,29 @@
     isPwaMode: () => true,
     isConnected: () => Boolean(state.accessToken && state.spreadsheetId && global.google && global.google.script && global.google.script.run && global.google.script.run.__isPwaBridge),
     getOfflineQueue: activeQueue,
-    getOfflineQueueCount: () => activeQueue().length,
+    queueReady:()=>hydration || Promise.resolve(),
+    describeOperation,
+    retryOne:async qid=>{
+      await commitQueue(({pending,failed})=>{
+        const item=failed.find(x=>x.qid===qid && belongs(x));
+        if(!item || unsafeReplay.has(item.method)) throw Error('Review this change manually before continuing.');
+        return {pending:[{...item,lastAttempt:new Date().toISOString()},...pending],failed:failed.filter(x=>x!==item)};
+      });
+      return flushOfflineQueue();
+    },
+    resolveOne:async qid=>commitQueue(({pending,failed})=>{
+      const match=x=>x.qid===qid && belongs(x);
+      const rows=[...pending,...failed].filter(match);
+      if(rows.length!==1) throw Error('Refresh before continuing.');
+      const key='omb_reviewed_'+state.spreadsheetId+'_'+qid;
+      localStorage.setItem(key,JSON.stringify(rows[0]));
+      if(!localStorage.getItem(key)) throw Error('Could not preserve the reviewed copy.');
+      return {pending:pending.filter(x=>!match(x)),failed:failed.filter(x=>!match(x))};
+    }),
+    getOfflineQueueCount: () => activeQueue().filter(x=>!internalOnly(x.method)).length,
     getFailedQueue: activeFailures,
     isQueueUnavailable: () => queueUnavailable,
-    getUnboundCount: () => loadOutbox().concat(loadDeadLetter()).filter(x => !x.spreadsheetId).length,
+    getUnboundCount: () => loadOutbox().concat(loadDeadLetter()).filter(x => !internalOnly(x.method) && (!x.spreadsheetId || (!x.accountEmail && x.spreadsheetId===state.spreadsheetId))).length,
     clearFailedQueue: () => commitQueue(({pending,failed}) => ({pending,failed:failed.filter(x=>!belongs(x))})),
     retryFailedQueue: async () => {
       await commitQueue(({pending,failed}) => ({
@@ -2881,8 +3262,8 @@
     flushOfflineQueue,
     exportQueuedBackup: () => JSON.stringify({
       exportedAt: new Date().toISOString(),
-      appVersion: getConfig().APP_VERSION || '1.46',
-      queuedOperations: activeQueue(),
+      appVersion: getConfig().APP_VERSION || '1.48',
+      queuedOperations: activeQueue().filter(x=>!internalOnly(x.method)),
       failedOperations: activeFailures()
     }, null, 2),
     getClientId,
@@ -2890,6 +3271,7 @@
     extractSpreadsheetId,
     clearAllPwaStorage,
     getAuthStatus: () => ({
+      vaultWarning,
       connected: Boolean(state.accessToken && state.spreadsheetId && (!state.tokenExpiresAt || Date.now() < state.tokenExpiresAt - 15000)),
       linked: Boolean(state.spreadsheetId),
       linkMode: state.linkMode || (state.spreadsheetId ? (_useLegacySheetsScope ? 'existing' : 'fresh') : ''),
@@ -2902,7 +3284,7 @@
       tokenExpiresAt: state.tokenExpiresAt || 0,
       isNativeApp: isNativeCapacitorApp() || isNativeTauriApp()
     }),
-    handleNativeOAuthCallback,
+    handleNativeOAuthCallback: acceptNativeResponse,
     getOAuthRedirectUri,
     setOAuthRedirectUri,
     isLegacyScopeEnabled: () => Boolean(_useLegacySheetsScope),
@@ -2915,15 +3297,13 @@
             localStorage.removeItem(STORAGE_KEYS.TOKEN_EXP);
           } else {
             localStorage.removeItem('omb_shared_device_mode');
-            if (state.accessToken && state.tokenExpiresAt && Date.now() < state.tokenExpiresAt - 30000) {
-              localStorage.setItem(STORAGE_KEYS.TOKEN, state.accessToken);
-              localStorage.setItem(STORAGE_KEYS.TOKEN_EXP, String(state.tokenExpiresAt));
-            }
           }
+          rememberConnection();
         }
       } catch (e) {}
     },
     async trySilentReconnect() {
+      if (typeof localStorage!=='undefined' && localStorage.getItem('omb_signed_out')==='1') return {ok:false,reason:'signed_out'};
       if (!state.spreadsheetId) return { ok: false, reason: 'not_linked' };
       if (state.accessToken && (!state.tokenExpiresAt || Date.now() < state.tokenExpiresAt - 30000)) {
         installBridge();
@@ -2941,6 +3321,8 @@
           requestAccessToken(false),
           new Promise((_, rej) => setTimeout(() => rej(new Error('SILENT_RECONNECT_TIMEOUT')), 8000))
         ]);
+        await fetchUserEmail();
+        await confirmBinding();
         installBridge();
         try { await flushOfflineQueue(); } catch (e) {}
         return { ok: true, refreshed: true, status: global.OpenMoneybookPWA.getAuthStatus() };
@@ -2959,6 +3341,7 @@
       if (state.spreadsheetId) {
         await findOrCreateSpreadsheet();
       }
+      await confirmBinding();
       installBridge();
       try { await flushOfflineQueue(); } catch (e) {}
       return global.OpenMoneybookPWA.getAuthStatus();
@@ -2970,6 +3353,7 @@
       if (priorBook !== state.spreadsheetId) throw new Error('Workbook changed during sign-in');
       await findOrCreateSpreadsheet(!priorBook);
       if (state.linkMode !== 'existing') setLinkMode('fresh');
+      await confirmBinding();
       installBridge();
       try { await flushOfflineQueue(); } catch (e) {}
       return global.OpenMoneybookPWA.getAuthStatus();
@@ -2994,39 +3378,39 @@
         }
         throw e;
       }
-      setSpreadsheetId(meta.spreadsheetId, meta.properties && meta.properties.title);
-      setLinkMode('existing');
-      updateSheetIdMap(meta);
-      await ensureAllSheets(meta);
+      if (!state.email || (localStorage.getItem('omb_owner_'+id) && localStorage.getItem('omb_owner_'+id)!==state.email)) throw Error('Reconnect using the original account.');
+      if (meta.spreadsheetId !== id) throw Error('Could not verify the selected workbook');
+      const previous = {...state, sheetIdMap:{...state.sheetIdMap}};
+      try {
+        setSpreadsheetId(id, meta.properties && meta.properties.title);
+        setLinkMode('existing');
+        updateSheetIdMap(meta);
+        await ensureAllSheets(meta,true);
+      } catch(err) {
+        setSpreadsheetId(previous.spreadsheetId, previous.spreadsheetTitle);
+        setLinkMode(previous.linkMode);
+        state.sheetIdMap=previous.sheetIdMap;
+        throw err;
+      }
+      await confirmBinding();
       installBridge();
       try { await flushOfflineQueue(); } catch (e) {}
       return global.OpenMoneybookPWA.getAuthStatus();
     },
     unlinkSpreadsheet() {
-      if (state.spreadsheetId && typeof localStorage !== 'undefined') {
-        try {
-          localStorage.setItem('omb_pwa_last_sheet_id', state.spreadsheetId);
-          localStorage.setItem('omb_pwa_last_sheet_title', state.spreadsheetTitle || 'OpenMoneybook Ledger');
-        } catch (e) {}
-      }
       setSpreadsheetId('', '');
       setLinkMode('');
+      rememberConnection();
       uninstallBridge();
       return global.OpenMoneybookPWA.getAuthStatus();
-    },
-    getLastUnlinkedSheet() {
-      if (typeof localStorage === 'undefined') return null;
-      try {
-        const id = localStorage.getItem('omb_pwa_last_sheet_id') || '';
-        if (!id) return null;
-        return { id, title: localStorage.getItem('omb_pwa_last_sheet_title') || 'OpenMoneybook Ledger' };
-      } catch (e) { return null; }
     },
     signOut() {
       const tok = state.accessToken;
       state.accessToken = '';
       state.tokenExpiresAt = 0;
       state.email = '';
+      localStorage.setItem('omb_signed_out','1');
+      rememberConnection();
       if (typeof localStorage !== 'undefined') {
         try { localStorage.removeItem(STORAGE_KEYS.EMAIL); } catch (e) {}
       }
@@ -3084,7 +3468,11 @@
       clearPersistedToken();
     }
   } catch (e) {}
-  if (state.spreadsheetId) {
-    installBridge();
-  }
+  if (state.spreadsheetId) installBridge();
+  global.OpenMoneybookPWA.ready = restoreConnection().then(() => {
+    if (isIsolatedNativeOrigin() && !vaultWarning) {
+      try {localStorage.removeItem(STORAGE_KEYS.TOKEN); localStorage.removeItem(STORAGE_KEYS.TOKEN_EXP);} catch (_) {}
+    }
+    notifyQueueChanged();
+  });
 })(typeof window !== 'undefined' ? window : globalThis);

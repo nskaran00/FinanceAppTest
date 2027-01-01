@@ -1,52 +1,24 @@
-# Security Policy — OpenMoneybook (v1.47)
+# Security policy for OpenMoneybook v1.48
 
-OpenMoneybook is a self-hosted, open-source personal finance web app running on your own Google Sheet and Google Apps Script project (`Code.gs` + `Index.html`). There is no central server, no telemetry, and no third-party database.
+## Scope and access
 
-## 1. Deployment Access Boundary (Most Important)
+The personal Sheet and device account are the access boundaries. Keep the Sheet private. In Apps Script select **Execute as me** and **Only myself**. The manifest requests spreadsheets and userinfo.email. The default STRICT_REQUIRE_ACTIVE_EMAIL setting blocks missing identity. Use a separate copy for testing. Avoid simultaneous writes from Apps Script, direct clients and manual Sheet editors.
 
-When deploying `Code.gs` + `Index.html` as a Google Apps Script Web App:
-- **Execute as:** `Me`
-- **Who has access:** `Only myself`
+The privacy screen uses PBKDF2 with a per-user salt. It covers the interface. A person who controls the device, browser storage or Sheet can read or change records. Keep device encryption and a screen lock enabled. Do not use a shared browser profile for sensitive finances. The app is single-user.
 
-Every callable backend function in `Code.gs` verifies the caller via `assertOwner_()` and acquires a non-reentrant `ScriptLock` on writes. On personal `@gmail.com` accounts, Google Apps Script does not expose `Session.getActiveUser().getEmail()` when a Web App is deployed to **Anyone**, so `assertOwner_()` cannot distinguish external callers in that misconfigured state. `appsscript.json` declares both `spreadsheets.currentonly` and `userinfo.email`, and Google Workspace deployments may enable `STRICT_REQUIRE_ACTIVE_EMAIL = true` in `Code.gs` to fail closed whenever `activeEmail` is empty.
+## Google sign-in
 
-**In-App Safety Net (v1.47):** If the backend detects an empty active-user email (`deploymentAccessWarning: true`), OpenMoneybook displays a prominent amber security banner (`#accessWarningBanner`) at the top of the app reminding you to switch **Who has access** back to **Only myself**.
+Use a Web client ID and an HTTPS redirect under your control. No client secret belongs in the app. The web session uses Google Identity Services. The native callback currently receives a short-lived bearer token in a browser fragment. The callback removes the fragment from history and sends an encrypted response bound to the initiating session to Android or the Windows loopback listener. An interrupted or discarded app may require restarting sign-in. Protect the hosted page and its origin. Any script running on the callback page or compromised client can access sensitive information. A code flow with PKCE and renewal remains future work.
 
-## 2. Privacy Lock (PIN / Passphrase)
+On supported private devices the Android plugin encrypts the connection using an Android Keystore key. The Windows wrapper uses Credential Manager. Credentials are still available to the running application. Check for storage warnings and sign out before handing over a device. Shared mode disables session persistence, with limitations described in PRIVACY.md.
 
-- Uses Web Crypto **PBKDF2-SHA256 at 310,000 iterations** with a random per-user 16-byte salt and constant-time digest comparison (`timingSafeEqualHex`).
-- Enforces a **5-attempt exponential lockout cooldown** to slow local guessing.
-- **Threat model:** This lock protects against casual shoulder-surfing or someone briefly picking up an unlocked browser tab. Anyone with direct access to your Google Drive / Google Sheet can view the underlying sheet or disable `AuthEnabled` in the `Config` tab (which is also the built-in recovery path if you forget your PIN).
+## Writes, dependencies and releases
 
-## 3. Injection, Validation & Concurrency Defenses
+- Changes are bound to the linked workbook and account. Unknown ownership is quarantined. Do not manually transfer a queue between accounts.
+- Before changing columns or resolving an incomplete operation, duplicate the entire Sheet. Preserve hidden recovery copies until reconciled. Treat exported files, pending JSON and spreadsheet formulas as sensitive. Restore only trusted files to an isolated profile.
+- All 6 external CDN libraries in the source HTML carry Subresource Integrity attributes. The hosted build bundles Chart.js, icons and Inter from the lockfile. Google scripts, optional network resources and the PDF worker have separate trust implications. Do not process untrusted PDFs without a separate review of the parser and dependencies. Inline handlers remain in the existing UI.
+- Native signing credentials belong in restricted CI secrets. Review the complete dependency tree and inspect signatures and checksums before publishing. The workflows do not certify a reproducible build. Keep generated installers out of version control.
 
-- **Strict Server-Side Validation (`validateSheetRow_`):** Every create, update, and bulk import in `Code.gs` validates allowed `Type` enums, finite bounded amounts, ISO `YYYY-MM-DD` dates, ID formats, and field length caps.
-- **Per-Record Optimistic Concurrency (`UpdatedAt`):** Core sheets include a server-stamped `UpdatedAt` timestamp; stale edits from another device are rejected with a clear reload prompt instead of silently overwriting newer data.
+## Reporting
 
-- **XSS Prevention:** All dynamic UI elements escape user text (`escapeHtml`, `safeAttr`) and use delegated `data-action` event listeners with zero dynamic inline JavaScript handlers.
-- **Spreadsheet Formula Injection:** `sanitizeCellValue_()` prefixes leading `=`, `+`, `-`, `@`, `\t`, and `\r` characters with a single quote on write, and `reSanitizeExistingCell_()` re-sanitizes existing rows on write-back while preserving native Google Sheets `Date` objects intact.
-- **ReDoS Guard:** User regex search expressions pass through `compileSafeRegex()` which caps pattern length and rejects nested quantifiers.
-- **Scoped Access:** `Code.gs` declares `@OnlyCurrentDoc` so the script can only access the single Google Sheet it is bound to.
-
-## 4. Client-Side Statement Parser (`pdf.js 3.11.174`)
-
-- Bank statement PDFs and CSVs are parsed **100% locally in your browser**; raw files are never uploaded to any third-party server.
-- OpenMoneybook intentionally uses classic UMD **`pdf.js 3.11.174`** because `pdf.js 4.x` ES modules fail to load cleanly inside Google Apps Script's `HtmlService` sandbox.
-- **CVE-2024-4367 Mitigation:** `pdfjsLib.getDocument({ data: arrayBuffer, isEvalSupported: false })` explicitly disables `eval` / `Function` font execution, which is the official mitigation for CVE-2024-4367.
-- **Apps Script Comment-Stripper Workaround:** The worker URL in `Index.html` constructs `//` via `String.fromCharCode(47, 47)` solely to avoid Google Apps Script's server-side `HtmlService` comment-stripper bug (Issue #156139610), which otherwise truncates `https://...` inside inline `<script>` blocks.
-
-## 5. Supply Chain & Subresource Integrity (SRI)
-
-`Index.html` loads 6 public CDN assets (Font Awesome, jsPDF, Chart.js, SheetJS, jspdf-autotable, pdf.js):
-- **Pinned out of the box (6/6):** All 6 external CDN libraries (`Font Awesome 6.4.0`, `jsPDF 2.5.1`, `Chart.js 4.4.1`, `SheetJS 0.20.3`, `jspdf-autotable 3.8.2`, and `pdf.js 3.11.174`) ship with verified SHA-384/SHA-512 `integrity="..."` attributes and `crossorigin="anonymous"` directly in `Index.html` (re-verifiable anytime via `./pin_sri.sh`).
-
-- **Why Google Fonts & `pdf.worker.min.js` do not carry SRI:** Google Fonts (`Inter`) serves user-agent-specific CSS that varies by browser (pinning one hash breaks other browsers), and the Web Worker specification does not support `integrity` attributes on `workerSrc`.
-
-## 6. Reporting Security Issues
-
-If you discover a vulnerability, please report it privately to the maintainer before opening a public issue so a fix can be prepared and verified first.
-
-## v1.47 Security Enhancements
-- **Privacy Screen Cover:** Visual screen-privacy cover defers rendering of sensitive dashboard views until unlocked and enforces exponential failed-attempt cooldowns server-side in `Config` (`recordPrivacyCoverAttempt`).
-- **Shared Device Mode:** Disables `localStorage` caching and provides one-click **Clear Local Cache** in Settings.
-- **Non-Dismissable Access Warning & Setup Doctor:** When deployed with blank `activeEmail`, the amber access warning stays visible and Settings **Setup Doctor** surfaces live deployment status.
+Use a private security report to the project maintainer. Include the version, operating system, reproduction with invented values and expected behavior. Omit live workbook IDs, access tokens, credentials, transaction records and personal backups.

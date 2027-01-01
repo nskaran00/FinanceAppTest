@@ -1,5 +1,5 @@
 /*
- * OpenMoneybook PWA & Native Desktop/Mobile Configuration (v1.47)
+ * OpenMoneybook PWA & Native Desktop/Mobile Configuration (v1.48)
  * -------------------------------------------------------------------------
  * Pre-configured with your Google Cloud OAuth 2.0 Web Client ID.
  * On web hosts/forks, OAUTH_REDIRECT_URI automatically resolves to the current
@@ -11,7 +11,7 @@
   try {
     if (typeof window !== 'undefined' && window.location && /^https?:$/.test(window.location.protocol) &&
         window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1' &&
-        !window.Capacitor && !window.__TAURI__) {
+        !window.Capacitor && !window.__TAURI__ && !window.__TAURI_INTERNALS__) {
       var basePath = window.location.pathname.replace(/\/[^\/]*$/, '/');
       resolvedRedirect = window.location.origin + basePath + 'oauth-callback.html';
     }
@@ -24,6 +24,6 @@
     // Existing-sheet access (spreadsheets scope) is requested only when linking a pre-existing Sheet.
     SCOPES: 'https://www.googleapis.com/auth/drive.file openid email profile',
     LEGACY_SHEETS_SCOPE: 'https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.file openid email profile',
-    APP_VERSION: '1.47'
+    APP_VERSION: '1.48'
   };
 })();
