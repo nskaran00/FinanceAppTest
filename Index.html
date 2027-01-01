@@ -1703,7 +1703,21 @@ window.addEventListener('error', function(ev) {
   } catch (e) {}
 });
 </script>
-</head>
+<style>
+#syncBtn.spin-anim{animation:none!important}
+#syncBtn.spin-anim svg{animation:spin 1s linear infinite}
+#syncBtn svg{display:block;flex-shrink:0}
+#tab-about .card{max-width:850px;margin:0 auto 14px}
+@media(max-width:768px){
+.top-header .brand-icon,.top-header .brand-title,#uiBrandDesc,#appVersionBadge,#btnInstallPwa{display:none!important}
+.top-header .brand-text,.top-header .brand-subtitle{display:flex!important;min-width:0;align-items:center}
+.top-header .brand-area{min-width:0;flex:1;gap:4px}
+.top-header .header-actions-bar{gap:2px!important;flex-shrink:0}
+.top-header .header-actions-bar .btn-icon{width:36px;height:38px;padding:0}
+.top-header #envModeBadge{display:block!important;max-width:100%;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;font-size:11px;padding:5px}
+.top-header{padding-inline:6px!important;gap:3px!important}
+}
+</style></head>
 <body>
 
 <!-- ==================== FAIL-SAFE APP LOCK SCREEN ==================== -->
@@ -1772,6 +1786,7 @@ window.addEventListener('error', function(ev) {
     <div class="nav-item mobile-secondary-nav" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}" data-tab="history" id="navItemHistory" onclick="switchTab('history', this)" title="Deletion History &amp; Recycle Bin"><i class="fa-solid fa-clock-rotate-left"></i> <span class="nav-label">History</span> <span class="nav-badge" id="navHistoryBadge" style="display:none; background:rgba(218,54,51,0.2); color:var(--brand-danger);">0</span></div>
     <div class="nav-item mobile-secondary-nav" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}" data-tab="settings" onclick="switchTab('settings', this)" title="Settings"><i class="fa-solid fa-gear"></i> <span class="nav-label">Settings</span></div>
     <div class="nav-item mobile-secondary-nav" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}" data-tab="help" id="navItemHelp" onclick="switchTab('help', this)" title="Help Guide, Full Excel DB Backup &amp; Deployment Code"><i class="fa-solid fa-circle-question"></i> <span class="nav-label">Help &amp; DB</span></div>
+    <div class="nav-item mobile-secondary-nav" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}" data-tab="about" id="navItemAbout" onclick="switchTab('about', this)" title="About (A)"><i class="fa-solid fa-circle-info"></i> <span class="nav-label">About</span></div>
     <div class="nav-item mobile-more-nav-btn" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}" id="mobileMoreBtn" onclick="toggleMobileMoreDrawer(event)" title="More Tabs"><i class="fa-solid fa-table-cells-large"></i> <span class="nav-label">More</span></div>
   </div>
 </aside>
@@ -1807,6 +1822,7 @@ window.addEventListener('error', function(ev) {
     <i class="fa-solid fa-gear" style="color:var(--brand-purple)"></i>
     <span>Settings</span>
   </div>
+  <div class="mobile-drawer-item" data-drawer-tab="about" onclick="switchTabFromDrawer('about')"><i class="fa-solid fa-circle-info"></i><span>About</span></div>
   <div class="mobile-drawer-item" data-drawer-tab="help" onclick="switchTabFromDrawer('help')">
     <i class="fa-solid fa-circle-question" style="color:var(--brand-accent)"></i>
     <span>Help &amp; DB</span>
@@ -1877,11 +1893,12 @@ window.addEventListener('error', function(ev) {
     <div class="header-actions-bar">
       <button class="btn-outline btn-sm hide-mobile" id="voiceMicHeaderBtn" onclick="openVoiceModal()" title="Multi-Entry Voice Dictation (v)" aria-label="Multi-Entry Voice Dictation (v)"><i class="fa-solid fa-microphone" style="color:var(--brand-accent)"></i> <span>Voice</span></button>
       <button class="btn-outline btn-sm hide-mobile" id="statementHeaderBtn" onclick="openStatementModal()" title="Import Bank Statement PDF/CSV" aria-label="Import Bank Statement PDF/CSV"><i class="fa-solid fa-file-invoice" style="color:var(--brand-purple)"></i> <span class="hide-tablet">Statement</span></button>
+      <button class="btn-icon" id="instantLock" title="Lock app (L)" aria-label="Lock app" onclick="lockFromHeader()"><i class="fa-solid fa-lock"></i></button>
       <button class="btn-icon" id="privacyToggleBtn" onclick="togglePrivacyMask()" title="Toggle Ghost Privacy Mode — Hide Balances (p)" aria-label="Toggle Ghost Privacy Mode — Hide Balances (p)"><i class="fa-solid fa-eye" id="privacyIcon"></i></button>
       <button class="btn-icon" id="expenseUnmaskHeaderBtn" onclick="toggleUnmaskExpensesOnly(configMap.UnmaskExpensesOnly !== 'true')" title="1-Tap Expense Unmask — Reveal Expense rows only during Ghost Mode (u)" aria-label="1-Tap Expense Unmask — Reveal Expense rows only during Ghost Mode (u)"><i class="fa-solid fa-receipt" id="expenseUnmaskIcon"></i></button>
       <button class="btn-icon" id="themeToggleBtn" onclick="toggleTheme()" title="Toggle Dark / Light Theme (d)" aria-label="Toggle Dark / Light Theme (d)"><i class="fa-solid fa-moon" id="themeIcon"></i></button>
       <span class="env-pill hide-mobile" id="syncStatusPill" role="status" aria-live="polite" onclick="retryLastFailedSync()" title="Cloud sync status — click to sync or retry" style="font-size:0.66rem; padding:3px 8px;">Synced</span>
-      <button class="btn-icon" id="syncBtn" onclick="backgroundSync()" title="Sync Data with Google Sheets (r / s)" aria-label="Sync Data with Google Sheets (r / s)"><i class="fa-solid fa-arrows-rotate"></i></button>
+      <button class="btn-icon" id="syncBtn" onclick="syncOrReconnect()" title="Sync Data with Google Sheets (r / s)" aria-label="Sync Data with Google Sheets (r / s)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 4v6h-6M3 20v-6h6M20.5 10A9 9 0 0 0 5 6M3.5 14A9 9 0 0 0 19 18"/></svg></button>
       <button class="btn-primary btn-sm hide-mobile" style="width:auto; padding:8px 14px;" onclick="openModal('txnModal')">+ Entry</button>
     </div>
   </header>
@@ -2249,6 +2266,7 @@ window.addEventListener('error', function(ev) {
             </div>
             <button class="btn-primary btn-sm" onclick="openModal('billModal')">+ Add Scheduled Bill</button>
           </div>
+          <p class="setting-hint" id="billLinkHint"></p>
           <div class="budget-grid" id="recurringBillsGrid"></div>
         </div>
       </div>
@@ -2324,7 +2342,7 @@ window.addEventListener('error', function(ev) {
       <div class="card">
         <div class="table-controls">
           <div>
-            <h2 style="margin:0; font-size:1.2rem;">Records Data Grid</h2>
+            <h2 style="margin:0; font-size:1.2rem;" id="recordsGridHeading">Records Data Grid</h2>
             <div style="font-size:0.75rem; color:var(--text-secondary); margin-top:2px;" id="txnFilterStatusLbl">Regex, AND (&amp;&amp;), OR (|), NOT (!), &gt;Amount supported</div>
           </div>
           <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
@@ -3204,7 +3222,14 @@ window.addEventListener('error', function(ev) {
     </div>
 
     <!-- ==================== 8. F1 CONTEXT-SENSITIVE HELP, MANUAL, BACKUP & CODE TAB ==================== -->
-    <div id="tab-help" class="view-tab">
+    <div id="tab-about" class="view-tab">
+      <section class="card"><h2 data-app-name>OpenMoneybook</h2><p data-app-subtitle>Personal Finance &amp; Freedom</p>
+      <p id="buildIdentity">v1.50.0 · Schema 2.21 · Build <span id="buildStamp">local</span></p>
+      <p id="syncHealth" role="status"></p>
+      <p>Press A for About, L or Ctrl + Shift + L to lock, R or S to sync. P masks values.</p>
+      <a href="https://github.com/nskaran00/FinanceAppTest" target="_blank" rel="noopener noreferrer" onclick="openTrustedPage(event)">Source and licence</a> ·
+      <a href="https://github.com/nskaran00/FinanceAppTest/issues" target="_blank" rel="noopener noreferrer" onclick="openTrustedPage(event)">Report an issue</a>
+      <p>Keep Sheet URLs, private records and credentials out of public reports. Use Help &amp; DB for backups.</p></section>
       <section class="card" style="overflow-wrap:anywhere">
         <div class="card-header-flex" style="flex-wrap:wrap;gap:10px">
           <div><h3 class="settings-section-title"><i class="fa-solid fa-rotate" style="color:var(--brand-accent)"></i> Software Update</h3>
@@ -3217,7 +3242,8 @@ window.addEventListener('error', function(ev) {
           <a class="btn-primary btn-sm" style="display:none" target="_blank" rel="noopener noreferrer" onclick="openTrustedPage(event)" id="downloadBuild">Download</a>
           <button class="btn-primary btn-sm" style="display:none" id="refreshWeb" onclick="applyPwaUpdateNow()">Refresh</button>
         </div>
-      </section>
+      </section></div>
+    <div id="tab-help" class="view-tab">
       <div class="card" style="background: linear-gradient(135deg, rgba(0,145,255,0.1), rgba(46,160,67,0.08));">
         <div class="card-header-flex" style="margin-bottom:0;">
           <div>
@@ -4264,6 +4290,20 @@ function commitParsedSmsTransaction() {
 }
 
 // ---------- RECURRING BILLS & SUBSCRIPTION CALENDAR ----------
+function scheduledPaymentId(b,y,m){
+  return 'PAY-'+encodeURIComponent(b.id||b.name)+'-'+y+'-'+String(m+1).padStart(2,'0');
+}
+function confirmedPayments(rows){
+  const p=window.OpenMoneybookPWA;
+  if(p?.isQueueUnavailable?.())return [];
+  return rows.filter(t=>{
+    const d=parseLocalDate(t.Date);
+    return t.Type==='EXPENSE' && d.getMonth()===viewState.month && d.getFullYear()===viewState.year &&
+      /^PAY-.+-[0-9]{4}-[0-9]{2}$/.test(t.TransactionID)&& !p?.isRecordQueued?.(t.TransactionID)&&
+      !p?.getFailedQueue?.().some(q=>q.recordIds?.includes(t.TransactionID))&&
+      (!isGasEnv()||!!t.UpdatedAt);
+  });
+}
 function renderRecurringBillsView(moYrStr) {
   setText('recurringMonthTitle', moYrStr);
   const bills = configMap.RecurringBills || [];
@@ -4271,19 +4311,18 @@ function renderRecurringBillsView(moYrStr) {
   const curM = viewState.month;
   const curY = viewState.year;
 
-  let totalScheduled = 0, totalPaid = 0;
+  let totalScheduled = 0, totalPaid = 0, remainingBills=0;
 
+  const paidRows=new Map(confirmedPayments(getTransactionsForYearView(curY)).map(t=>[t.TransactionID,t]));
   const cardsHtml = bills.map((b, idx) => {
     const amt = parseFloat(b.amount || 0);
     totalScheduled += amt;
 
-    // Check if an expense with matching category or name was already logged this month
-    const isPaid = db.Transactions.some(t => {
-      const d = parseLocalDate(t.Date);
-      return t.Type === 'EXPENSE' && d.getMonth() === curM && d.getFullYear() === curY && (t.Category === b.category || (t.Notes && t.Notes.toLowerCase().includes(b.name.toLowerCase())));
-    });
-
-    if (isPaid) totalPaid += amt;
+    const id=scheduledPaymentId(b,curY,curM);
+    const payment=paidRows.get(id);
+    const isPaid=!!payment;
+    const pendingPayment=!isPaid&&(db.Transactions.some(t=>t.TransactionID===id)||window.OpenMoneybookPWA?.isRecordQueued?.(id));
+    if(payment)totalPaid+=Number(payment.Amount);else remainingBills+=amt;
     const dueDay = parseInt(b.dayOfMonth || 5, 10);
     const today = new Date().getDate();
     const isOverdue = !isPaid && (viewState.year === new Date().getFullYear() && viewState.month === new Date().getMonth()) && today > dueDay;
@@ -4295,7 +4334,7 @@ function renderRecurringBillsView(moYrStr) {
           <div style="font-size:0.75rem; color:var(--text-secondary); margin-top:2px;">Due on: <strong>${escapeHtml(dueDay)}th of month</strong> | ${escapeHtml(b.frequency || 'Monthly')}</div>
         </div>
         <span class="table-chip" style="${isPaid ? 'background:rgba(46,160,67,0.15); color:var(--brand-success);' : (isOverdue ? 'background:rgba(218,54,51,0.15); color:var(--brand-danger);' : 'background:rgba(0,145,255,0.15); color:var(--brand-accent);')}">
-          ${isPaid ? 'PAID' : (isOverdue ? 'OVERDUE' : 'UPCOMING')}
+          ${pendingPayment?'CHECK SYNC':isPaid ? 'PAID' : (isOverdue ? 'OVERDUE' : 'UPCOMING')}
         </span>
       </div>
       <div style="display:flex; justify-content:space-between; align-items:baseline; margin-top:6px;">
@@ -4303,7 +4342,7 @@ function renderRecurringBillsView(moYrStr) {
         <span class="table-chip" style="${getChipStyle(b.category)}">${escapeHtml(b.category)}</span>
       </div>
       <div style="display:flex; justify-content:space-between; align-items:center; margin-top:10px; pt-2; border-top:1px solid var(--surface-border); padding-top:8px;">
-        ${!isPaid ? `<button class="btn-primary btn-sm" data-action="bill-pay" data-id="${idx}" style="padding:4px 10px; font-size:0.74rem;"><i class="fa-solid fa-check"></i> Mark as Paid</button>` : `<span style="font-size:0.74rem; color:var(--brand-success);"><i class="fa-solid fa-circle-check"></i> Paid for ${MONTHS[curM]}</span>`}
+        ${pendingPayment?`<span>Review pending payment</span>`:!isPaid ? `<button class="btn-primary btn-sm" data-action="bill-pay" data-id="${idx}" style="padding:4px 10px; font-size:0.74rem;"><i class="fa-solid fa-check"></i> Mark as Paid</button>` : `<span style="font-size:0.74rem; color:var(--brand-success);"><i class="fa-solid fa-circle-check"></i> Paid for ${MONTHS[curM]}</span>`}
         <div>
           <button class="action-btn action-edit" data-action="bill-edit" data-id="${idx}" title="Edit Bill" aria-label="Edit Bill"><i class="fa-solid fa-pen"></i></button>
           <button class="action-btn action-del" data-action="bill-del" data-id="${idx}" title="Delete Bill" aria-label="Delete Bill"><i class="fa-solid fa-trash"></i></button>
@@ -4312,7 +4351,8 @@ function renderRecurringBillsView(moYrStr) {
     </div>`;
   }).join('');
 
-  setText('recurringSummaryText', `Total Scheduled: ${formatINR(totalScheduled)} | Paid: ${formatINR(totalPaid)} | Remaining: ${formatINR(Math.max(0, totalScheduled - totalPaid))}`);
+  setText('recurringSummaryText', `Total Scheduled: ${formatINR(totalScheduled)} | Paid: ${formatINR(totalPaid)} | Remaining: ${formatINR(remainingBills)}`);
+  setText('billLinkHint','Only linked payments appear here. Check older payments in All Transactions before paying again.');
   setHtml('recurringBillsGrid', cardsHtml || `<div style="grid-column:1/-1; text-align:center; padding:20px; color:var(--text-secondary);">No recurring bills scheduled. Click "+ Add Scheduled Bill" to add your rent, broadband, or subscriptions.</div>`);
 }
 
@@ -4326,6 +4366,8 @@ function quickPayBill(idx) {
   setVal('tAmount', b.amount);
   setVal('tCat', b.category);
   setVal('tSource', b.account || (db.Accounts.length ? db.Accounts[0].AccountName : ''));
+  el('txnModal').dataset.payment=scheduledPaymentId(b,viewState.year,viewState.month);
+  setVal('tDate',viewState.year+'-'+String(viewState.month+1).padStart(2,'0')+'-'+String(Math.min(Number(b.dayOfMonth)||1,new Date(viewState.year,viewState.month+1,0).getDate())).padStart(2,'0')+'T12:00');
   setVal('tNotes', `Scheduled Bill: ${b.name}`);
   openModal('txnModal', `Pay Bill: ${b.name}`);
 }
@@ -4346,6 +4388,7 @@ function saveRecurringBillRecord() {
   const billDup = configMap.RecurringBills.some((b, i) => i !== editBillIndex && String(b.name || '').trim().toLowerCase() === name.toLowerCase());
   if (billDup) { showToast(`Scheduled bill already exists: "${name}"`, false); return; }
   if (editBillIndex !== null && configMap.RecurringBills[editBillIndex]) {
+    obj.id=configMap.RecurringBills[editBillIndex].id||configMap.RecurringBills[editBillIndex].name;
     configMap.RecurringBills[editBillIndex] = obj;
   } else {
     configMap.RecurringBills.push(obj);
@@ -6439,6 +6482,7 @@ function renderReviewTab() {
   }
 
   container.innerHTML = pending.map((item, idx) => buildEditableStagingCardHtml(item, idx, 'revTab')).join('');
+  window.syncAllModernControls?.();
 }
 
 function renderStagingQueue() {
@@ -6465,6 +6509,7 @@ function renderStagingQueue() {
   renderReviewTab();
   renderVoiceEditableCards();
   renderVoiceModalQueue();
+  window.syncAllModernControls?.();
 }
 
 function addBlankStagingEntry() {
@@ -7458,6 +7503,8 @@ function switchSettingsSubTab(paneKey) {
 }
 
 function openConnectionSettings(ev) {
+  const auth=window.OpenMoneybookPWA?.getAuthStatus?.();
+  if(auth?.linked&&!auth.connected){ev?.stopPropagation();return syncOrReconnect();}
   if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
   const settingsNav = document.querySelector('.nav-item[data-tab="settings"]');
   switchTab('settings', settingsNav);
@@ -7569,6 +7616,7 @@ function handleAssetChange() {
 }
 
 function resetForm(modalId) {
+  if(modalId==='txnModal')delete el('txnModal').dataset.payment;
   document.querySelectorAll(`#${modalId} input, #${modalId} select, #${modalId} textarea`).forEach(elem => {
     if(elem.type === 'color') return;
     elem.style.borderColor = 'var(--surface-border)';
@@ -7670,6 +7718,7 @@ function openModal(id, title) {
   }
 }
 function closeModal(id) {
+  if(id==='txnModal')delete el('txnModal').dataset.payment;
   const bk = el(id);
   if (bk) {
     bk.style.display = 'none';
@@ -8916,7 +8965,7 @@ function renderTxnAnalytics() {
   if (v === 'recurring') {
     setVal('temporalPicker', `${viewState.year}-${String(viewState.month + 1).padStart(2, '0')}`);
     renderRecurringBillsView(moYrStr);
-    renderTxnTable(db.Transactions.filter(x => { const d = parseLocalDate(x.Date); return d.getMonth() === viewState.month && d.getFullYear() === viewState.year; }));
+    renderTxnTable();
     return;
   }
   const isAllPeriod = (v === 'monthly' || v === 'yearly') && t === 'ALL';
@@ -9049,6 +9098,8 @@ function renderPies(catMap, modeMap, cTheme) {
 }
 
 function renderTxnTable(data, isReadOnlyArchive = false) {
+  setText('recordsGridHeading',({recurring:'Confirmed Recurring Payments',monthly:'Monthly Transactions',yearly:'Yearly Transactions',all:'All Transactions'})[viewState.txnView]||'Records Data Grid');
+  if(viewState.txnView==='recurring')data=confirmedPayments(getTransactionsForYearView(viewState.year));
   const srcTxns = getTransactionsForYearView(viewState.year);
   const readOnly = Boolean(isReadOnlyArchive || isArchivedYear(viewState.year));
   if(!data) {
@@ -9309,6 +9360,7 @@ document.addEventListener('keydown', (e) => {
   const tag = (document.activeElement && document.activeElement.tagName || '').toUpperCase();
   const isTyping = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (document.activeElement && document.activeElement.isContentEditable);
 
+  if(!isTyping&&e.ctrlKey&&e.shiftKey&&e.code==='KeyL'){e.preventDefault();lockFromHeader();return;}
   if (e.key === 'F1') {
     e.preventDefault();
     openContextHelp();
@@ -9400,11 +9452,12 @@ document.addEventListener('keydown', (e) => {
   else if (k === 'b') { e.preventDefault(); openQuickTxnShortcut('PAID_BACK'); }
   else if (k === 'c') { e.preventDefault(); openQuickTxnShortcut('RECEIVED_BACK'); }
   else if (k === 'v') { e.preventDefault(); openVoiceModal(); }
-  else if (k === 'l') { e.preventDefault(); lockAppNow(false); }
+  else if (k === 'l') { e.preventDefault(); lockFromHeader(); }
+  else if(k==='a'){e.preventDefault();switchTab('about');}
   else if (k === 'p') { e.preventDefault(); togglePrivacyMask(); }
   else if (k === 'u') { e.preventDefault(); toggleUnmaskExpensesOnly(configMap.UnmaskExpensesOnly !== 'true'); }
   else if (k === 'd') { e.preventDefault(); toggleTheme(); }
-  else if (k === 'r' || k === 's') { e.preventDefault(); backgroundSync(); }
+  else if (k === 'r' || k === 's') { e.preventDefault(); syncOrReconnect(); }
   else if (k === '/') {
     e.preventDefault();
     const searchMap = {
@@ -10610,6 +10663,90 @@ function showSheetUnavailable(missing) {
   document.documentElement.classList.toggle('omb-unverified',missing);
   if(el('sheetUnavailable'))el('sheetUnavailable').hidden=!missing;
 }
+function lockFromHeader(){
+  if(!privacyEnabled(configMap.AuthEnabled)){
+    switchTab('settings'); switchSettingsSubTab('security');
+    showToast('Set a privacy PIN or passphrase to enable locking.',false);
+    return;
+  }
+  lockAppNow(false);
+}
+function syncOrReconnect(){
+  const st=window.OpenMoneybookPWA?.getAuthStatus?.();
+  if(!st?.linked)return backgroundSync();
+  if(navigator.onLine===false)return showToast('Offline. Changes stay on this device.',false);
+  if(isAppLocked)return recheckPrivacy();
+  if(!st.connected)return window.pwaReconnectAction();
+  return window.ombManualFlushOfflineQueue();
+}
+var syncWatch={busy:false,next:0,tries:0,last:'',renew:0,read:'',at:0};
+function verifiedSnapshot(parsed){
+  const candidate=hydrateApplicationPayload(parsed);
+  const seen=new Set();
+  for(const t of candidate.Transactions){
+    const id=String(t.TransactionID??'').trim();
+    const amt=String(t.Amount??'').trim();
+    if(!id||seen.has(id)||!amt||!Number.isFinite(Number(amt))){
+      throw Error('Check Transactions for missing or duplicate IDs and invalid amounts.');
+    }
+    seen.add(id);
+  }
+  return candidate;
+}
+function recordSyncRead(st){
+  if(!st?.spreadsheetId)return;
+  syncWatch.failed='';syncWatch.read=st.spreadsheetId;syncWatch.at=Date.now();
+  updateConnectionLabel();
+}
+function updateConnectionLabel(){
+  const p=window.OpenMoneybookPWA,st=p?.getAuthStatus?.(),b=el('envModeBadge'),health=el('syncHealth');
+  if(!st?.linked){if(health)health.textContent=isRealAppsScriptEnv()?'Connected through Apps Script':'No linked Google workbook.';return;}
+  const count=p.getOfflineQueueCount?.()||0,offline=navigator.onLine===false;
+  const review=p.isQueueUnavailable?.()||p.getFailedQueue?.().length||p.getUnboundCount?.();
+  const failed=syncWatch.failed===st.spreadsheetId||document.documentElement.classList.contains('omb-unverified');
+  const label=offline?'Offline':!st.connected?(window.innerWidth<720?'Reconnect':'Session expired — Reconnect'):
+    review?'Review sync':failed?'Sync paused':count?'Sync pending':syncWatch.read===st.spreadsheetId?'Google Sheets':'Linked';
+  const full=label+(count?' · '+count+' pending':'');
+  if(b && b.textContent!==full)b.textContent=full;
+  const detail=full+' · '+(syncWatch.read===st.spreadsheetId?'Last successful read '+new Date(syncWatch.at).toLocaleString():'Awaiting a successful read')+
+    (count&&syncWatch.next>Date.now()?' · Retry after '+new Date(syncWatch.next).toLocaleTimeString():'');
+  if(health&&health.textContent!==detail)health.textContent=detail;
+}
+async function checkPendingSync(resume=false){
+  const w=syncWatch,p=window.OpenMoneybookPWA,st=p?.getAuthStatus?.();
+  if(!st?.linked||document.hidden||w.busy)return;
+  const key=[st.spreadsheetId,st.connected,navigator.onLine].join();
+  if(key!==w.last){w.last=key;w.next=0;w.tries=0;window.refreshPwaSettingsUi?.();}
+  updateConnectionLabel();
+  if(!navigator.onLine||isAppLocked||document.documentElement.classList.contains('omb-boot-locked')||
+    _inflightGasWrites||_gasQueueActive||_lastFailedGasOp||document.querySelector('.modal-backdrop[style*="display: flex"]'))return;
+  w.busy=true;
+  try{
+    if(!st.connected){
+      if(st.renewable&&Date.now()>=w.renew){
+        w.renew=Date.now()+300000;
+        const result=await p.trySilentReconnect();
+        if(result.ok&&!isAppLocked&&st.spreadsheetId===recoveryBook())backgroundSync(true);
+      }
+      return;
+    }
+    if(!p.getOfflineQueueCount?.()){w.tries=0;w.next=0;return;}
+    if((!resume&&Date.now()<w.next)||p.isQueueUnavailable?.()||p.getFailedQueue?.().length)return;
+    w.next=Date.now()+[5000,15000,30000,60000,300000][Math.min(w.tries++,4)];
+    const r=await p.flushOfflineQueue();
+    if(r.flushed&&!r.remaining&&!r.failed&&!isAppLocked&&st.spreadsheetId===recoveryBook())backgroundSync(true);
+    window.refreshOfflineQueueUi?.();
+  }catch(e){/* Keep queued changes for retry. */}
+  finally{w.busy=false;updateConnectionLabel();}
+}
+if(typeof window!=='undefined'&&window.addEventListener){
+  window.addEventListener('focus',()=>checkPendingSync(true));
+
+  window.addEventListener('offline',updateConnectionLabel);
+  document.addEventListener('visibilitychange',()=>checkPendingSync(true));
+  window.setInterval?.(()=>checkPendingSync(),5000);
+}
+
 function backgroundSync(isInitial = false, onComplete = null) {
   const btn = el('syncBtn'); if (btn) btn.classList.add('spin-anim');
   const badge = el('envModeBadge');
@@ -10727,13 +10864,14 @@ function backgroundSync(isInitial = false, onComplete = null) {
           backgroundSync(false, onComplete);
         } else {
           if (badge) {
-            badge.textContent = "Linked — Tap to Reconnect";
+            badge.textContent = "Session expired — Reconnect";
             badge.style.background = "rgba(245, 158, 11, 0.18)";
             badge.style.color = "var(--brand-warn)";
             badge.style.borderColor = "rgba(245, 158, 11, 0.42)";
           }
           if (btn) btn.classList.remove('spin-anim');
           if (typeof window.refreshPwaSettingsUi === 'function') window.refreshPwaSettingsUi();
+          updateConnectionLabel();
           if (typeof window.refreshOfflineQueueUi === 'function') window.refreshOfflineQueueUi();
           if (typeof onComplete === 'function') try { onComplete(true); } catch (e) {}
         }
@@ -10744,7 +10882,7 @@ function backgroundSync(isInitial = false, onComplete = null) {
       return;
     }
     if (badge) {
-      badge.textContent = "Linked — Tap to Reconnect";
+      badge.textContent = "Session expired — Reconnect";
       badge.style.background = "rgba(245, 158, 11, 0.18)";
       badge.style.color = "var(--brand-warn)";
       badge.style.borderColor = "rgba(245, 158, 11, 0.42)";
@@ -10787,11 +10925,12 @@ function backgroundSync(isInitial = false, onComplete = null) {
         return;
       }
       applyAppBrandingIdentity(parsed && parsed._appName ? parsed._appName : null, parsed && parsed._appVersion ? parsed._appVersion : null, parsed && parsed._appSubtitle ? parsed._appSubtitle : null);
-      db = hydrateApplicationPayload(parsed);
+      db = verifiedSnapshot(parsed);
       parseConfig(); applyBranding(); refreshUI();
       showSheetUnavailable(false);
       if (badge) badge.textContent = isPwaBridge ? "Google Sheets Live (PWA)" : "Google Sheets Live";
       saveLiveCache(db);
+      if(isPwaBridge)recordSyncRead(pwaAuth);
       renderChips('Categories', 'chipCatContainer');
       renderChips('PayModes', 'chipModeContainer');
       renderChips('Tags', 'chipTagContainer');
@@ -10803,14 +10942,17 @@ function backgroundSync(isInitial = false, onComplete = null) {
       }
       if (typeof onComplete === 'function') try { onComplete(true); } catch (cbErr) {}
     } catch (err) {
+      showSheetUnavailable(true);
+      if(badge)badge.textContent='Sheet unavailable';
       console.error("Rendering Error:", err);
       if (btn) btn.classList.remove('spin-anim');
-      showToast('Error displaying data.', false);
+      showToast(err.message||'Error displaying data.', false);
       if (typeof onComplete === 'function') try { onComplete(false); } catch (cbErr) {}
     }
   }).withFailureHandler(err => {
     console.error("Network Error:", err);
     if (btn) btn.classList.remove('spin-anim');
+    if(pwaAuth)syncWatch.failed=pwaAuth.spreadsheetId;
     if(badge)badge.textContent='Sync failed — last read only';
     const message=String(err?.message||err||'Failed to reach database');
     if(/RECOVERY_REQUIRED|SCHEMA_MISMATCH/.test(message))showSheetUnavailable(true);
@@ -11639,8 +11781,13 @@ function submitRecord(schema, modalId) {
       showToast(`Year ${dtCheck.getFullYear()} is already archived. Logging backdated entries into an archived year is blocked to protect your rolled-forward balances.`, false);
       return;
     }
+    const payment=el('txnModal').dataset.payment;
+    const txnId=currentEdit?currentEdit.id:payment||getMicroID('TXN');
+    if(String(txnId).startsWith('PAY-')){
+      if(type!=='EXPENSE'||!txnId.endsWith('-'+val('tDate').slice(0,7)))return showToast('Keep the scheduled month and expense type.',false);
+      if(!currentEdit&&db.Transactions.some(t=>t.TransactionID===txnId))return showToast('Payment already recorded or pending. Check sync status.',false);
+    }
     closeModal(modalId);
-    const txnId = currentEdit ? currentEdit.id : getMicroID('TXN');
     const amt = parseFloat(val('tAmount'));
     const dt = val('tDate');
     const cat = (type !== 'TRANSFER') ? val('tCat') : '';
@@ -11698,11 +11845,19 @@ function submitRecord(schema, modalId) {
       showToast(`Logged Help Given & created receivable for ${helpFriend}!`);
     } else {
       db.Transactions.push(payload);
-      gasRun('insertRecord', ['Transactions', JSON.stringify(payload)]);
+      gasRun('insertRecord', ['Transactions', JSON.stringify(payload)],res=>{
+        if(payment){
+          const receipt=typeof res==='string'?JSON.parse(res):res;
+          if(receipt?.updatedAt&&!receipt?.idempotent)payload.UpdatedAt=receipt.updatedAt;
+          if(receipt?.idempotent||!payload.UpdatedAt)_trailingSyncRequested=true;
+          if(viewState.txnView==='recurring')refreshUI();
+        }
+      });
       _pendingLinkedLiabilityId = '';
-      showToast('Transaction logged successfully');
+      if(isGasEnv())showToast('Saving transaction…');
     }
     saveLocalSandboxState();
+    if(!isGasEnv())showToast('Transaction saved locally');
     refreshUI();
     return;
   }
@@ -14515,6 +14670,12 @@ async function verifyUnlockPin() {
   }
   const entered = (val('lockInputPin') || lockPinBuffer).trim();
   if (!entered) { showToast('Please enter passphrase or PIN', false); return; }
+  if(!configMap.AuthPassphraseHash && !privacyEnabled(configMap.SharedDeviceMode)){
+    const cfg=loadLiveCache()?.Config||[];
+    const get=k=>cfg.find(x=>x.SettingKey===k)?.SettingValue;
+    if(privacyEnabled(get('AuthEnabled'))&&!privacyEnabled(get('SharedDeviceMode'))&&/^pbkdf2\$/.test(get('AuthPassphraseHash')))
+      configMap.AuthPassphraseHash=get('AuthPassphraseHash');
+  }
   if(!configMap.AuthPassphraseHash) {
     setText('lockConnectionStatus','Reconnect to the linked Sheet first. Your data remains covered.');
     setupRecovery();return;
@@ -15533,7 +15694,7 @@ function initIdleLockWatcher() {
   });
   _idleLockInterval = setInterval(() => {
     if (isAppLocked) return;
-    if (String(configMap.AuthEnabled) !== 'true' || !String(configMap.AuthPassphraseHash || '').trim()) return;
+    if (!privacyEnabled(configMap.AuthEnabled) || !String(configMap.AuthPassphraseHash || '').trim()) return;
     const timeoutSec = getAuthTimeoutSeconds();
     if (timeoutSec < 30) return; // 0 = Session only
     if ((Date.now() - lastActivityTime) >= timeoutSec * 1000) {
@@ -15574,7 +15735,7 @@ async function checkPublishedRelease(manual=false){
   if(checkingRelease)return;
   checkingRelease=true;
   const btn=el('checkUpdates'),status=el('updateStatus'),link=el('downloadBuild'),notes=el('releaseNotes'),refresh=el('refreshWeb');
-  const key='omb_release_151';
+  const key='omb_release_'+DEFAULT_APP_VERSION;
   try{
     const [mode,version]=await installationInfo();
     const web=['Web','Installed PWA'].includes(mode);
@@ -15669,7 +15830,7 @@ function setupRecovery() {
   el('sheetRecovery').hidden = !id;
   el('localRecovery').hidden = Boolean(id);
   const needsLogin = id && !isRealAppsScriptEnv() && !window.OpenMoneybookPWA?.getAuthStatus?.().connected;
-  if(el('lockReconnect')) el('lockReconnect').hidden=!needsLogin;
+  if(el('lockReconnect')) el('lockReconnect').hidden=!id||isRealAppsScriptEnv();
   el('recheckButton').textContent = needsLogin ? 'Reconnect and check settings' : 'Check settings again';
   link.removeAttribute('href');
   if (id) link.href = 'https://docs.google.com/spreadsheets/d/'+id+'/edit';
@@ -15683,10 +15844,14 @@ async function recheckPrivacy() {
   if (el('lockReconnect')) el('lockReconnect').disabled=true;
   try {
     if (!id || navigator.onLine === false) throw Error();
-    if (pwa && !pwa.getAuthStatus().connected) await pwa.signIn(true);
+    const bounded=task=>new Promise((ok,fail)=>{
+      const timer=setTimeout(()=>fail(Error('Connection timed out. Retry when online.')),95000);
+      Promise.resolve(task).then(ok,fail).finally(()=>clearTimeout(timer));
+    });
+    if (pwa) await bounded(pwa.signIn(true));
     if (id !== recoveryBook() || (pwa && !pwa.getAuthStatus().connected)) throw Error();
-    const raw = await new Promise((ok,fail) => google.script.run.withSuccessHandler(ok).withFailureHandler(fail).getApplicationState());
-    const fresh = hydrateApplicationPayload(JSON.parse(raw));
+    const raw = await bounded(new Promise((ok,fail) => google.script.run.withSuccessHandler(ok).withFailureHandler(fail).getApplicationState()));
+    const fresh = verifiedSnapshot(JSON.parse(raw));
     if (id !== recoveryBook() || id !== sheetIdFromUrl(fresh._sysInfo.dbUrl)) throw Error();
     if (!isAppLocked && !document.documentElement.classList.contains('omb-boot-locked')) return;
     const flags = fresh.Config.filter(row => row.SettingKey === 'AuthEnabled');
@@ -15901,7 +16066,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 function checkAppSecurityState() {
   setupRecovery();
-  const isEnabled = String(configMap.AuthEnabled) === 'true';
+  const isEnabled = privacyEnabled(configMap.AuthEnabled);
   const storedHash = String(configMap.AuthPassphraseHash || '').trim();
   const lockActive = isEnabled;
   if(lockActive && !storedHash.startsWith('pbkdf2$')) setText('lockConnectionStatus','Verify the privacy settings on your Sheet.');
@@ -16055,7 +16220,7 @@ function syncAuthTimeoutUI() {
 
 function lockAppNow(isAuto = false) {
   document.getElementById('cpCancelBtn')?.click();
-  if (String(configMap.AuthEnabled) !== 'true' || !String(configMap.AuthPassphraseHash || '').trim().startsWith('pbkdf2$')) {
+  if (!privacyEnabled(configMap.AuthEnabled) || !String(configMap.AuthPassphraseHash || '').trim().startsWith('pbkdf2$')) {
     if (!isAuto) showToast('Enable Privacy Screen PIN in Settings first to use instant lock (l)', false);
     return;
   }
@@ -16909,7 +17074,7 @@ function saveLoanLinkMigrations() {
 // ============================================================================
 const DEFAULT_APP_NAME = 'OpenMoneybook';
 const DEFAULT_APP_SUBTITLE = 'Personal Finance & Freedom';
-const DEFAULT_APP_VERSION = '1.49.1';
+const DEFAULT_APP_VERSION = '1.50.0';
 let APP_BRAND_NAME = '__APP_NAME__';
 let APP_BRAND_SUBTITLE = '__APP_SUBTITLE__';
 let APP_RELEASE_VERSION = 'v__APP_VERSION__';
@@ -16936,7 +17101,7 @@ function applyAppBrandingIdentity(name, ver, subtitle) {
     APP_BRAND_SUBTITLE = String(subtitle).trim();
   }
   if (ver && !String(ver).includes('__APP_VERSION__')) {
-    APP_RELEASE_VERSION = 'v' + String(ver).replace(/^v/i, '').trim();
+    APP_RELEASE_VERSION = 'v' + String(window.OpenMoneybookPWA && !isRealAppsScriptEnv()?DEFAULT_APP_VERSION:ver).replace(/^v/i, '').trim();
   }
   const appName = getAppName();
   const appSub = getAppSubtitle();
@@ -17948,7 +18113,7 @@ window.addEventListener('beforeunload', (e) => {
       if (stText) stText.textContent = 'Connected (' + (st.email || 'Google Account') + ') — ' + (st.spreadsheetTitle || 'OpenMoneybook Ledger');
       if (btnIn) btnIn.innerHTML = '<i class="fa-solid fa-rotate"></i> Reconnect';
       if (btnOut) btnOut.style.display = 'inline-flex';
-      if (btnReconnectBar) btnReconnectBar.style.display = 'none';
+      if (btnReconnectBar) btnReconnectBar.style.display = 'inline-flex';
     } else if (hasSheet) {
       if (stText) stText.textContent = 'Sync paused — linked to ' + (st.spreadsheetTitle || 'your Google Sheet');
       if (btnIn) btnIn.innerHTML = '<i class="fa-solid fa-rotate"></i> Reconnect Google Sheets';
@@ -17998,7 +18163,7 @@ window.addEventListener('beforeunload', (e) => {
         if (opt2Badge) opt2Badge.style.display = 'none';
         if (opt1Lock) opt1Lock.style.display = 'none';
         if (opt2Lock) opt2Lock.style.display = 'block';
-        if (btnIn) btnIn.disabled = st.connected;
+        if (btnIn) btnIn.disabled = false;
         if (existingInp) {existingInp.disabled = true;existingInp.value='';}
         if (btnLinkExisting) btnLinkExisting.disabled = true;
       } else {
@@ -18322,7 +18487,7 @@ window.addEventListener('beforeunload', (e) => {
       const st = pwa.getAuthStatus();
       if (st.connected) {
         if (typeof pwa.getOfflineQueueCount === 'function' && pwa.getOfflineQueueCount() > 0) {
-          if (typeof window.ombManualFlushOfflineQueue === 'function') window.ombManualFlushOfflineQueue();
+          checkPendingSync(true);
         } else if (typeof backgroundSync === 'function') {
           backgroundSync(false);
         }
@@ -18335,9 +18500,6 @@ window.addEventListener('beforeunload', (e) => {
       }
     });
 
-    if ('serviceWorker' in navigator && (window.__TAURI_INTERNALS__ || window.Capacitor?.isNativePlatform?.())) {
-      navigator.serviceWorker.getRegistration().then(reg=>reg?.update()).catch(()=>{});
-    }
     if ('serviceWorker' in navigator && (window.__TAURI_INTERNALS__ || window.Capacitor?.isNativePlatform?.())) {
       navigator.serviceWorker.getRegistration().then(reg=>reg?.update()).catch(()=>{});
     }
@@ -18555,7 +18717,7 @@ window.addEventListener('beforeunload', (e) => {
       return false; // Allow exit
     }
     _lastBackExitPrompt = now;
-    if (typeof window.showToast === 'function') window.showToast('Press back again to exit OpenMoneybook');
+    if (typeof window.showToast === 'function') window.showToast('Press again to exit app');
     pushSentinelState('exit-guard');
     return true;
   };
@@ -19474,6 +19636,8 @@ window.addEventListener('beforeunload', (e) => {
 
   window.onPwaAuthExpired = function () {
     setupRecovery();
+    window.refreshPwaSettingsUi?.();
+    updateConnectionLabel();
     if (typeof window.showToast === 'function' && !queueLocked()) {
       window.showToast('Google session expired. Tap Settings -> Reconnect Google Sheets to sync queued entries.', false);
     }

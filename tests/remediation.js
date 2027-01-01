@@ -141,8 +141,8 @@ for(const os of ['Windows','Android'])test(os+' callback, in-place upgrade, lost
  let vault='',launched=0,owner='owner@example.invalid';
  const sheets=Object.keys(mock({}).sheets).map((title,i)=>({properties:{sheetId:i+1,title}}));
  const auth=url=>{launched++;assert(!url.includes('select_account'));assert(url.includes('login_hint='));};
- const boot=async ls=>{
- const ctx={crypto,TextEncoder,TextDecoder,URL,URLSearchParams,atob,btoa,console,setTimeout:(f,m)=>setTimeout(f,Math.min(4000,m)),clearTimeout,
+ const boot=async (ls,native=false)=>{
+ const ctx={AbortSignal,crypto,TextEncoder,TextDecoder,URL,URLSearchParams,atob,btoa,console,setTimeout:(f,m)=>setTimeout(f,Math.min(4000,m)),clearTimeout,
  location:{protocol:'https:',hostname:'localhost'},navigator:{onLine:true},
  OPENMONEYBOOK_PWA_CONFIG:{GOOGLE_CLIENT_ID:'client',OAUTH_REDIRECT_URI:'https://fixture.invalid/oauth-callback.html'},
  localStorage:{getItem:k=>ls[k]??null,setItem:(k,v)=>ls[k]=String(v),removeItem:k=>delete ls[k]},
@@ -155,6 +155,16 @@ for(const os of ['Windows','Android'])test(os+' callback, in-place upgrade, lost
  else ctx.__TAURI_INTERNALS__={invoke:async(name,{value,authUrlBase,nonce})=>{
  if(name==='session_vault'){if(value!=null)vault=value;return vault;}
  auth(authUrlBase);return callback('win_42001_'+nonce)}};
+ if(native){
+    ctx.OPENMONEYBOOK_PWA_CONFIG.ANDROID_NATIVE_AUTH=true;
+    ctx.OPENMONEYBOOK_PWA_CONFIG.WINDOWS_DESKTOP_CLIENT_ID='desktop';
+    const f=ctx.fetch;ctx.fetch=async url=>({...await f(url),json:async()=>({email:owner,email_verified:true})});
+    if(os==='Android')ctx.Capacitor.Plugins.OpenMoneybookWidget.authorizeGoogle=async opts=>{assert(!opts.interactive&&opts.wide);return {token:'renewed'}};
+    else {const invoke=ctx.__TAURI_INTERNALS__.invoke;ctx.__TAURI_INTERNALS__.invoke=async(n,o)=>{
+      if(n!=='renew_google')return invoke(n,o);
+      assert(!o.interactive&&o.wide);return ['renewed',3600];
+    }}
+ }
  vm.runInNewContext(source,ctx);await ctx.OpenMoneybookPWA.ready;return ctx.OpenMoneybookPWA;
  };
  const ls={omb_pwa_sheet_id:'book',omb_pwa_user_email:owner,omb_pwa_link_mode:'existing',omb_pwa_legacy_scope:'1'};
@@ -173,6 +183,16 @@ for(const os of ['Windows','Android'])test(os+' callback, in-place upgrade, lost
  assert.equal((await again.trySilentReconnect()).ok,false);assert.equal(launched,1);
  owner='other@example.invalid';await assert.rejects(again.signIn(true),/original Google account/);assert(!again.getAuthStatus().connected);
  owner='owner@example.invalid';await again.signIn(true);assert(again.getAuthStatus().connected);
+ const snapshot=vault;
+ vault=JSON.stringify({...JSON.parse(snapshot),expires:1});
+ const renewed=await boot({},true);
+ owner='other@example.invalid';
+ assert(!(await renewed.trySilentReconnect()).ok);
+ assert(!renewed.getAuthStatus().connected);
+ owner='owner@example.invalid';
+ assert((await renewed.trySilentReconnect()).ok);
+ assert(renewed.getAuthStatus().connected);
+ assert.equal(renewed.getAuthStatus().spreadsheetId,'book');
  again.signOut();await new Promise(resolve=>setImmediate(resolve));assert(!(await boot({})).getAuthStatus().connected);
 });
 test('Clearing a confirmed list retains additions and checks versions and history',async()=>{

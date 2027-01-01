@@ -1,6 +1,6 @@
-# OpenMoneybook v1.49.1 manual verification checklist
+# OpenMoneybook v1.50.0 manual verification checklist
 
-**Start here.** Use this checklist with the v1.49.1 release candidate with the v1.47 or v1.48 upgrade path. Do the first ten checks on a disposable copy. Save the detailed audit table for the second round. No check below has been signed off on your devices or live account.
+**Start here.** Use this checklist with the v1.50.0 release candidate for upgrades from v1.47 through v1.49.1. Do the first ten checks on a disposable copy. Save the detailed audit table for the second round. No check below has been signed off on your devices or live account.
 
 Test date __________  Tester __________  Build / commit __________
 
@@ -8,14 +8,29 @@ Windows version and installer __________  Android model and version __________
 
 Test workbook ID ending __________  Expected account __________  Last successful backup __________
 
-## v1.49.1 deployment checks
+## First checks after deployment
+
+Start with a disposable copy of the database and record its Sheet ID. Make a separate backup of any pending changes. Keep the existing installation and profile intact. Stop the trial if a check fails and keep the original data for comparison.
+
+- [ ] **Upgrade** from v1.49.1 using the same installer family and signing identity. Reopen from each normal shortcut. About should show v1.50.0 and the expected commit. Compare the installed version, original Sheet ID, balances, PIN and pending count. Repeat on Windows EXE, MSI, signed Android and the installed web app. For Apps Script update the existing deployment.
+- [ ] **Reconnect** the original account after an idle period longer than an hour. With native renewal configured, test silent renewal after the first consent. Revoke consent on the test account. The header and Cloud & Sync must provide a working Reconnect button for either link mode. A wrong account must leave pending work intact. Confirm no extra Sheet appears.
+- [ ] **Lock** with the toolbar, L and Ctrl+Shift+L. Check that typing in an input does not lock the app. Restart locked with an expired session. Cancel sign-in, retry, then reconnect. Confirm a wrong PIN keeps the cover up and the correct PIN opens the same data. Test offline with a private cached copy and with caching disabled. A missing copy must offer recovery when back online.
+- [ ] **Offline sync** by disconnecting, adding a distinctive ₹42 test expense, restarting and inspecting the pending values and JSON backup. Restore the network with the app open and unlocked. Check one row on the original Sheet, one deduction of ₹42 and an empty queue. Repeat with a brief network interruption during sync. A conflicting edit should remain visible for review. Leave the app idle with no edits and check for false pending warnings.
+- [ ] **Pending Review** on a narrow and wide screen. Add a blank row, dictate another and reopen each. Change type, date, category, vaults and payment mode. Reopen to check saved values. Drafts must leave balances unchanged. Approve once and confirm one transaction.
+- [ ] **Recurring payments** on an empty test month. Add a ₹200 bill, an unrelated ₹100 expense and a draft. Confirm neither expense nor draft appears in Confirmed Recurring Payments. Use Mark as Paid offline. Check the pending status. Reconnect and verify only the confirmed ₹200 appears. Check search, edit, month changes and duplicate submission. Previous versions did not reliably link payments. Check older records under All Transactions before marking anything paid.
+- [ ] **Small screens** at 320 and 390 pixels. Check status, offline badge, lock and circular sync icon. On Android press Back once at the root and verify “Press again to exit app”. Press again to exit. Check that Back first closes an open dialog.
+- [ ] **About** opens from the menu and with A. Confirm build, update status, release, source and issue links. Verify the download matches the installation. On web and installed PWA try refreshing after saving pending work.
+- [ ] **Data errors** on a copy only. Duplicate a transaction ID or enter invalid amount text and reload. Confirm that unverified totals are withheld. Repair the copy, sync and compare with the baseline.
+- [ ] **Release workflow** on a test repository. Confirm the main workflow calls CI, both installers and Pages, then packages the same commit. Check the named Source ZIP extracts at the root. Keep manual workflows for targeted builds. Remove any obsolete beta workflow left over from a previous upload after reviewing the repository diff.
+
+## Additional deployment checks
 
 Use test data. Keep a separate backup and a record of the current Sheet ID, user, balances, pending count and installed build. Test EXE over EXE, MSI over MSI and Android with the previous signing key. Stop if an upgrade requires deleting application data.
 
 - [ ] **Release** — Check that the same commit produced the named flat Source ZIP, Web ZIP, APK, EXE, MSI and SHA256SUMS. Check the tag, signatures and version metadata. A debug APK is unsuitable for production upgrades.
-- [ ] **Fresh install and upgrades** — Test clean profiles and upgrades from v1.47, v1.48 and v1.49.0. Close the app before installing. Open from Start, desktop and any pinned shortcut. Confirm v1.49.1 in the OS and Help & DB. If a pinned shortcut opens a different executable, compare its target and repin the correct installation.
+- [ ] **Fresh install and upgrades** — Test clean profiles and upgrades from v1.47, v1.48, v1.49.0 and v1.49.1. Close the app before installing. Open from Start, desktop and any pinned shortcut. Confirm v1.50.0 in the OS and About. If a pinned shortcut opens a different executable, compare its target and repin the correct installation.
 - [ ] **Offline and locked upgrades** — Try a restart offline with one pending change and privacy lock active. The PIN cover must remain. Reconnect using the original account after expiry. Check the Sheet ID, row counts, pending details, saved preferences, group membership and balances. Sync once and check that the record appears exactly once.
-- [ ] **Updates** — Select Help & DB → Software Update → Check for Updates. Verify the current device, installed version and stable release link. Try offline, then retry online. An unsuccessful request must report a failure. Test a newer stable release in staging. Prereleases must stay out of the stable check.
+- [ ] **Updates** — Select About → Software Update → Check for Updates. Verify the current device, installed version and stable release link. Try offline, then retry online. An unsuccessful request must report a failure. Test a newer stable release in staging. Prereleases must stay out of the stable check.
 - [ ] **Update targets** — Verify Windows EXE, Windows MSI, Android signed APK and Apps Script Source ZIP separately. An uncertain Windows installation should offer the release page only. Browser and installed PWA should refresh or restart safely. Check a pending form blocks a restart.
 - [ ] **Older layouts** — Test Option 2 with a renamed workbook and a copy with reordered columns. Decline migration once. Confirm no original data changed. Accept the copy prompt, inspect the new file in Drive and compare formulas, archives, IDs and totals. Verify the original is unchanged. Link the verified copy explicitly and use its new ID on other devices. Keep both files.
 - [ ] **Invalid workbook** — Duplicate a header or remove a required financial column in a disposable copy. The app should identify the tab and issue and prevent linking. Test an incorrect account and deny optional permissions.

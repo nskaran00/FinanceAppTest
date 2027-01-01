@@ -15,3 +15,5 @@ A local ledger lives in the browser or app profile. In connected mode the ledger
 Google receives authorization and workbook requests. A newly created workbook normally uses drive.file. Linking existing files can require broader spreadsheet permission. The app may contact the web host, public library and font providers, GitHub for update metadata, and Google for chart or price-related resources. Third parties may receive standard connection information. This source adds no financial telemetry backend.
 
 Both JSON formats, downloaded reports, spreadsheets, exported PIN verifiers and ledger history are sensitive. Keep them private. Never attach them to public issues. To remove data, reconcile queued entries, verify independent backups, sign out, unlink and remove the relevant local profile, downloads and Google files as intended. Check provider retention separately.
+
+Optional native authorization uses Windows Credential Manager for a Google refresh token or Google Play services on Android. Local sign-out pauses automatic reconnection. For a lost device revoke access through the Google account. The PIN cover and Google authorization are separate controls.

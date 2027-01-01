@@ -781,7 +781,7 @@
       GOOGLE_CLIENT_ID: '',
       DEFAULT_SPREADSHEET_NAME: 'OpenMoneybook Ledger',
       SCOPES: 'https://www.googleapis.com/auth/drive.file openid email profile', LEGACY_SHEETS_SCOPE: 'https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.file openid email profile',
-      APP_VERSION: '1.49.1'
+      APP_VERSION: '1.50.0'
     };
   }
 
@@ -911,6 +911,50 @@
     return 'st_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 10);
   }
 
+  let renewal=null,authEpoch=0;
+  function renewable(){
+    const c=getConfig();
+    return typeof localStorage!=='undefined'&&!isSharedDeviceModeActive()&&!localStorage.getItem(STORAGE_KEYS.CLIENT_ID)&&
+      !!((isNativeTauriApp()&&c.WINDOWS_DESKTOP_CLIENT_ID)||(isNativeCapacitorApp()&&c.ANDROID_NATIVE_AUTH));
+  }
+  function forgetRenewal(){
+    authEpoch++;
+    if(!isNativeTauriApp()||!getConfig().WINDOWS_DESKTOP_CLIENT_ID)return;
+    const host=global.__TAURI_INTERNALS__||global.__TAURI__?.core;
+    for(const wide of [false,true])host.invoke('renew_google',{interactive:false,wide,clear:true}).catch(()=>{
+      vaultWarning='Check the Google credentials in Windows Credential Manager.';
+    });
+  }
+  async function nativeToken(interactive,wide){
+    if(renewal){
+      if(renewal.wide!==wide)throw Error('Finish Google sign-in first.');
+      return renewal.task;
+    }
+    const book=state.spreadsheetId,epoch=authEpoch;
+    const task=(async()=>{
+      if(!interactive&&localStorage.getItem('omb_signed_out')==='1')throw Error('Sign in first.');
+      const host=global.__TAURI_INTERNALS__||global.__TAURI__?.core;
+      const [token,ttl]=isNativeTauriApp()?await host.invoke('renew_google',{interactive,wide,clear:false}):
+        [(await global.Capacitor.Plugins.OpenMoneybookWidget.authorizeGoogle({interactive,wide})).token,3000];
+      if(!token)throw Error('Reconnect Google.');
+      const res=await fetch('https://www.googleapis.com/oauth2/v3/userinfo',{
+        headers:{Authorization:'Bearer '+token},redirect:'error',signal:AbortSignal.timeout(12000)
+      });
+      const info=res.ok?await res.json():null;
+      const email=String(info?.email||'').trim().toLowerCase();
+      const owner=book&&localStorage.getItem('omb_owner_'+book);
+      if(epoch!==authEpoch||book!==state.spreadsheetId||!renewable())throw Error('Connection changed during sign-in.');
+      if(!email||info.email_verified!==true||(owner&&owner!==email)||(book&&state.email&&state.email.toLowerCase()!==email)){
+        throw Error('Use the original Google account. No pending changes were sent.');
+      }
+      state.accessToken=token;state.tokenExpiresAt=Date.now()+Math.min(ttl,3600)*1000;
+      persistToken(token,state.tokenExpiresAt);
+      return token;
+    })();
+    renewal={task,wide};
+    try{return await task;}finally{renewal=null;}
+  }
+
   async function requestAccessToken(interactive, forceLegacyScope) {
     if (!forceLegacyScope && state.accessToken && Date.now() < state.tokenExpiresAt - 60000) {
       return state.accessToken;
@@ -920,6 +964,7 @@
       throw new Error('Google Cloud OAuth Client ID is not configured yet. Set GOOGLE_CLIENT_ID in pwa-config.js or Settings.');
     }
     const scopeStr = getActiveScopes(Boolean(forceLegacyScope));
+    if(renewable())return nativeToken(interactive,Boolean(forceLegacyScope||_useLegacySheetsScope));
 
     if (isNativeCapacitorApp()) {
       if (!interactive) {
@@ -1627,7 +1672,7 @@
         _compact: true,
         _appName: (typeof global.DEFAULT_APP_NAME === 'string' && global.DEFAULT_APP_NAME) || 'OpenMoneybook',
         _appSubtitle: (typeof global.DEFAULT_APP_SUBTITLE === 'string' && global.DEFAULT_APP_SUBTITLE) || 'Personal Finance & Freedom',
-        _appVersion: cfg.APP_VERSION || '1.49.1',
+        _appVersion: cfg.APP_VERSION || '1.50.0',
         _schemaVersion: '2.21',
         sheets: {},
         _sysInfo: {
@@ -3104,7 +3149,7 @@
   if (typeof global.addEventListener === 'function') {
     global.addEventListener('online', () => {
       notifyQueueChanged();
-      if (loadOutbox().length > 0 && state.accessToken && state.spreadsheetId) {
+      if (!global.checkPendingSync && loadOutbox().length > 0 && state.accessToken && state.spreadsheetId) {
         flushOfflineQueue().then((res) => {
           if (res && res.flushed > 0) {
             if (typeof global.showToast === 'function') global.showToast('Synced ' + res.flushed + ' offline queued change(s) to Google Sheets!');
@@ -3126,7 +3171,7 @@
       runner[name] = async function (...args) {
         const originBook = state.spreadsheetId;
         const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
-        const noValidTok = !state.accessToken || (state.tokenExpiresAt && Date.now() >= state.tokenExpiresAt - 15000);
+        const noValidTok = !state.accessToken || (state.tokenExpiresAt && Date.now() >= state.tokenExpiresAt - 60000);
         const owner=state.email;
         try {
           let result;
@@ -3372,7 +3417,7 @@
     flushOfflineQueue,
     exportQueuedBackup: () => JSON.stringify({
       exportedAt: new Date().toISOString(),
-      appVersion: getConfig().APP_VERSION || '1.49.1',
+      appVersion: getConfig().APP_VERSION || '1.50.0',
       queuedOperations: activeQueue().filter(x=>!internalOnly(x.method)),
       failedOperations: activeFailures()
     }, null, 2),
@@ -3382,7 +3427,7 @@
     clearAllPwaStorage,
     getAuthStatus: () => ({
       vaultWarning,
-      connected: Boolean(state.accessToken && state.spreadsheetId && (!state.tokenExpiresAt || Date.now() < state.tokenExpiresAt - 15000)),
+      connected: Boolean(state.accessToken && state.spreadsheetId && (!state.tokenExpiresAt || Date.now() < state.tokenExpiresAt - 60000)),
       linked: Boolean(state.spreadsheetId),
       linkMode: state.linkMode || (state.spreadsheetId ? (_useLegacySheetsScope ? 'existing' : 'fresh') : ''),
       legacySheetsScope: Boolean(_useLegacySheetsScope),
@@ -3392,6 +3437,7 @@
       spreadsheetUrl: state.spreadsheetId ? ('https://docs.google.com/spreadsheets/d/' + state.spreadsheetId + '/edit') : '',
       clientIdConfigured: Boolean(getClientId()),
       tokenExpiresAt: state.tokenExpiresAt || 0,
+      renewable: renewable(),
       isNativeApp: isNativeCapacitorApp() || isNativeTauriApp()
     }),
     handleNativeOAuthCallback: acceptNativeResponse,
@@ -3403,6 +3449,7 @@
         if (typeof localStorage !== 'undefined') {
           if (enabled) {
             for(const key of ['omb_pwa_last_sheet_id','omb_pwa_last_sheet_title','omb_pwa_last_mode'])localStorage.removeItem(key);
+            if(localStorage.getItem('omb_shared_device_mode')!=='true')forgetRenewal();
             localStorage.setItem('omb_shared_device_mode', 'true');
             localStorage.removeItem(STORAGE_KEYS.TOKEN);
             localStorage.removeItem(STORAGE_KEYS.TOKEN_EXP);
@@ -3416,14 +3463,14 @@
     async trySilentReconnect() {
       if (typeof localStorage!=='undefined' && localStorage.getItem('omb_signed_out')==='1') return {ok:false,reason:'signed_out'};
       if (!state.spreadsheetId) return { ok: false, reason: 'not_linked' };
-      if (state.accessToken && (!state.tokenExpiresAt || Date.now() < state.tokenExpiresAt - 30000)) {
+      if (state.accessToken && (!state.tokenExpiresAt || Date.now() < state.tokenExpiresAt - 60000)) {
         installBridge();
         return { ok: true, alreadyConnected: true, status: global.OpenMoneybookPWA.getAuthStatus() };
       }
       if (typeof navigator !== 'undefined' && navigator.onLine === false) {
         return { ok: false, reason: 'offline' };
       }
-      if (isNativeCapacitorApp() || isNativeTauriApp()) {
+      if ((isNativeCapacitorApp() || isNativeTauriApp())&&!renewable()) {
         return { ok: false, reason: 'native_requires_tap' };
       }
       if (!getClientId()) return { ok: false, reason: 'no_client_id' };
@@ -3459,7 +3506,12 @@
     async signIn(interactive = true) {
       const priorBook = state.spreadsheetId;
       await requestAccessToken(interactive);
-      await fetchUserEmail();
+      try{await fetchUserEmail();}
+      catch(e){
+        if(!interactive||e.code!=='AUTH_EXPIRED'||priorBook!==state.spreadsheetId)throw e;
+        await requestAccessToken(true);
+        await fetchUserEmail();
+      }
       if (priorBook !== state.spreadsheetId) throw new Error('Workbook changed during sign-in');
       await findOrCreateSpreadsheet(false);
       if (state.linkMode !== 'existing') setLinkMode('fresh');
@@ -3529,6 +3581,7 @@
       });
     },
     unlinkSpreadsheet() {
+      forgetRenewal();
       if(state.spreadsheetId&&!isSharedDeviceModeActive()){
         localStorage.setItem('omb_pwa_last_sheet_id',state.spreadsheetId);
         localStorage.setItem('omb_pwa_last_sheet_title',state.spreadsheetTitle||'Previous Sheet');
@@ -3544,6 +3597,7 @@
       return global.OpenMoneybookPWA.getAuthStatus();
     },
     signOut() {
+      forgetRenewal();
       const tok = state.accessToken;
       state.accessToken = '';
       state.tokenExpiresAt = 0;

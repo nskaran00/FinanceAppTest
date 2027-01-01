@@ -84,6 +84,7 @@ def main():
                 "  public void onCreate(Bundle savedInstanceState) {\n"
                 "    registerPlugin(OpenMoneybookWidgetPlugin.class);\n"
                 "    super.onCreate(savedInstanceState);\n"
+                "    if (getBridge()!=null) getBridge().getWebView().getSettings().setCacheMode(android.webkit.WebSettings.LOAD_NO_CACHE);\n"
                 "  }\n"
                 "}",
                 1,
@@ -96,3 +97,18 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+from pathlib import Path
+import re
+plugin=Path(MA_PATH).with_name("OpenMoneybookWidgetPlugin.java")
+if plugin.exists():
+    code=plugin.read_text(encoding='utf8')
+    repo=os.getenv("GITHUB_REPOSITORY","")
+    if re.fullmatch(r"[\w.-]+/[\w.-]+",repo):
+        code=code.replace("nskaran00/FinanceAppTest/releases/",repo.replace(".","[.]")+"/releases/").replace("nskaran00/FinanceAppTest",repo)
+    if os.getenv("OMB_ANDROID_AUTH")=="true" and "authorizeGoogle(" not in code:
+        code=code.rstrip()[:-1]+Path("scripts/android_auth.java.inc").read_text()+"\n}\n"
+        code=code.replace("super.handleOnDestroy();","if(googleLauncher!=null)googleLauncher.unregister(); super.handleOnDestroy();")
+        with open("android/app/build.gradle","a",encoding="utf8") as f:
+            f.write("\ndependencies { implementation 'com.google.android.gms:play-services-auth:21.3.0' }\n")
+    plugin.write_text(code,encoding="utf8")

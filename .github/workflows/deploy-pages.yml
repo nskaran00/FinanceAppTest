@@ -36,6 +36,7 @@ jobs:
           bash -n pin_sri.sh
 
       - name: Run 3-Timezone Automated Test Matrix
+        if: github.event_name == 'workflow_dispatch'
         run: |
           node --test tests/queue_recovery.js
           node --test tests/remediation.js

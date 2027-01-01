@@ -634,7 +634,21 @@ Section Install
   !insertmacro CheckIfAppIsRunning
 
   ; Copy main executable
-  File "${MAINBINARYSRCPATH}"
+  SetOverwrite on
+  ClearErrors
+  File "/oname=${MAINBINARYNAME}.exe" "${MAINBINARYSRCPATH}"
+  ${If} ${Errors}
+    Abort "Could not replace the application. Close all running copies and retry."
+  ${EndIf}
+  ClearErrors
+  ${GetFileVersion} "$INSTDIR\${MAINBINARYNAME}.exe" $R8
+  ${If} ${Errors}
+    Abort "Unable to verify the installed program version."
+  ${EndIf}
+  ${VersionCompare} "$R8" "${VERSIONWITHBUILD}" $R9
+  ${If} $R9 != 0
+    Abort "Installed version mismatch. Close the app and rerun this installer."
+  ${EndIf}
 
   ; Copy resources
   {{#each resources_dirs}}

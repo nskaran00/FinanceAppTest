@@ -434,7 +434,7 @@ try:
         document.querySelector('#accentPalette button[title="Jade"]').click();
         const picked = el('cfgColor').value === '#078259' && document.querySelectorAll('#accentPalette [aria-pressed=true]').length === 1;
         let responseBook = 'other';
-        window.OpenMoneybookPWA = {getAuthStatus:()=>({connected:true,spreadsheetId:'active'})};
+        window.OpenMoneybookPWA = {signIn:async()=>{},getAuthStatus:()=>({connected:true,spreadsheetId:'active'})};
         window.google = {script:{run:{
           __isPwaBridge:true,
           withSuccessHandler(cb){ this.ok=cb; return this; },

@@ -41,7 +41,7 @@ fn open_moneybook_page(url: String) -> Result<(), String> {
         tag.starts_with('v') && tag[1..].chars().all(|c|c.is_ascii_digit()||c=='.') &&
         ["Windows-Setup.exe","Windows.msi"].iter().any(|suffix| file==format!("OpenMoneybook-{}-{}",tag,suffix))
     }).unwrap_or(false);
-    if !allowed && !installer && url!=format!("{}latest",base) { return Err("Unsupported destination".into()); }
+    if url!="https://github.com/nskaran00/FinanceAppTest" && url!="https://github.com/nskaran00/FinanceAppTest/issues" && !allowed && !installer && url!=format!("{}latest",base) { return Err("Unsupported destination".into()); }
     Command::new("rundll32").args(["url.dll,FileProtocolHandler", &url])
         .spawn().map(|_| ()).map_err(|e| e.to_string())
 }
@@ -295,7 +295,12 @@ pub fn run() {
 import re
 repository=os.getenv("GITHUB_REPOSITORY","")
 if re.fullmatch(r"[\w.-]+/[\w.-]+",repository):
-    LIB_RS=LIB_RS.replace("nskaran00/FinanceAppTest/releases/",repository+"/releases/")
+    LIB_RS=LIB_RS.replace("nskaran00/FinanceAppTest",repository)
+from pathlib import Path
+desktop=os.getenv("OMB_WINDOWS_CLIENT_ID","")
+if desktop:
+    if not re.fullmatch(r"[a-zA-Z0-9-]+[.]apps[.]googleusercontent[.]com",desktop):raise ValueError("Invalid desktop client")
+    LIB_RS=LIB_RS.replace("generate_handler![","generate_handler![renew_google, ")+Path("scripts/desktop_auth.rs").read_text().replace("__DESKTOP_ID__",desktop)
 lib_path = os.path.join("src-tauri", "src", "lib.rs")
 os.makedirs(os.path.dirname(lib_path), exist_ok=True)
 with open(lib_path, "w", encoding="utf-8") as f:
@@ -317,3 +322,8 @@ cargo = Path("src-tauri/Cargo.toml")
 manifest = cargo.read_text(encoding="utf-8")
 if "keyring =" not in manifest:
     cargo.write_text(manifest.replace("[dependencies]", '[dependencies]\nkeyring = { version = "=3.6.3", features = ["windows-native"] }\nrfd = "=0.15.4"'), encoding="utf-8")
+
+if desktop:
+    deps='[dependencies]\nreqwest = {version="0.12",features=["blocking","json"]}\nsha2="0.10"\nbase64="0.22"\nrand="0.8"'
+    current=cargo.read_text(encoding='utf8')
+    if 'reqwest =' not in current:cargo.write_text(current.replace('[dependencies]',deps),encoding='utf8')

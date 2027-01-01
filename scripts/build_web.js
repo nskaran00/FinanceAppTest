@@ -25,7 +25,7 @@ const pick = (name, fallback) => {
 
 const appName = pick('APP_NAME', 'OpenMoneybook');
 const appSubtitle = pick('APP_SUBTITLE', 'Personal Finance & Freedom');
-const appVersion = pick('APP_VERSION', '1.49.1');
+const appVersion = pick('APP_VERSION', '1.50.0');
 
 const cspPolicy = [
   "default-src 'self'",
@@ -45,7 +45,7 @@ const cspMeta = '  <meta http-equiv="Content-Security-Policy" content="' + cspPo
 fs.rmSync(outDir, { recursive: true, force: true });
 fs.mkdirSync(path.join(outDir, 'icons'), { recursive: true });
 
-let html = fs.readFileSync('Index.html', 'utf8');
+let html = fs.readFileSync('Index.html', 'utf8').replace('id="buildStamp">local','id="buildStamp">'+buildSha.replace(/[^a-z0-9_-]/gi,''));
 html = html
   .replace(/__APP_NAME__/g, appName)
   .replace(/__APP_SUBTITLE__/g, appSubtitle)
@@ -116,12 +116,19 @@ if (!html.includes('http-equiv="Content-Security-Policy"')) {
 }
 
 if (/^[\w.-]+\/[\w.-]+$/.test(process.env.GITHUB_REPOSITORY||'')) {
-  html=html.replaceAll('nskaran00/FinanceAppTest/releases/',process.env.GITHUB_REPOSITORY+'/releases/');
+  html=html.replaceAll('nskaran00/FinanceAppTest',process.env.GITHUB_REPOSITORY);
+}
+if(path.basename(outDir)==='www'){
+  html=html.replace(/loadScript\('([.][/]((?:pwa-config|sheets-api)[.]js))'\)/g, "loadScript('$1?v="+appVersion+"')");
 }
 fs.writeFileSync(path.join(outDir, 'index.html'), html, 'utf8');
 
 // Stamp APP_VERSION (and auto OAUTH_REDIRECT_URI from GITHUB_REPOSITORY if blank) into pwa-config.js
 let pwaCfg = fs.readFileSync('pwa-config.js', 'utf8');
+const desktopClient=process.env.OMB_WINDOWS_CLIENT_ID||'';
+if(desktopClient&&!/^[a-zA-Z0-9-]+[.]apps[.]googleusercontent[.]com$/.test(desktopClient))throw Error('Invalid Windows desktop client ID');
+pwaCfg=pwaCfg.replace("WINDOWS_DESKTOP_CLIENT_ID: ''","WINDOWS_DESKTOP_CLIENT_ID: '"+desktopClient+"'")
+ .replace('ANDROID_NATIVE_AUTH: false','ANDROID_NATIVE_AUTH: '+(process.env.OMB_ANDROID_AUTH==='true'));
 pwaCfg = pwaCfg.replace(/APP_VERSION:\s*['"][^'"]*['"]/, "APP_VERSION: '" + appVersion + "'");
 const ghRepo = process.env.GITHUB_REPOSITORY || '';
 if (ghRepo && ghRepo.includes('/')) {

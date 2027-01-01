@@ -19,6 +19,53 @@ with sync_playwright() as pw:
     print('PASS',name)
  p.on('pageerror',lambda e:print('page error',e))
  p.goto(url);p.wait_for_timeout(900)
+ p.keyboard.press('a')
+ check('About shortcut',p.evaluate("el('tab-about').classList.contains('active')"),True)
+ for width in (390,1280):
+    p.set_viewport_size({'width':width,'height':844})
+    if width==390:
+        check('compact status and lock',p.evaluate("""()=>['envModeBadge','instantLock','syncBtn','uiBrandTitle','appVersionBadge'].map(k=>el(k).getBoundingClientRect().width>0)"""),[True,True,True,False,False])
+    p.evaluate("()=>{switchTab('review');addBlankStagingEntry()}")
+    card=p.locator('#reviewTabCardsContainer .staging-card').first
+    check('enhanced draft '+str(width),card.locator('.omb-select-trigger').count(),5)
+    card.locator('.omb-select-trigger').first.click()
+    p.locator('.omb-dd-opt').filter(has_text='Income').first.click()
+    check('draft change '+str(width),p.evaluate('db.PendingReview[0].Type'),'INCOME')
+    p.evaluate("()=>{db.PendingReview[0].Tags='Voice-Capture';renderStagingQueue()}")
+    card.locator('.omb-picker-trigger').first.click()
+    check('voice draft date '+str(width),p.locator('.omb-popover').count(),1)
+    p.evaluate("window.ombCloseActivePopover()")
+ check('recurring payments isolated',p.evaluate("""()=>{
+   const bill={name:'Example',id:'bill-1',amount:200,category:'Bills',dayOfMonth:8};
+   configMap.RecurringBills=[bill];quickPayBill(0);
+   const id=el('txnModal').dataset.payment,date=val('tDate');
+   closeModal('txnModal');if(!id||!date||el('txnModal').dataset.payment)return false;
+   const row={Date:date,Amount:200,Category:'Bills',Type:'EXPENSE',TransactionID:id,UpdatedAt:'ok'};
+   db.Transactions=[row,{...row,TransactionID:'T-1',Category:'Groceries'}];
+   viewState.txnView='recurring';renderTxnTable();
+   const pass=el('recordsGridHeading').textContent==='Confirmed Recurring Payments'&&el('txnTable').innerText.indexOf('Groceries')<0&&confirmedPayments(db.Transactions).length===1;
+   const app=OpenMoneybookPWA,fn=app.isRecordQueued;
+   app.isRecordQueued=k=>k===id;
+   const held=confirmedPayments(db.Transactions).length===0;app.isRecordQueued=fn;
+   return pass&&held;
+ }"""),True)
+ check('reject ambiguous balances',p.evaluate("""()=>{
+   const item={TransactionID:'same',Amount:10};
+   return [[item,item],[{...item,Amount:'error'}],[{...item,TransactionID:''}]].every(Transactions=>{
+     try{verifiedSnapshot({Transactions});return false}catch(err){return err.message.includes('Transactions')}
+   })
+ }"""),True)
+ check('retry without overlapping sends',p.evaluate("""async()=>{
+   const old=window.OpenMoneybookPWA;let calls=0;
+   window.OpenMoneybookPWA={getAuthStatus:()=>({linked:true,connected:true,spreadsheetId:'pending'}),getOfflineQueueCount:()=>1,flushOfflineQueue:async()=>{calls++;return {remaining:1}}};
+   try{await Promise.all([checkPendingSync(),checkPendingSync()]);await checkPendingSync();return calls;}
+   finally{window.OpenMoneybookPWA=old}
+ }"""),1)
+ p.evaluate("()=>{configMap.AuthEnabled='true';configMap.AuthPassphraseHash='pbkdf2$test';document.activeElement.blur()}")
+ p.keyboard.press('l')
+ check('lock shortcut',p.evaluate('isAppLocked'),True)
+ p.evaluate('()=>{localStorage.clear();sessionStorage.clear()}')
+ p.reload();p.wait_for_timeout(900)
  for width in (390,1280):
     p.set_viewport_size({'width':width,'height':844})
     p.evaluate("""()=>{
@@ -30,7 +77,7 @@ with sync_playwright() as pw:
     check('group shortcut '+str(width),p.evaluate("""()=>[el('settingsSearch').value,document.querySelector('[data-settings-tab="lists"]').getAttribute('aria-selected'),el('groupSettingsCard').offsetHeight>0,el('groupSettingsCard').style.outline.length>0,el('chipGroupsContainer').textContent.includes('You, Alex, Sam <test>')]"""),['','true',True,True,True])
  check('platform update selection',p.evaluate("""async()=>{
     const prev=window.fetch,output=[],original=installationInfo;
-    const tag='v1.50.0';
+    const tag='v1.50.1';
     const assets=['Android.apk','Windows-Setup.exe','Windows.msi','Source.zip'].map(s=>{
       const name='OpenMoneybook-'+tag+'-'+s;
       return {name,size:500,state:'uploaded',browser_download_url:releaseHome+'/download/'+tag+'/'+name};
@@ -70,7 +117,7 @@ with sync_playwright() as pw:
    for (const mode of ['fresh','existing']){
      app.getAuthStatus=()=>({spreadsheetId:'testBook123456789',spreadsheetUrl:url,linkMode:mode,connected:true});
      refreshPwaSettingsUi();
-     out.push(['btnPwaSignIn','btnPwaLinkExisting','pwaExistingSheetInput'].every(id=>document.getElementById(id).disabled));
+     out.push(el('btnPwaSignIn').disabled===(mode==='existing')&&el('btnPwaReconnectBar').style.display!=='none'&&['btnPwaLinkExisting','pwaExistingSheetInput'].every(id=>document.getElementById(id).disabled));
      if(mode==='fresh')window.__TAURI_INTERNALS__={invoke:async (fn,o)=>out.push(fn==='open_moneybook_page'&&o.url===url)};
      else window.Capacitor={Plugins:{OpenMoneybookWidget:{openExternalUrl:async o=>out.push(o.url===url)}}};
      document.getElementById('btnPwaOpenSheet').click();

@@ -1,6 +1,6 @@
 # Deployment and in-place upgrades
 
-This release candidate uses the v1.47 workbook layout. Run [the manual checks](OpenMoneybook_1.49.1_Checklist.md) on a copy first. Do not point a test build at your only production workbook.
+This release candidate uses the v1.47 workbook layout. Run [the manual checks](OpenMoneybook_1.50.0_Checklist.md) on a copy first. Do not point a test build at your only production workbook.
 
 ## 1. Preserve continuity
 
@@ -30,8 +30,8 @@ The source uses generated wrappers. The workflow files specify all build command
 
 | Platform | Workflow and identity | Required for the upgrade test |
 | --- | --- | --- |
-| Android | build-android-apk.yml with org.openmoneybook.app, version code 14901 | Provide the original ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD as restricted secrets. Without them the output is a debug APK. Confirm the original signing certificate before installing over the old app. |
-| Windows | build-windows.yml with org.openmoneybook.desktop, version 1.49.1 | Use the same publisher, Windows account, install scope and installer family. Provide WINDOWS_PFX_BASE64 and WINDOWS_PFX_PASSWORD for signed installers. Test EXE over EXE and MSI over MSI on separate test profiles. |
+| Android | build-android-apk.yml with org.openmoneybook.app, version code 15000 | Provide the original ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD as restricted secrets. Without them the output is a debug APK. Confirm the original signing certificate before installing over the old app. |
+| Windows | build-windows.yml with org.openmoneybook.desktop, version 1.50.0 | Use the same publisher, Windows account, install scope and installer family. Provide WINDOWS_PFX_BASE64 and WINDOWS_PFX_PASSWORD for signed installers. Test EXE over EXE and MSI over MSI on separate test profiles. |
 
 Upload the entire extracted source tree including .github/workflows in one commit. Select GitHub Actions as the Pages source. A push to main or a manual run of Verify and release OpenMoneybook on main runs the tests, checks for an unused version, builds both installers, deploys Pages and publishes a release. The repository must allow the workflow to write releases and deploy Pages. Standalone installer runs only build artifacts.
 
@@ -39,7 +39,7 @@ The release job publishes a prerelease if Android uses a debug key or the Window
 
 The Windows EXE detects an older compatible NSIS installation and skips the uninstall choice. Keep the same installation directory. If an MSI installation is detected use the MSI instead. Windows Installer may replace old program files during an MSI upgrade. Test both paths independently and keep local data and user profiles intact.
 
-Use OpenMoneybook-v1.49.1-Source.zip from Assets for the flat archive. GitHub's automatic source downloads follow the release tag. Replacing an installer under an older tag can leave those downloads pointing at earlier code. This workflow keeps existing tags unchanged and skips automatic builds and deployment for an already tagged version. Use a new patch version for each change, including fixes. Keep Code.gs, the Index.html fallback, pwa-config.js, sw.js, package metadata, fallbacks, documentation and version assertions consistent. Verify checksums after downloading.
+Use OpenMoneybook-v1.50.0-Source.zip from Assets for the flat archive. GitHub's automatic source downloads follow the release tag. Replacing an installer under an older tag can leave those downloads pointing at earlier code. This workflow keeps existing tags unchanged and skips automatic builds and deployment for an already tagged version. Use a new patch version for each change, including fixes. Keep Code.gs, the Index.html fallback, pwa-config.js, sw.js, package metadata, fallbacks, documentation and version assertions consistent. Verify checksums after downloading.
 
 ## 4. Understand reconnect behavior
 
@@ -64,3 +64,20 @@ Reordered or differently spaced headers can be migrated to a separate file. Driv
 The update panel checks the latest stable GitHub release on startup or foreground return with a 24-hour cache. Manual checks bypass the cache. Only matching uploaded assets are offered. A prerelease may be newer than the last stable version. Windows identifies standard EXE installs via the adjacent uninstaller and standard MSI installs by installation location. A custom path may need manual selection. Always match the previous installer family.
 
 Native builds use npm run build:www to retire the older native service worker. Close all windows and reopen once if an old interface remains on first launch. Do not clear app storage. For web deployments build _site, since www is reserved for native packaging.
+
+## v1.50.0 Google renewal setup
+
+The original web client and callback remain the default. Existing sign-in still works with that configuration, subject to Google consent and expiry. Native renewal requires separate OAuth registrations. These build options are off until configured. Use the same Google Cloud project to keep existing file permissions wherever possible.
+
+| Platform | Before building | What to verify |
+|---|---|---|
+| Windows | Create a Desktop OAuth client. Set the repository Actions variable `OMB_WINDOWS_CLIENT_ID` to its public client ID. The Rust wrapper and bundled web assets read the same variable during the build. | Reconnect once after token expiry. The system browser should return to a temporary loopback port. Verify that Credential Manager can save the refresh token and that a second launch can renew silently. If the Google client requires a client secret, the current implementation reads `OMB_DESKTOP_CLIENT_SECRET` from the user's Windows environment at runtime. Never commit secrets or include them in published files. Qualify this flow on a clean machine before distribution. |
+| Android | Register an Android OAuth client for `org.openmoneybook.app` with the SHA-1 fingerprint of the certificate actually signing the APK. Set Actions variable `OMB_ANDROID_AUTH` to `true`. | On a device with Google Play services, grant access and let the token expire. Verify renewal, cancellation and selecting the original account. Test and release certificates require separate registrations. |
+| Web / installed PWA | Keep the web OAuth origin and redirect URI registered. | Check reconnect after cookies expire or browser interaction is required. |
+| Apps Script | Use the original deployment identity and workbook. | Confirm Apps Script authorization separately. |
+
+For local builds export the same variables before building www and running the corresponding wrapper injector. A custom web client override or Shared Device Mode uses the standard interactive path. A revoked grant, consent policy, missing credential or account change can still require sign-in. A timed retry runs while the app is open in the foreground. A suspended app cannot promise immediate delivery. Check the Sheet before relying on balances.
+
+### Workflow layout
+
+On main the release workflow calls CI and the platform workflows. Separate entries are reusable jobs with manual triggers. They allow independent diagnostic builds. The normal main push runs the common test matrix in CI. Manual platform builds keep their checks. This ZIP contains five workflows. Extracting over an old checkout does not remove obsolete workflows. Compare the existing directory against the package before committing. A release with signing configured can publish automatically. Qualify the candidate in a test repository first.
