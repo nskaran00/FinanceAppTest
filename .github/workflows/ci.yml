@@ -31,7 +31,7 @@ jobs:
           ! grep -q "__APP_NAME__" _site/index.html
       - name: Run 4-Viewport Headless Chromium Smoke Test
         run: |
-          pip install --quiet selenium
+          python -m pip install --quiet selenium==4.55.0
           python3 tests/browser_smoke.py
 
       - name: Check recovery on a clean Chromium profile

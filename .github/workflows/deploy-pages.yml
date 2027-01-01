@@ -27,6 +27,10 @@ jobs:
           node-version: "22"
           package-manager-cache: false
 
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+
       - name: Verify Code.gs, pwa-config.js, sheets-api.js, sw.js, and build script syntax
         run: |
           node -e 'const fs=require("fs"); ["Code.gs","pwa-config.js","sheets-api.js","sw.js","scripts/build_web.js"].forEach(f=>{ new Function(fs.readFileSync(f,"utf8").replace(/^#![^\r\n]*\r?\n/,"")); console.log("Syntax OK:", f); });'
@@ -38,11 +42,14 @@ jobs:
           node --test tests/remediation.js
           node tests/gas_interruptions.js
           TZ=UTC node tests/math_reference.js
-          python3 -m pip install selenium==4.55.0
-          python3 tests/browser_smoke.py
           TZ=UTC node tests/run_tests.js
           TZ=America/Los_Angeles node tests/run_tests.js
           TZ=Asia/Kolkata node tests/run_tests.js
+
+      - name: Run 4-Viewport Headless Chromium Smoke Test
+        run: |
+          python -m pip install --quiet selenium==4.55.0
+          python3 tests/browser_smoke.py
 
   build:
     needs: verify

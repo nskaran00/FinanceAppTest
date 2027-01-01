@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
 """
-OpenMoneybook v1.35 — Reproducible Headless Chromium Smoke Test
+OpenMoneybook — Reproducible Headless Chromium Smoke Test
 Run with: python3 tests/browser_smoke.py
 Requires: selenium + Chrome/Chromium installed locally.
 """
 import os, re, time, json
+import threading
+from pathlib import Path
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from selenium.webdriver.support.ui import WebDriverWait
 from selenium import webdriver
 from selenium.webdriver.chrome.options import Options
 from selenium.webdriver.common.by import By
@@ -20,25 +24,71 @@ offline_html = re.sub(r'<link[^>]+href=["\']https?://[^"\']+["\'][^>]*>', '', ra
 offline_html = re.sub(r'<script[^>]+src=["\']https?://[^"\']+["\'][^>]*>\s*</script>', '', offline_html)
 
 opts = Options()
+if os.environ.get("CHROME"):
+    opts.binary_location = os.environ["CHROME"]
 opts.add_argument("--headless=new")
 opts.add_argument("--no-sandbox")
 opts.add_argument("--disable-dev-shm-usage")
 opts.add_argument("--disable-gpu")
 opts.add_argument("--window-size=1440,900")
 
+# Serve the offline fixture and real PWA assets from the same origin.
+# Restrict the loopback server to the test resources, never the whole checkout.
+class SmokeOrigin(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        path = self.path.partition("?")[0]
+        if path in ("/", "/index.html"):
+            data = offline_html.encode("utf-8")
+            mime = "text/html; charset=utf-8"
+        elif path == "/favicon.ico":
+            self.send_response(204)
+            self.end_headers()
+            return
+        elif path in assets:
+            data = assets[path].read_bytes()
+            mime = {".js": "text/javascript", ".json": "application/manifest+json",
+                    ".png": "image/png", ".html": "text/html"}[assets[path].suffix]
+        else:
+            self.send_error(404)
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", mime)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+
+assets = {"/" + name: Path(ROOT, name) for name in
+          ("manifest.json", "pwa-config.js", "sheets-api.js", "sw.js", "oauth-callback.html")}
+assets.update({"/icons/" + icon.name: icon for icon in Path(ROOT, "icons").glob("*.png")})
+server = ThreadingHTTPServer(("127.0.0.1", 0), SmokeOrigin)
+threading.Thread(target=server.serve_forever, daemon=True).start()
 driver = webdriver.Chrome(options=opts)
 try:
-    from pathlib import Path
-    driver.get(Path(ROOT, 'tests', 'empty.html').as_uri())
-    # Keep the offline harness deterministic and exercise the release UI.
-    driver.execute_script("""
-      const original = window.fetch;
-      window.fetch = (url,opts) => url === 'https://api.github.com/repos/nskaran00/FinanceAppTest/releases/latest'
-        ? Promise.resolve({ok:true,json:async()=>({tag_name:'v99.10'})}) : original(url,opts);
-    """)
-    fid = driver.execute_cdp_cmd("Page.getFrameTree", {})["frameTree"]["frame"]["id"]
-    driver.execute_cdp_cmd("Page.setDocumentContent", {"frameId": fid, "html": offline_html})
-    time.sleep(1.4)
+    # Install the synthetic release response before the first script runs.
+    driver.execute_cdp_cmd("Page.addScriptToEvaluateOnNewDocument", {"source": """
+      (() => {
+        const original = window.fetch.bind(window);
+        window.fetch = (url, opts) => url === 'https://api.github.com/repos/nskaran00/FinanceAppTest/releases/latest'
+          ? Promise.resolve({ok:true,json:async()=>({tag_name:'v99.10'})}) : original(url, opts);
+      })();
+    """})
+    base_url = f"http://127.0.0.1:{server.server_port}/"
+    driver.get(base_url)
+    wait = WebDriverWait(driver, 15)
+    wait.until(lambda d: d.execute_script("return window.__ombPwaScriptsLoaded && window.__ombInitialSyncDone"))
+    manifest = driver.find_element(By.CSS_SELECTOR, 'link[rel="manifest"]').get_attribute("href")
+    assert manifest == base_url + "manifest.json", manifest
+    loaded = driver.execute_async_script("""
+      const done = arguments[arguments.length - 1];
+      fetch(arguments[0]).then(async r => done(r.ok ? await r.json() : null)).catch(() => done(null));
+    """, manifest)
+    assert loaded == json.loads(assets["/manifest.json"].read_text(encoding="utf-8")), loaded
+    print("MANIFEST SMOKE: same-origin HTTP and manifest content verified")
+    wait.until(lambda d: (d.find_element(By.ID, "publishedReleaseLink").get_attribute("href") or "").endswith("/v99.10"))
     assert driver.find_element(By.ID, "publishedReleaseLink").get_attribute("href") == "https://github.com/nskaran00/FinanceAppTest/releases/tag/v99.10"
     driver.execute_script("document.getElementById('dismissRelease').click()")
     assert driver.execute_script("return document.getElementById('publishedRelease').hidden")
@@ -412,9 +462,6 @@ try:
     assert "error" not in privacy and all(privacy.values())
 
     # Use a local origin for actual IndexedDB persistence, with a synthetic bridge.
-    from pathlib import Path
-    import threading
-    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
     class EmptyOrigin(BaseHTTPRequestHandler):
         def do_GET(self):
@@ -455,4 +502,6 @@ try:
 
     print("ALL BROWSER SMOKE ASSERTIONS PASSED (4 VIEWPORTS)!")
 finally:
+    server.shutdown()
+    server.server_close()
     driver.quit()
