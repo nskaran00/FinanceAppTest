@@ -1,10 +1,10 @@
 /*
- * OpenMoneybook Service Worker (v1.48) — True Offline-First + Fast Auto-Update
+ * OpenMoneybook Service Worker (v1.49.0) — True Offline-First + Fast Auto-Update
  * -------------------------------------------------------------------------
  * Install an entire verified release before activation. Optional libraries
  * are independent of the offline ledger shell.
  */
-const APP_VERSION = '1.48';
+const APP_VERSION = '1.49.0';
 const BUILD_STAMP = '__BUILD_SHA__';
 const CACHE_NAME = 'openmoneybook-shell-' + APP_VERSION + '-' + BUILD_STAMP;
 const CDN_CACHE_NAME = 'openmoneybook-cdn-v2';

@@ -1075,9 +1075,28 @@ html.omb-boot-locked .top-bar { visibility: hidden !important; }
   #lockHelp { margin-top:12px; font-size:.85rem; line-height:1.5; color:var(--text-secondary); }
   #lockHelp summary,#lockHelp a { display:block; padding:12px 0; cursor:pointer; color:var(--text-primary); }
   #lockHelp button { min-height:44px; width:100%; }
-  #accentPalette { display:flex; flex-wrap:wrap; gap:6px; margin-top:12px; }
-  #accentPalette button { width:44px; height:44px; border-radius:50%; border:3px solid var(--surface-light); color:white; font-size:18px; cursor:pointer; }
-  #accentPalette button[aria-pressed=true] { outline:2px solid var(--text-primary); }
+  #accentPalette { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+  #accentPalette button { width:38px; height:38px; border-radius:50%; border:2px solid var(--surface-border); color:white; font-size:15px; font-weight:700; cursor:pointer; transition:transform 0.15s ease, box-shadow 0.15s ease; display:inline-flex; align-items:center; justify-content:center; }
+  #accentPalette button:hover { transform:scale(1.08); }
+  #accentPalette button[aria-pressed=true] { outline:2px solid var(--text-primary); outline-offset:2px; transform:scale(1.06); }
+  .omb-modern-input { flex:1; min-width:0; width:100%; padding:10px 14px; border-radius:10px; background:var(--bg-main); border:1px solid var(--surface-border); color:var(--text-primary); font-size:0.84rem; font-family:inherit; outline:none; transition:border-color 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease; }
+  .omb-modern-input:focus { border-color:var(--brand-accent); box-shadow:0 0 0 3px color-mix(in srgb, var(--brand-accent) 22%, transparent); }
+  .omb-modern-input:disabled { opacity:0.48; cursor:not-allowed; background:var(--surface-elevated); }
+  #btnPwaLinkExisting:disabled, #btnPwaSignIn:disabled { opacity:0.45; cursor:not-allowed; pointer-events:none; }
+  .omb-accent-trigger { width:44px; height:44px; border-radius:50%; border:2px solid var(--surface-border); cursor:pointer; flex-shrink:0; box-shadow:0 2px 10px rgba(0,0,0,0.22); transition:transform 0.15s ease, box-shadow 0.15s ease; position:relative; }
+  .omb-accent-trigger:hover { transform:scale(1.06); box-shadow:0 0 0 3px color-mix(in srgb, var(--brand-accent) 28%, transparent); }
+  #accentPickerModal .omb-cp-panel {width:min(450px,94vw)!important;max-width:min(450px,94vw)!important;max-height:92dvh;overflow:auto;box-sizing:border-box;animation:none!important;transition:none!important;}
+  #accentPickerModal .modal-header {touch-action:none;cursor:grab;gap:6px!important}
+  #accentPickerModal .modal-title {font-size:clamp(14px,4vw,20px)}
+  #cpSvBox {height:clamp(110px,28vh,208px);flex-shrink:0}
+  #cpHueBar {flex-shrink:0}
+  #pwaBookChoices button {display:block;margin:8px 0;white-space:normal;overflow-wrap:anywhere;max-width:100%}
+  #btnPwaLinkExisting:disabled,#btnPwaSignIn:disabled {opacity:.48;cursor:not-allowed}
+  .omb-cp-panel { max-width:360px !important; padding:22px !important; display:flex; flex-direction:column; gap:14px; background:var(--surface-light); }
+  .omb-cp-sv { width:100%; height:168px; border-radius:12px; position:relative; cursor:crosshair; touch-action:none; overflow:hidden; border:1px solid var(--surface-border); }
+  .omb-cp-sv-thumb { width:16px; height:16px; border-radius:50%; border:2.5px solid #fff; box-shadow:0 0 0 1.5px rgba(0,0,0,0.55); position:absolute; transform:translate(-50%,-50%); pointer-events:none; }
+  .omb-cp-hue { width:100%; height:18px; border-radius:99px; background:linear-gradient(to right,#f00 0%,#ff0 17%,#0f0 33%,#0ff 50%,#00f 67%,#f0f 83%,#f00 100%); position:relative; cursor:ew-resize; touch-action:none; border:1px solid var(--surface-border); }
+  .omb-cp-hue-thumb { width:18px; height:18px; border-radius:50%; border:2.5px solid #fff; box-shadow:0 0 0 1.5px rgba(0,0,0,0.55); position:absolute; top:50%; transform:translate(-50%,-50%); pointer-events:none; }
   #publishedRelease:not([hidden]) { display:flex; gap:10px; flex-wrap:wrap; align-items:center; padding:6px 14px; border:1px solid var(--surface-border); border-radius:14px; background:var(--surface-light); margin-bottom:12px; }
   #publishedRelease a { color:inherit; text-decoration:underline; }
   #dismissRelease { margin-left:auto; background:none; color:inherit; font-size:22px; width:44px; height:44px; border:none; cursor:pointer; }
@@ -2835,9 +2854,19 @@ window.addEventListener('error', function(ev) {
                 <button type="button" class="btn-primary btn-sm" id="btnPwaReconnectBar" onclick="pwaReconnectAction()" style="display:none;"><i class="fa-solid fa-rotate"></i> Reconnect</button>
                 <button type="button" class="btn-outline btn-sm" id="btnPwaSignOut" onclick="openPwaDisconnectModal()" style="display:none;"><i class="fa-solid fa-pause"></i> Pause Sync</button>
                 <button type="button" class="btn-outline btn-sm" onclick="pwaCopySheetLinkAction()"><i class="fa-regular fa-copy"></i> Copy Sheet URL</button>
-                <a class="btn-outline btn-sm" id="btnPwaOpenSheet" href="#" target="_blank" rel="noopener" style="display:none; text-decoration:none;"><i class="fa-solid fa-table"></i> Open Sheet</a>
+                <a class="btn-outline btn-sm" id="btnPwaOpenSheet" href="#" target="_blank" rel="noopener noreferrer" onclick="openTrustedPage(event)" style="display:none; text-decoration:none;"><i class="fa-solid fa-table"></i> Open Sheet</a>
                 <button type="button" class="btn-outline btn-sm" id="btnPwaUnlinkSheet" onclick="openPwaUnlinkModal()" style="display:none; border-color:rgba(218,54,51,0.5); color:var(--brand-danger);"><i class="fa-solid fa-link-slash"></i> Unlink Sheet</button>
               </div>
+            </div>
+          </div>
+
+          <div id="pwaRelinkPrevBox" style="display:none; background:rgba(0,145,255,0.08); border:1px solid rgba(0,145,255,0.32); border-radius:10px; padding:10px 12px; margin-bottom:12px; font-size:0.8rem;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+              <div>
+                <div style="font-weight:700; color:var(--text-primary);"><i class="fa-solid fa-clock-rotate-left" style="color:var(--brand-accent)"></i> Previously Linked Sheet Found</div>
+                <div id="pwaRelinkPrevTitle" style="color:var(--text-secondary); font-size:0.75rem; margin-top:2px;"></div>
+              </div>
+              <button type="button" class="btn-primary btn-sm" id="btnPwaRelinkPrev" onclick="pwaRelinkPreviousSheetAction()"><i class="fa-solid fa-link"></i> Re-link Previous Sheet</button>
             </div>
           </div>
 
@@ -2847,11 +2876,12 @@ window.addEventListener('error', function(ev) {
                 <div style="font-weight:700; font-size:0.84rem; color:var(--text-primary);"><i class="fa-solid fa-sparkles" style="color:var(--brand-accent)"></i> Option 1: Start Fresh (Auto-Managed Private Sheet)</div>
                 <span id="pwaOpt1Badge" style="display:none; font-size:0.68rem; font-weight:700; padding:2px 7px; border-radius:99px; background:rgba(46,160,67,0.16); color:var(--brand-success); white-space:nowrap;">Active</span>
               </div>
-              <div style="font-size:0.76rem; color:var(--text-secondary); line-height:1.45; margin-bottom:10px;">Creates a brand-new Google Sheet managed by OpenMoneybook (or reconnects the linked Sheet by ID). Uses strict <code>drive.file</code> permission — Google blocks this app from seeing any other Drive files.</div>
+              <div style="font-size:0.76rem; color:var(--text-secondary); line-height:1.45; margin-bottom:10px;">Choose a previous workbook or confirm creation of a new one. Uses strict <code>drive.file</code> permission — Google blocks this app from seeing any other Drive files.</div>
               <div style="display:flex; flex-wrap:wrap; gap:8px;">
                 <button type="button" class="btn-primary btn-sm" id="btnPwaSignIn" onclick="pwaSignInAction()"><i class="fa-brands fa-google"></i> Connect Google Sheets</button>
                 <button type="button" class="btn-outline btn-sm" id="btnPwaInstallSettings" onclick="triggerPwaInstall()"><i class="fa-solid fa-download"></i> Install App</button>
               </div>
+              <div id="pwaBookChoices" hidden aria-live="polite" style="margin-top:10px"></div>
               <div id="pwaOpt1LockNote" style="display:none; margin-top:8px; font-size:0.72rem; color:var(--text-secondary); font-style:italic;">Unlink your active Sheet above first to switch to Option 1.</div>
             </div>
 
@@ -2860,9 +2890,9 @@ window.addEventListener('error', function(ev) {
                 <div style="font-weight:700; font-size:0.84rem; color:var(--text-primary);"><i class="fa-solid fa-link" style="color:var(--brand-success)"></i> Option 2: Link an Existing Sheet (Apps Script / Other Device)</div>
                 <span id="pwaOpt2Badge" style="display:none; font-size:0.68rem; font-weight:700; padding:2px 7px; border-radius:99px; background:rgba(46,160,67,0.16); color:var(--brand-success); white-space:nowrap;">Active</span>
               </div>
-              <div style="font-size:0.76rem; color:var(--text-secondary); line-height:1.45; margin-bottom:8px;">Already have an OpenMoneybook Sheet from Google Apps Script or another device? Paste its URL or ID below. Extra Sheets authorization is requested <strong>only</strong> if Google blocks access (<code>403</code>) to that pre-existing file.</div>
+              <div style="font-size:0.76rem; color:var(--text-secondary); line-height:1.45; margin-bottom:8px;">Already have an OpenMoneybook Sheet from Google Apps Script or another device? Paste its URL or ID below. Extra Sheets authorization is requested <strong>only</strong> if Google cannot open the file with limited access. Check the account and URL first.</div>
               <div style="display:flex; gap:8px;">
-                <input type="text" id="pwaExistingSheetInput" aria-label="Existing Google Sheet URL or ID" placeholder="https://docs.google.com/spreadsheets/d/... or Sheet ID">
+                <input type="text" id="pwaExistingSheetInput" class="omb-modern-input" aria-label="Existing Google Sheet URL or ID" placeholder="https://docs.google.com/spreadsheets/d/... or Sheet ID">
                 <button type="button" id="btnPwaLinkExisting" class="btn-outline btn-sm" onclick="pwaLinkExistingSheetAction()" style="white-space:nowrap;">Link Sheet</button>
               </div>
               <div id="pwaOpt2LockNote" style="display:none; margin-top:8px; font-size:0.72rem; color:var(--text-secondary); font-style:italic;">Unlink your active Sheet above first to link a different existing Sheet.</div>
@@ -2881,7 +2911,7 @@ window.addEventListener('error', function(ev) {
             <div class="form-row" style="margin-top:8px; margin-bottom:0;">
               <label for="pwaClientIdInput">Google Cloud Web OAuth Client ID</label>
               <div style="display:flex; gap:8px;">
-                <input type="text" id="pwaClientIdInput" placeholder="1234567890-abc...apps.googleusercontent.com">
+                <input type="text" id="pwaClientIdInput" class="omb-modern-input" placeholder="1234567890-abc...apps.googleusercontent.com">
                 <button type="button" class="btn-outline btn-sm" onclick="pwaSaveClientIdAction()" style="white-space:nowrap;">Save ID</button>
               </div>
               <div class="setting-hint" style="margin-bottom:0;">For permanent deployment across all users, set <code>GOOGLE_CLIENT_ID</code> in <code>pwa-config.js</code> on GitHub.</div>
@@ -2889,7 +2919,7 @@ window.addEventListener('error', function(ev) {
             <div class="form-row" style="margin-top:10px; margin-bottom:0;">
               <label for="pwaRedirectUriInput">Android APK OAuth Redirect URI (GitHub Pages Callback)</label>
               <div style="display:flex; gap:8px;">
-                <input type="text" id="pwaRedirectUriInput" placeholder="https://username.github.io/repo/oauth-callback.html">
+                <input type="text" id="pwaRedirectUriInput" class="omb-modern-input" placeholder="https://username.github.io/repo/oauth-callback.html">
                 <button type="button" class="btn-outline btn-sm" onclick="pwaSaveRedirectUriAction()" style="white-space:nowrap;">Save URI</button>
               </div>
               <div class="setting-hint" style="margin-bottom:0;">Add this exact URL under <strong>Authorized redirect URIs</strong> in Google Cloud Console so Android APK sign-in completes via Chrome.</div>
@@ -2969,7 +2999,8 @@ window.addEventListener('error', function(ev) {
           <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:12px;">
             <div style="flex:1 1 260px;min-width:0">
             <div class="color-group">
-              <div class="color-picker-wrapper"><input type="color" id="cfgColor" aria-label="Custom accent color" oninput="renderAccents(); updateSettingsDirtyState()" onchange="updateSettingsDirtyState()"></div>
+              <input type="hidden" id="cfgColor" value="#0091ff">
+              <button type="button" id="accentPickerBtn" class="omb-accent-trigger" aria-label="Open modern custom accent color picker" title="Choose custom accent color" onclick="openAccentColorPicker(this)"></button>
               <div>
                 <label style="margin:0; font-size:0.86rem; font-weight:600; display:block;">Accent Color</label>
                 <span style="font-size:0.72rem; color:var(--text-secondary);">Choose a swatch or tap the color for a custom shade. <output id="accentHex"></output></span>
@@ -2985,7 +3016,7 @@ window.addEventListener('error', function(ev) {
           <div class="db-link-group" style="padding:12px; gap:8px;">
             <label class="db-checkbox" style="font-size:0.82rem;"><input type="checkbox" id="dbEnableCheck" onchange="toggleDbLink()"> Unlock Direct Google Sheet Link</label>
             <div class="setting-hint" style="margin:0;">Safety switch to prevent accidentally opening or editing your raw Google Sheet database while browsing Settings.</div>
-            <a id="dbLinkBtn" href="https://docs.google.com/spreadsheets/" target="_blank" rel="noopener noreferrer" class="btn-outline btn-sm" style="text-decoration:none; opacity:0.3; pointer-events:none; width:100%; background:var(--surface-light); text-align:center; box-sizing:border-box;"><i class="fa-solid fa-arrow-up-right-from-square"></i> Open Core Database</a>
+            <a id="dbLinkBtn" href="https://docs.google.com/spreadsheets/" target="_blank" rel="noopener noreferrer" class="btn-outline btn-sm" style="text-decoration:none; opacity:0.3; pointer-events:none; width:100%; background:var(--surface-light); text-align:center; box-sizing:border-box;" onclick="openTrustedPage(event)"><i class="fa-solid fa-arrow-up-right-from-square"></i> Open Core Database</a>
           </div>
         </div>
         </div>
@@ -10215,7 +10246,7 @@ function initDraggableModals() {
 
     let dragging = false, sx = 0, sy = 0, ox = 0, oy = 0;
     header.addEventListener('pointerdown', (e) => {
-      if (window.innerWidth <= 768) return;
+      if (window.innerWidth <= 768 && backdrop.id!=='accentPickerModal') return;
       if (e.target.closest('button, select, input, .fa-xmark')) return;
       dragging = true;
       sx = e.clientX; sy = e.clientY;
@@ -10228,8 +10259,13 @@ function initDraggableModals() {
     });
     header.addEventListener('pointermove', (e) => {
       if (!dragging) return;
-      const nx = ox + (e.clientX - sx);
-      const ny = oy + (e.clientY - sy);
+      let nx = ox + (e.clientX - sx);
+      let ny = oy + (e.clientY - sy);
+      if(backdrop.id==='accentPickerModal'){
+        const r=box.getBoundingClientRect(),left=r.left-(box._tx||0),top=r.top-(box._ty||0);
+        nx=Math.max(4-left,Math.min(innerWidth-r.width-left-4,nx));
+        ny=Math.max(4-top,Math.min(innerHeight-r.height-top-4,ny));
+      }
       box._tx = nx; box._ty = ny;
       box.style.transform = `translate3d(${nx}px, ${ny}px, 0)`;
       if (typeof window.ombRepositionActivePopover === 'function') window.ombRepositionActivePopover();
@@ -15521,11 +15557,25 @@ async function checkPublishedRelease() {
   };
 }
 function openTrustedPage(event) {
-  const bridge = window.__TAURI_INTERNALS__;
-  if (!bridge || !bridge.invoke) return;
-  event.preventDefault();
-  const url = event.currentTarget.href;
-  bridge.invoke('open_moneybook_page',{url}).catch(() => window.open(url,'_blank','noopener,noreferrer'));
+  let url = event && event.currentTarget && event.currentTarget.href ? String(event.currentTarget.href) : '';
+  if (!url || url === '#' || url.endsWith('/#')) {
+    if (event) event.preventDefault();
+    return;
+  }
+  const bookId=sheetIdFromUrl(url);
+  if(bookId)url='https://docs.google.com/spreadsheets/d/'+bookId+'/edit';
+  const tauriBridge = window.__TAURI_INTERNALS__;
+  if (tauriBridge && typeof tauriBridge.invoke === 'function') {
+    event.preventDefault();
+    tauriBridge.invoke('open_moneybook_page', { url }).catch(() => showToast('Unable to open the link in your browser.',false));
+    return;
+  }
+  const capPlugin = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.OpenMoneybookWidget;
+  if (capPlugin && typeof capPlugin.openExternalUrl === 'function') {
+    event.preventDefault();
+    capPlugin.openExternalUrl({ url }).catch(() => showToast('Unable to open the link in your browser.',false));
+    return;
+  }
 }
 function sheetIdFromUrl(url) {
   const match = /^https:\/\/docs\.google\.com\/spreadsheets\/d\/([\w-]+)(?:[/?#]|$)/.exec(String(url || ''));
@@ -15591,25 +15641,177 @@ function renderAccents() {
   const palette = el('accentPalette');
   if (!palette) return;
   const input = el('cfgColor');
-  const colors = {Ocean:'#0072ce',Indigo:'#5454d4',Iris:'#8245ce',Berry:'#be316d',Coral:'#c43f39',Amber:'#b4600c',Jade:'#078259',Teal:'#007e87'};
+  const curHex = (/^#[0-9a-f]{6}$/i.test(input.value || '') ? input.value : '#0091ff').toLowerCase();
+  input.value = curHex;
+  const trig = el('accentPickerBtn');
+  if (trig) trig.style.background = curHex;
+  const colors = {
+    Ocean:'#0091ff', Cobalt:'#0072ce', Indigo:'#5454d4', Iris:'#8245ce',
+    Berry:'#be316d', Rose:'#e11d48', Coral:'#c43f39', Amber:'#d97706',
+    Emerald:'#10b981', Jade:'#078259', Teal:'#007e87', Cyan:'#0891b2'
+  };
   palette.replaceChildren();
-  for (const [name,color] of Object.entries(colors)) {
+  for (const [name, color] of Object.entries(colors)) {
     const swatch = document.createElement('button');
     swatch.type = 'button';
     swatch.style.background = color;
     swatch.title = name;
-    swatch.setAttribute('aria-label',name);
-    swatch.setAttribute('aria-pressed',String(input.value === color));
-    swatch.textContent = input.value === color ? '✓' : '';
+    swatch.setAttribute('aria-label', name);
+    const active = curHex === color.toLowerCase();
+    swatch.setAttribute('aria-pressed', String(active));
+    swatch.textContent = active ? '✓' : '';
     swatch.onclick = () => {
       input.value = color;
+      document.documentElement.style.setProperty('--brand-accent', color);
       renderAccents();
       updateSettingsDirtyState();
-      palette.querySelector('[aria-pressed=true]').focus();
     };
     palette.appendChild(swatch);
   }
-  el('accentHex').textContent = input.value.toUpperCase();
+  if (el('accentHex')) el('accentHex').textContent = curHex.toUpperCase();
+}
+
+function openAccentColorPicker(anchorBtn) {
+  if(document.getElementById('accentPickerModal'))return;
+  if (typeof window.ombCloseActivePopover === 'function') window.ombCloseActivePopover();
+  const input = el('cfgColor');
+  const origHex = (/^#[0-9a-f]{6}$/i.test(input.value || '') ? input.value : '#0091ff').toLowerCase();
+  const hexToHsv = (hex) => {
+    const r = parseInt(hex.slice(1,3), 16) / 255;
+    const g = parseInt(hex.slice(3,5), 16) / 255;
+    const b = parseInt(hex.slice(5,7), 16) / 255;
+    const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+    let h = 0;
+    if (d !== 0) {
+      if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) * 60;
+      else if (max === g) h = ((b - r) / d + 2) * 60;
+      else h = ((r - g) / d + 4) * 60;
+    }
+    return { h, s: max === 0 ? 0 : d / max, v: max };
+  };
+  const hsvToHex = (h, s, v) => {
+    const c = v * s, x = c * (1 - Math.abs(((h / 60) % 2) - 1)), m = v - c;
+    let r = 0, g = 0, b = 0;
+    if (h < 60) { r = c; g = x; }
+    else if (h < 120) { r = x; g = c; }
+    else if (h < 180) { g = c; b = x; }
+    else if (h < 240) { g = x; b = c; }
+    else if (h < 300) { r = x; b = c; }
+    else { r = c; b = x; }
+    const to2 = (n) => Math.round((n + m) * 255).toString(16).padStart(2, '0');
+    return '#' + to2(r) + to2(g) + to2(b);
+  };
+  let hsv = hexToHsv(origHex);
+
+  const backdrop = document.createElement('div');
+  backdrop.id = 'accentPickerModal';
+  backdrop.className = 'modal-backdrop';
+  backdrop.style.cssText = 'display:flex; z-index:10060;';
+  const panel = document.createElement('div');
+  panel.className = 'modal-box omb-cp-panel';
+  panel.setAttribute('role', 'dialog');
+  panel.setAttribute('aria-modal', 'true');
+  panel.setAttribute('aria-label', 'Custom Accent Color Picker');
+
+  panel.innerHTML = `
+    <div class="modal-header" style="margin-bottom:2px;">
+      <h3 class="modal-title"><i class="fa-solid fa-palette" style="color:var(--brand-accent);"></i> Custom Accent Color</h3>
+      <button type="button" id="cpCloseBtn" class="modal-close" aria-label="Close color picker">&times;</button>
+    </div>
+    <div class="omb-cp-sv" id="cpSvBox">
+      <div style="position:absolute; inset:0; background:linear-gradient(to right, #fff, transparent);"></div>
+      <div style="position:absolute; inset:0; background:linear-gradient(to top, #000, transparent);"></div>
+      <div class="omb-cp-sv-thumb" id="cpSvThumb"></div>
+    </div>
+    <div class="omb-cp-hue" id="cpHueBar"><div class="omb-cp-hue-thumb" id="cpHueThumb"></div></div>
+    <div style="display:flex; align-items:center; gap:10px;">
+      <div id="cpPreviewDot" style="width:36px; height:36px; border-radius:10px; border:1px solid var(--surface-border); flex-shrink:0;"></div>
+      <input type="text" id="cpHexInput" class="omb-modern-input" maxlength="7" aria-label="Hex color code" placeholder="#0091FF" style="font-family:monospace; font-weight:700; text-transform:uppercase;">
+    </div>
+    <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:2px;">
+      <button type="button" class="btn-outline btn-sm" id="cpCancelBtn">Cancel</button>
+      <button type="button" class="btn-primary btn-sm" id="cpApplyBtn">Apply Color</button>
+    </div>
+  `;
+  backdrop.appendChild(panel);
+  document.body.appendChild(backdrop);
+
+  initDraggableModals();
+  const center=()=>{panel._tx=panel._ty=0;panel.style.transform='none';};
+  window.addEventListener('resize',center);
+  const svBox = panel.querySelector('#cpSvBox');
+  const svThumb = panel.querySelector('#cpSvThumb');
+  const hueBar = panel.querySelector('#cpHueBar');
+  const hueThumb = panel.querySelector('#cpHueThumb');
+  const previewDot = panel.querySelector('#cpPreviewDot');
+  const hexInp = panel.querySelector('#cpHexInput');
+
+  const syncVisuals = (updateHexInput = true) => {
+    const hex = hsvToHex(hsv.h, hsv.s, hsv.v);
+    svBox.style.backgroundColor = hsvToHex(hsv.h, 1, 1);
+    svThumb.style.left = (hsv.s * 100) + '%';
+    svThumb.style.top = ((1 - hsv.v) * 100) + '%';
+    hueThumb.style.left = ((hsv.h / 360) * 100) + '%';
+    previewDot.style.background = hex;
+    if (updateHexInput) hexInp.value = hex.toUpperCase();
+    document.documentElement.style.setProperty('--brand-accent', hex);
+  };
+  syncVisuals(true);
+
+  const bindDrag = (elBox, onMove) => {
+    const handle = (ev) => {
+      const pt = ev.touches ? ev.touches[0] : ev;
+      const r = elBox.getBoundingClientRect();
+      const x = Math.max(0, Math.min(1, (pt.clientX - r.left) / r.width));
+      const y = Math.max(0, Math.min(1, (pt.clientY - r.top) / r.height));
+      onMove(x, y);
+    };
+    elBox.addEventListener('pointerdown', (ev) => {
+      elBox.setPointerCapture && elBox.setPointerCapture(ev.pointerId);
+      handle(ev);
+      const move = (e) => handle(e);
+      const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel',up); };
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', up); window.addEventListener('pointercancel',up);
+    });
+  };
+  bindDrag(svBox, (x, y) => { hsv.s = x; hsv.v = 1 - y; syncVisuals(true); });
+  bindDrag(hueBar, (x) => { hsv.h = x * 360; syncVisuals(true); });
+
+  hexInp.addEventListener('input', () => {
+    const raw = hexInp.value.trim();
+    const norm = raw.startsWith('#') ? raw : ('#' + raw);
+    if (/^#[0-9a-f]{6}$/i.test(norm)) {
+      hsv = hexToHsv(norm.toLowerCase());
+      syncVisuals(false);
+    }
+  });
+
+  const escape=e=>{if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();closePicker(false);}};
+  window.addEventListener('keydown',escape,true);
+  const closePicker = (commit) => {
+    if(commit && !/^#?[a-f0-9]{6}$/i.test(hexInp.value.trim())){
+      hexInp.focus();showToast('Enter a six-digit hex color.',false);return;
+    }
+    window.removeEventListener('resize',center);
+    window.removeEventListener('keydown',escape,true);
+    if (commit) {
+      const finalHex = hsvToHex(hsv.h, hsv.s, hsv.v);
+      input.value = finalHex;
+      document.documentElement.style.setProperty('--brand-accent', finalHex);
+      renderAccents();
+      updateSettingsDirtyState();
+    } else {
+      document.documentElement.style.setProperty('--brand-accent', origHex);
+    }
+    backdrop.remove();
+    if (anchorBtn && typeof anchorBtn.focus === 'function') anchorBtn.focus();
+  };
+  panel.querySelector('#cpApplyBtn').onclick = () => closePicker(true);
+  panel.querySelector('#cpCancelBtn').onclick = () => closePicker(false);
+  panel.querySelector('#cpCloseBtn').onclick = () => closePicker(false);
+  backdrop.addEventListener('click', (e) => { if (e.target === backdrop) closePicker(false); });
+  panel.querySelector('#cpCloseBtn').focus();
 }
 document.addEventListener('DOMContentLoaded', () => {
   renderAccents();
@@ -15776,6 +15978,7 @@ function syncAuthTimeoutUI() {
 }
 
 function lockAppNow(isAuto = false) {
+  document.getElementById('cpCancelBtn')?.click();
   if (String(configMap.AuthEnabled) !== 'true' || !String(configMap.AuthPassphraseHash || '').trim().startsWith('pbkdf2$')) {
     if (!isAuto) showToast('Enable Privacy Screen PIN in Settings first to use instant lock (l)', false);
     return;
@@ -16630,7 +16833,7 @@ function saveLoanLinkMigrations() {
 // ============================================================================
 const DEFAULT_APP_NAME = 'OpenMoneybook';
 const DEFAULT_APP_SUBTITLE = 'Personal Finance & Freedom';
-const DEFAULT_APP_VERSION = '1.48';
+const DEFAULT_APP_VERSION = '1.49.0';
 let APP_BRAND_NAME = '__APP_NAME__';
 let APP_BRAND_SUBTITLE = '__APP_SUBTITLE__';
 let APP_RELEASE_VERSION = 'v__APP_VERSION__';
@@ -17644,6 +17847,8 @@ window.addEventListener('beforeunload', (e) => {
     if (linkedTitle) linkedTitle.textContent = st.spreadsheetTitle || 'OpenMoneybook Ledger';
     if (linkedId) linkedId.textContent = st.spreadsheetId || '';
     if (btnUnlink) btnUnlink.style.display = hasSheet ? 'inline-flex' : 'none';
+    const rawLink=document.getElementById('dbLinkBtn');
+    if(rawLink && hasSheet && st.spreadsheetUrl)rawLink.href=st.spreadsheetUrl;
     if (btnOpen && st.spreadsheetUrl) { btnOpen.href = st.spreadsheetUrl; btnOpen.style.display = 'inline-flex'; }
     else if (btnOpen) { btnOpen.style.display = 'none'; }
 
@@ -17675,6 +17880,19 @@ window.addEventListener('beforeunload', (e) => {
       if (btnReconnectBar) btnReconnectBar.style.display = 'none';
     }
 
+    const choices=document.getElementById('pwaBookChoices');
+    if(hasSheet && choices){choices.hidden=true;choices.replaceChildren();}
+    if(hasSheet && document.getElementById('pwaLegacyScopeBox'))document.getElementById('pwaLegacyScopeBox').style.display='none';
+    if(existingInp?.dataset.bound && !hasSheet){existingInp.value='';delete existingInp.dataset.bound;}
+    if(opt2Lock)opt2Lock.textContent='Unlink your active Sheet above first to link a different Sheet.';
+    const relinkBox = document.getElementById('pwaRelinkPrevBox');
+    const relinkTitle = document.getElementById('pwaRelinkPrevTitle');
+    const lastPrev = (!hasSheet && typeof pwa.getLastUnlinkedSheet === 'function') ? pwa.getLastUnlinkedSheet() : null;
+    if (relinkBox) {
+      relinkBox.style.display = lastPrev ? 'block' : 'none';
+      if (relinkTitle && lastPrev) relinkTitle.textContent = (lastPrev.title || 'OpenMoneybook Ledger') + ' (' + lastPrev.id + ')';
+    }
+
     if(stText && st.vaultWarning)stText.textContent+=' · '+st.vaultWarning;
     // v1.43: Mutually exclusive Option 1 vs Option 2 once a Sheet is linked
     if (opt1Card && opt2Card) {
@@ -17699,8 +17917,8 @@ window.addEventListener('beforeunload', (e) => {
         if (opt2Badge) opt2Badge.style.display = 'none';
         if (opt1Lock) opt1Lock.style.display = 'none';
         if (opt2Lock) opt2Lock.style.display = 'block';
-        if (btnIn) btnIn.disabled = false;
-        if (existingInp) existingInp.disabled = true;
+        if (btnIn) btnIn.disabled = st.connected;
+        if (existingInp) {existingInp.disabled = true;existingInp.value='';}
         if (btnLinkExisting) btnLinkExisting.disabled = true;
       } else {
         opt1Card.style.opacity = '0.45';
@@ -17710,9 +17928,15 @@ window.addEventListener('beforeunload', (e) => {
         if (opt1Badge) opt1Badge.style.display = 'none';
         if (opt2Badge) opt2Badge.style.display = 'inline-block';
         if (opt1Lock) opt1Lock.style.display = 'block';
-        if (opt2Lock) opt2Lock.style.display = 'none';
+        if (opt2Lock) {
+          opt2Lock.textContent = 'Active — click Unlink Sheet above first to change or link a different Sheet.';
+          opt2Lock.style.display = 'block';
+        }
         if (btnIn) btnIn.disabled = true;
-        if (existingInp) existingInp.disabled = true;
+        if (existingInp) {
+          existingInp.disabled = true;
+          existingInp.dataset.bound='1'; existingInp.value = st.spreadsheetUrl || st.spreadsheetId;
+        }
         if (btnLinkExisting) btnLinkExisting.disabled = true;
       }
     }
@@ -17829,11 +18053,32 @@ window.addEventListener('beforeunload', (e) => {
       if (typeof showToast === 'function') showToast('PWA sync module is available when hosted over HTTPS (GitHub Pages).', false);
       return;
     }
+    const pwa=window.OpenMoneybookPWA;
+    if(pwa.getAuthStatus().spreadsheetId)return window.pwaReconnectAction();
+    const list=document.getElementById('pwaBookChoices');
+    list.replaceChildren();list.hidden=true;
     try {
-      if (typeof showToast === 'function') showToast('Connecting to your Google Sheets...');
-      await window.OpenMoneybookPWA.signIn(true);
-      window.refreshPwaSettingsUi();
-      if (typeof backgroundSync === 'function') backgroundSync(false);
+      const {email,books,limited}=await pwa.discoverBooks();
+      list.hidden=false;
+      list.textContent=email+' — '+(limited?'Drive search unavailable. Check Drive before creating a Sheet.':books.length?'Choose a workbook.':'No accessible workbook found.')+' For other Sheets use Option 2.';
+      const add=(label,action)=>{
+        const btn=document.createElement('button');
+        btn.type='button';btn.className='btn-outline btn-sm';btn.textContent=label;
+        btn.onclick=action;list.appendChild(btn);
+      };
+      for(const book of books)add(book.title+' ('+book.id+')',async()=>{
+        document.getElementById('pwaExistingSheetInput').value=book.id;
+        await window.pwaLinkExistingSheetAction(book.mode,email);
+      });
+      add('Create a new Sheet',()=>customConfirm('Create a separate empty workbook for '+email+'? Your previous data will stay in the original Sheet.',async()=>{
+        try{
+          await pwa.createFresh(email);
+          window.refreshPwaSettingsUi();
+          backgroundSync(false);
+        }catch(err){showToast(err.message,false);}
+      }));
+      add('Use another account',()=>{pwa.signOut();list.replaceChildren();list.hidden=true;window.refreshPwaSettingsUi();});
+      add('Cancel',()=>{list.replaceChildren();list.hidden=true;});
     } catch (err) {
       if (typeof showToast === 'function') showToast(err && err.message ? err.message : String(err), false);
     }
@@ -17843,7 +18088,16 @@ window.addEventListener('beforeunload', (e) => {
     window.openPwaDisconnectModal();
   };
 
-  window.pwaLinkExistingSheetAction = async function () {
+  window.pwaRelinkPreviousSheetAction = async function () {
+    if (!window.OpenMoneybookPWA || typeof window.OpenMoneybookPWA.getLastUnlinkedSheet !== 'function') return;
+    const prev = window.OpenMoneybookPWA.getLastUnlinkedSheet();
+    if (!prev || !prev.id) return;
+    const inp = document.getElementById('pwaExistingSheetInput');
+    if (inp) inp.value = prev.id;
+    await window.pwaLinkExistingSheetAction(prev.mode);
+  };
+
+  window.pwaLinkExistingSheetAction = async function (mode="existing",email="") {
     if (!window.OpenMoneybookPWA) return;
     const inp = document.getElementById('pwaExistingSheetInput');
     const raw = inp ? inp.value.trim() : '';
@@ -17852,11 +18106,11 @@ window.addEventListener('beforeunload', (e) => {
       return;
     }
     try {
-      await window.OpenMoneybookPWA.linkSpreadsheetById(raw);
+      await window.OpenMoneybookPWA.linkSpreadsheetById(raw,mode,email);
       if (inp) inp.value = '';
       window.refreshPwaSettingsUi();
       if (typeof backgroundSync === 'function') backgroundSync(false);
-      if (typeof showToast === 'function') showToast('Linked existing Google Sheet and synced!');
+      if (typeof showToast === 'function') showToast('Sheet linked. Loading records…');
     } catch (err) {
       const msg = (err && err.message) ? err.message : String(err);
       if ((err && err.code === 'EXISTING_SHEET_SCOPE_REQUIRED') || msg.includes('EXISTING_SHEET_SCOPE_REQUIRED') || msg.includes('Authorize Existing Sheet')) {
@@ -17874,17 +18128,20 @@ window.addEventListener('beforeunload', (e) => {
     if (!window.OpenMoneybookPWA || typeof window.OpenMoneybookPWA.signInWithLegacySheetsScope !== 'function') return;
     try {
       if (typeof showToast === 'function') showToast('Opening Google authorization for existing Sheet access...');
+      const input=document.getElementById('pwaExistingSheetInput');
+      const selected=input?.value.trim();
       await window.OpenMoneybookPWA.signInWithLegacySheetsScope();
+      if(input?.value.trim()!==selected)throw Error('Sheet selection changed. Check the URL before linking.');
       const box = document.getElementById('pwaLegacyScopeBox');
       if (box) box.style.display = 'none';
       const inp = document.getElementById('pwaExistingSheetInput');
-      if (inp && inp.value.trim()) {
+      if (inp && inp.value.trim() && !window.OpenMoneybookPWA.getAuthStatus().linked) {
         await window.OpenMoneybookPWA.linkSpreadsheetById(inp.value.trim());
         inp.value = '';
       }
       window.refreshPwaSettingsUi();
       if (typeof backgroundSync === 'function') backgroundSync(false);
-      if (typeof showToast === 'function') showToast('Existing Sheet access authorized and synced!');
+      if (typeof showToast === 'function') showToast('Access authorized. Loading records…');
     } catch (err) {
       if (typeof showToast === 'function') showToast(err && err.message ? err.message : String(err), false);
     }

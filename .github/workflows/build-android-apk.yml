@@ -1,9 +1,6 @@
 name: Build OpenMoneybook Android APK (with Home Screen Widgets)
 
 on:
-  push:
-    branches:
-      - "main"
   workflow_dispatch:
   workflow_call:
 
@@ -32,7 +29,7 @@ jobs:
       - name: Read APP_VERSION from Code.gs
         id: ver
         run: |
-          APP_VER=$(node -e 'const m=require("fs").readFileSync("Code.gs","utf8").match(/const\s+APP_VERSION\s*=\s*"([^"]+)"/); console.log(m?m[1]:"1.48");')
+          APP_VER=$(node -e 'const m=require("fs").readFileSync("Code.gs","utf8").match(/const\s+APP_VERSION\s*=\s*"([^"]+)"/); console.log(m?m[1]:"1.49.0");')
           echo "app_version=$APP_VER" >> "$GITHUB_OUTPUT"
           echo "Detected OpenMoneybook v$APP_VER"
 

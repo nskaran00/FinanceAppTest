@@ -1,9 +1,6 @@
 name: Build OpenMoneybook Windows Installer
 
 on:
-  push:
-    branches:
-      - "main"
   workflow_dispatch:
   workflow_call:
 
@@ -36,7 +33,7 @@ jobs:
         id: ver
         shell: bash
         run: |
-          APP_VER=$(node -e 'const m=require("fs").readFileSync("Code.gs","utf8").match(/const\s+APP_VERSION\s*=\s*"([^"]+)"/); console.log(m?m[1]:"1.48");')
+          APP_VER=$(node -e 'const m=require("fs").readFileSync("Code.gs","utf8").match(/const\s+APP_VERSION\s*=\s*"([^"]+)"/); console.log(m?m[1]:"1.49.0");')
           SEM_VER=$(node -e 'const p=process.argv[1].split("."); while(p.length<3) p.push("0"); console.log(p.slice(0,3).join("."));' "$APP_VER")
           echo "app_version=$APP_VER" >> "$GITHUB_OUTPUT"
           echo "sem_version=$SEM_VER" >> "$GITHUB_OUTPUT"
@@ -78,6 +75,7 @@ jobs:
             const conf = JSON.parse(fs.readFileSync("src-tauri/tauri.conf.json", "utf8"));
             conf.version = "${{ steps.ver.outputs.sem_version }}";
             conf.identifier = "org.openmoneybook.desktop";
+            conf.bundle.windows = {allowDowngrades:false,nsis:{installMode:"currentUser",template:"../scripts/installer.nsi"}};
             conf.app.withGlobalTauri = true;
             conf.app.windows[0].width = 1200;
             conf.app.windows[0].height = 800;

@@ -1,17 +1,17 @@
-# OpenMoneybook 1.48 release candidate verification
+# OpenMoneybook 1.49.0 release candidate verification
 
-**Decision for 1 January 2027** — Ready for a controlled trial with synthetic data. Public financial use still requires the live sign-offs in [the manual checklist](OpenMoneybook_1.48_Checklist.md). No personal Google workbook was accessed or changed.
+**Decision for 1 January 2027** — Ready for a controlled trial with synthetic data. Public financial use still requires the live sign-offs in [the manual checklist](OpenMoneybook_1.49.0_Checklist.md). No personal Google workbook was accessed or changed.
 
 ## Results from the source package
 
 | Check | Observed result | Coverage boundary |
 | --- | --- | --- |
 | Main suite | 360 of 360 checks passed in each of UTC, Asia/Kolkata and America/Los_Angeles. All three also passed with each of two simulated New Year clocks, for 3,240 passing executions. | 360 distinct regression checks, including source assertions. Some earlier implementation-specific expectations changed to exercise the new writer and setup. |
-| Queue and targeted regression suites | 12 queue tests and 21 remediation tests passed. | Mock Google Sheets transport, storage, service worker failure and simulated Windows and Android bridges. Each native test ran the hosted callback script and Web Crypto, including a previous-version token, profile restart, expiry, unexpected identity and sign-out. No real Google login. |
+| Queue and targeted regression suites | 17 queue and connection tests and 21 remediation tests passed. | Mock Google Sheets transport, storage, service worker failure and simulated Windows and Android bridges. Each native test ran the hosted callback script and Web Crypto, including a previous-version token, profile restart, expiry, unexpected identity and sign-out. No real Google login. |
 | Apps Script failure injection | 58 simulated before/after write interruptions. Six retained the original state, 52 reached the completed state after recovery, zero unexpected summaries. | Archive, approval, rename and deletion in an in-memory Sheet shim. Comparisons cover the selected ledger fields and receipts. |
 | Calculation checks | Passed in all three time zones. Six loan fixtures agreed in the client and Apps Script. The 1,000 shared bill, 400 own share and 600 reimbursement resulted in a 400 net cash decrease. | Seeded JPY, USD and KWD checks include 1,000 equal and 1,000 percentage allocations per currency plus 20 balance checkpoints per currency. No lender or market feed integration. |
-| Chromium | Four Selenium viewport checks passed at 1440×900, 768×1024, 390×844 and 320×568. A separate Playwright run passed all ten recovery checks. | Browser storage, local rollover, quota rollback, JSON save and restore, incomplete archive rejection, pending details, actual download, offline shell and a mocked Google reconnect followed by PIN unlock. Native save dialogs were not run. |
-| Accessibility | No rule violations reported by axe-core 4.10.3 on the 11 sampled tabs at widths 1440 and 390 in the default theme. | Automated scan of the visible state, with modal overlays closed. Small touch targets remain. Other themes, screen readers, full keyboard flows and zoom still require manual testing. |
+| Chromium | Four Selenium viewport checks passed at 1440×900, 768×1024, 390×844 and 320×568. A separate Playwright run passed 19 checks including mobile and desktop picker interactions and mocked native link opening. | Browser storage, local rollover, quota rollback, JSON save and restore, incomplete archive rejection, pending details, actual download, offline shell and a mocked Google reconnect followed by PIN unlock. Native save dialogs were not run. |
+| Accessibility | No rule violations reported by axe-core 4.10.3 on the 11 sampled tabs at widths 1440, 390 and 320 in the default theme. | Automated scan of the visible state, with modal overlays closed. Small touch targets remain. Other themes, screen readers, full keyboard flows and zoom still require manual testing. |
 | Build checks | Clean npm install, web bundle assembly, source syntax, shell syntax, five workflow files and JSON parsing passed. Android project generation, plugin injection, Capacitor sync, Tauri project generation, Rust injection and icon creation completed. | Linux, Node 24.24.0, Python 3.12 and headless Chromium 133. No Windows build environment, Android SDK, publisher credentials or connected devices. No installer compilation, signing, deployment or upgrade certification. |
 
 ## Capacity sample
@@ -20,10 +20,10 @@ The test creates synthetic expenses of 10 against an opening 2,000,000. These ar
 
 | Rows | Totals calculation | Final net worth |
 | ---: | ---: | ---: |
-| 1,000 | 5.67 ms | 1,990,000 |
-| 10,000 | 54.17 ms | 1,900,000 |
-| 50,000 | 301.48 ms | 1,500,000 |
-| 100,000 | 618.96 ms | 1,000,000 |
+| 1,000 | 6.07 ms | 1,990,000 |
+| 10,000 | 56.01 ms | 1,900,000 |
+| 50,000 | 312.62 ms | 1,500,000 |
+| 100,000 | 551.60 ms | 1,000,000 |
 
 The 100,000-row compact payload was 11,488,891 bytes. Full reads, large writes, temporary recovery sheets, local quotas and transaction limits can still be costly. Use a production-sized test copy on each target platform. Requests can fail if a spreadsheet lacks capacity for recovery copies.
 

@@ -616,7 +616,7 @@
   function extractSpreadsheetId(raw) {
     const s = String(raw || '').trim();
     if (!s) return '';
-    const m = s.match(/\/spreadsheets\/d\/([a-zA-Z0-9_-]{15,})/);
+    const m = s.match(/^https:\/\/docs\.google\.com\/spreadsheets\/(?:u\/\d+\/)?d\/([a-zA-Z0-9_-]{15,})(?:[/?#]|$)/i);
     if (m) return m[1];
     if (/^[a-zA-Z0-9_-]{15,}$/.test(s)) return s;
     return '';
@@ -659,7 +659,7 @@
     if (!isIsolatedNativeOrigin()) return;
     const value = !state.spreadsheetId || isSharedDeviceModeActive() ? '' : JSON.stringify({
       id:state.spreadsheetId, title:state.spreadsheetTitle, email:state.email, mode:state.linkMode,
-      client:getClientId(), redirect:getOAuthRedirectUri(), legacy:_useLegacySheetsScope,
+      client:getClientId(), customClient:!!localStorage.getItem(STORAGE_KEYS.CLIENT_ID), customRedirect:!!localStorage.getItem('omb_pwa_oauth_redirect'), redirect:getOAuthRedirectUri(), legacy:_useLegacySheetsScope,
       token:state.email ? state.accessToken : '', expires:state.tokenExpiresAt
     });
     vaultChain = vaultChain.then(()=>nativeVault(value)).then(()=>{vaultWarning='';}).catch(()=>{
@@ -674,8 +674,8 @@
       const saved = JSON.parse((await nativeVault()) || 'null');
       if (!saved) { if (state.spreadsheetId) await rememberConnection(); return; }
       if (!/^[\w-]+$/.test(saved.id) || (state.spreadsheetId && state.spreadsheetId!==saved.id)) return;
-      if (!getClientId() && saved.client) setClientId(saved.client);
-      if (!getOAuthRedirectUri() && saved.redirect) setOAuthRedirectUri(saved.redirect);
+      if (!state.spreadsheetId && saved.customClient && saved.client) setClientId(saved.client);
+      if (!state.spreadsheetId && saved.customRedirect && saved.redirect) setOAuthRedirectUri(saved.redirect);
       if (!state.spreadsheetId) {
         setSpreadsheetId(saved.id,saved.title); setLinkMode(saved.mode);
         _useLegacySheetsScope=!!saved.legacy;
@@ -1194,52 +1194,31 @@
 
     if (!allowCreate) throw new Error('No linked workbook. Connect Google Sheets first.');
     const targetName = getConfig().DEFAULT_SPREADSHEET_NAME || 'OpenMoneybook Ledger';
-    const sheetDefs = Object.keys(DEFAULT_HEADERS).map((title) => ({ properties: { title } }));
+    const sheetDefs = Object.entries(DEFAULT_HEADERS).map(([title,headers]) => ({
+      properties:{title}, data:[{rowData:[{values:headers.map(stringValue=>({userEnteredValue:{stringValue}}))}]}]
+    }));
     const created = await apiFetch('https://sheets.googleapis.com/v4/spreadsheets', {
       method: 'POST',
       body: JSON.stringify({ properties: { title: targetName }, sheets: sheetDefs })
     });
+    if (!created?.spreadsheetId) throw Error('Creation result unknown. Check Drive before retrying.');
     if (state.spreadsheetId) throw new Error('Workbook changed during creation');
     updateSheetIdMap(created);
     setSpreadsheetId(created.spreadsheetId, targetName);
-    const valueData = Object.keys(DEFAULT_HEADERS).map((name) => ({
-      range: "'" + name + "'!A1:" + colIndexToLetter(DEFAULT_HEADERS[name].length - 1) + '1',
-      values: [DEFAULT_HEADERS[name]]
-    }));
-    await apiFetch(
-      'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(created.spreadsheetId) + '/values:batchUpdate',
-      { method: 'POST', body: JSON.stringify({ valueInputOption: 'RAW', data: valueData }) }
-    );
+    // Grid headers are part of the create request. Metadata is only a discovery aid.
+    try {
+      await apiFetch('https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(created.spreadsheetId)+'?fields=id',{
+        method:'PATCH',body:JSON.stringify({appProperties:{openmoneybook:'ledger'}})
+      });
+    } catch (_) { global.showToast?.('Sheet created. Save its link for other devices.',false); }
     return created;
   }
 
-  async function ensureAllSheets(meta, initialize = false) {
+  async function ensureAllSheets(meta) {
     const existing = new Set((meta.sheets || []).map((s) => s.properties && s.properties.title));
     const missing = Object.keys(DEFAULT_HEADERS).filter((name) => !existing.has(name));
-    if (missing.length && (!initialize || missing.length !== Object.keys(DEFAULT_HEADERS).length))
+    if (missing.length)
       throw Error('SCHEMA_MISMATCH: Missing tabs ('+missing.join(', ')+'). Check the original Sheet and restore from a copy before continuing.');
-    if (missing.length > 0) {
-      const addReqs = missing.map((title) => ({ addSheet: { properties: { title } } }));
-      const batchRes = await apiFetch(
-        'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(state.spreadsheetId) + ':batchUpdate',
-        { method: 'POST', body: JSON.stringify({ requests: addReqs }) }
-      );
-      if (batchRes && Array.isArray(batchRes.replies)) {
-        batchRes.replies.forEach((r) => {
-          if (r && r.addSheet && r.addSheet.properties) {
-            state.sheetIdMap[r.addSheet.properties.title] = r.addSheet.properties.sheetId;
-          }
-        });
-      }
-      const valueData = missing.map((name) => ({
-        range: "'" + name + "'!A1:" + colIndexToLetter(DEFAULT_HEADERS[name].length - 1) + '1',
-        values: [DEFAULT_HEADERS[name]]
-      }));
-      await apiFetch(
-        'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(state.spreadsheetId) + '/values:batchUpdate',
-        { method: 'POST', body: JSON.stringify({ valueInputOption: 'RAW', data: valueData }) }
-      );
-    }
   }
 
   const DATE_COLUMNS = new Set(['Date', 'StartDate', 'AsOfDate', 'TargetDate', 'DeletedAt']);
@@ -1648,7 +1627,7 @@
         _compact: true,
         _appName: (typeof global.DEFAULT_APP_NAME === 'string' && global.DEFAULT_APP_NAME) || 'OpenMoneybook',
         _appSubtitle: (typeof global.DEFAULT_APP_SUBTITLE === 'string' && global.DEFAULT_APP_SUBTITLE) || 'Personal Finance & Freedom',
-        _appVersion: cfg.APP_VERSION || '1.48',
+        _appVersion: cfg.APP_VERSION || '1.49.0',
         _schemaVersion: '2.21',
         sheets: {},
         _sysInfo: {
@@ -3212,6 +3191,7 @@
     _deadLetterMem = [];
     if (typeof localStorage !== 'undefined') {
       Object.values(STORAGE_KEYS).forEach((k) => { try { localStorage.removeItem(k); } catch (e) {} });
+      for(const key of ['omb_pwa_last_sheet_id','omb_pwa_last_sheet_title','omb_pwa_last_mode'])localStorage.removeItem(key);
       try { localStorage.removeItem('omb_offline_outbox_v1'); } catch (e) {}
       try { localStorage.removeItem('omb_pwa_legacy_scope'); } catch (e) {}
     }
@@ -3222,7 +3202,59 @@
     return cleared;
   }
 
+  let connecting=false;
+  async function exclusiveConnect(task) {
+    if(connecting) throw Error('Connection already in progress.');
+    connecting=true;
+    try {return await task();} finally {connecting=false;}
+  }
+  function lastBook() {
+    if(isSharedDeviceModeActive())return null;
+    const id=localStorage.getItem('omb_pwa_last_sheet_id');
+    if(!id)return null;
+    return {id,title:localStorage.getItem('omb_pwa_last_sheet_title')||'Previous Sheet',
+      mode:localStorage.getItem('omb_pwa_last_mode')||'existing'};
+  }
+  async function discoverBooks(){
+    if(state.spreadsheetId)throw Error('Reconnect the linked workbook first.');
+    await requestAccessToken(true);
+    const email=await fetchUserEmail();
+    const books=new Map(),previous=lastBook();
+    if(previous && localStorage.getItem('omb_owner_'+previous.id)===email)books.set(previous.id,previous);
+    let page='';
+    do{
+      const q="trashed=false and mimeType='application/vnd.google-apps.spreadsheet' and (appProperties has { key='openmoneybook' and value='ledger' } or name='OpenMoneybook Ledger')";
+      let listing;
+      try{listing=await apiFetch('https://www.googleapis.com/drive/v3/files?q='+encodeURIComponent(q)+
+        '&fields=nextPageToken,incompleteSearch,files(id,name,appProperties)&pageSize=100'+(page?'&pageToken='+encodeURIComponent(page):''),{method:'GET'});
+      }catch(err){
+        if(err.httpStatus===403 && state.email===email && !state.spreadsheetId)
+          return {email,books:[...books.values()],limited:true};
+        throw err;
+      }
+      if(state.email!==email||state.spreadsheetId||listing.incompleteSearch||!Array.isArray(listing.files))
+        throw Error('Unable to verify existing workbooks. Retry or use Option 2.');
+      for(const f of listing.files){
+        const owner=localStorage.getItem('omb_owner_'+f.id);
+        if(f.id&&(!owner||owner===email)&&!books.has(f.id))books.set(f.id,{id:f.id,title:f.name,mode:f.appProperties?.openmoneybook==='ledger'?'fresh':'existing'});
+      }
+      page=listing.nextPageToken;
+    }while(page);
+    return {email,books:[...books.values()]};
+  }
+
   global.OpenMoneybookPWA = {
+    getLastUnlinkedSheet:lastBook,
+    discoverBooks:()=>exclusiveConnect(discoverBooks),
+    createFresh:email=>exclusiveConnect(async()=>{
+      if(!email||state.email!==email||state.spreadsheetId||!state.accessToken)throw Error('Reconnect before creating a workbook.');
+      if(await fetchUserEmail()!==email)throw Error('Account changed during creation.');
+      await findOrCreateSpreadsheet(true);
+      setLinkMode('fresh');
+      await confirmBinding();
+      installBridge();
+      return global.OpenMoneybookPWA.getAuthStatus();
+    }),
     isPwaMode: () => true,
     isConnected: () => Boolean(state.accessToken && state.spreadsheetId && global.google && global.google.script && global.google.script.run && global.google.script.run.__isPwaBridge),
     getOfflineQueue: activeQueue,
@@ -3262,7 +3294,7 @@
     flushOfflineQueue,
     exportQueuedBackup: () => JSON.stringify({
       exportedAt: new Date().toISOString(),
-      appVersion: getConfig().APP_VERSION || '1.48',
+      appVersion: getConfig().APP_VERSION || '1.49.0',
       queuedOperations: activeQueue().filter(x=>!internalOnly(x.method)),
       failedOperations: activeFailures()
     }, null, 2),
@@ -3292,6 +3324,7 @@
       try {
         if (typeof localStorage !== 'undefined') {
           if (enabled) {
+            for(const key of ['omb_pwa_last_sheet_id','omb_pwa_last_sheet_title','omb_pwa_last_mode'])localStorage.removeItem(key);
             localStorage.setItem('omb_shared_device_mode', 'true');
             localStorage.removeItem(STORAGE_KEYS.TOKEN);
             localStorage.removeItem(STORAGE_KEYS.TOKEN_EXP);
@@ -3338,9 +3371,8 @@
       clearPersistedToken();
       await requestAccessToken(true, true);
       await fetchUserEmail();
-      if (state.spreadsheetId) {
-        await findOrCreateSpreadsheet();
-      }
+      if (!state.spreadsheetId) return global.OpenMoneybookPWA.getAuthStatus();
+      await findOrCreateSpreadsheet();
       await confirmBinding();
       installBridge();
       try { await flushOfflineQueue(); } catch (e) {}
@@ -3351,17 +3383,26 @@
       await requestAccessToken(interactive);
       await fetchUserEmail();
       if (priorBook !== state.spreadsheetId) throw new Error('Workbook changed during sign-in');
-      await findOrCreateSpreadsheet(!priorBook);
+      await findOrCreateSpreadsheet(false);
       if (state.linkMode !== 'existing') setLinkMode('fresh');
       await confirmBinding();
       installBridge();
       try { await flushOfflineQueue(); } catch (e) {}
       return global.OpenMoneybookPWA.getAuthStatus();
     },
-    async linkSpreadsheetById(rawInput) {
+    async linkSpreadsheetById(rawInput,mode='existing',expectedEmail='') {
+      return exclusiveConnect(async()=>{
+      if(state.spreadsheetId)throw Error('Unlink the current Sheet before switching.');
       const id = extractSpreadsheetId(rawInput);
       if (!id) throw new Error('Please enter a valid Google Sheets URL or Spreadsheet ID.');
-      if (!state.accessToken) await requestAccessToken(true);
+      await requestAccessToken(true);
+      const verifiedEmail=await fetchUserEmail();
+      const owner=localStorage.getItem('omb_owner_'+id);
+      if((expectedEmail && expectedEmail!==verifiedEmail)||(owner&&owner.toLowerCase()!==verifiedEmail)){
+        state.accessToken='';state.tokenExpiresAt=0;clearPersistedToken();
+        state.email='';localStorage.removeItem(STORAGE_KEYS.EMAIL);
+        throw Error('Reconnect using the original account. No data sent.');
+      }
       let meta;
       try {
         meta = await apiFetch(
@@ -3369,23 +3410,32 @@
           { method: 'GET' }
         );
       } catch (e) {
-        if (e && e.httpStatus === 403 && !_useLegacySheetsScope) {
+        if (e && [403,404].includes(e.httpStatus) && !_useLegacySheetsScope) {
           throw makeApiError(
-            'EXISTING_SHEET_SCOPE_REQUIRED: Strict single-file (drive.file) permission cannot open a pre-existing Sheet created outside this app. Click "Authorize Existing Sheet" in Settings -> Cloud & Sync to grant access, or create a new app-managed Sheet.',
+            'EXISTING_SHEET_SCOPE_REQUIRED: Check the URL and signed-in account. The file may be missing or inaccessible with drive.file. Click "Authorize Existing Sheet" in Settings -> Cloud & Sync to grant access, or create a new app-managed Sheet.',
             403,
             'EXISTING_SHEET_SCOPE_REQUIRED'
           );
         }
         throw e;
       }
-      if (!state.email || (localStorage.getItem('omb_owner_'+id) && localStorage.getItem('omb_owner_'+id)!==state.email)) throw Error('Reconnect using the original account.');
+      if(state.spreadsheetId || verifiedEmail!==state.email)throw Error('Connection changed before linking.');
+      const names=Object.keys(DEFAULT_HEADERS);
+      const titles=new Set((meta.sheets||[]).map(x=>x.properties.title));
+      if(names.some(name=>!titles.has(name))||[...titles].some(name=>name.startsWith(SAFETY)))
+        throw Error('Check the workbook. A required tab is missing or recovery is pending. No changes made.');
+      const ranges=names.map(n=>'ranges='+encodeURIComponent(n+'!1:1')).join('&');
+      const headerCheck=await apiFetch('https://sheets.googleapis.com/v4/spreadsheets/'+encodeURIComponent(id)+'/values:batchGet?'+ranges,{method:'GET'});
+      if(names.some((n,i)=>DEFAULT_HEADERS[n].some((h,j)=>headerCheck.valueRanges?.[i]?.values?.[0]?.[j]!==h)))
+        throw Error('Check workbook headers. Select a compatible OpenMoneybook Sheet.');
+      if(state.spreadsheetId||verifiedEmail!==state.email)throw Error('Connection changed during verification.');
       if (meta.spreadsheetId !== id) throw Error('Could not verify the selected workbook');
       const previous = {...state, sheetIdMap:{...state.sheetIdMap}};
       try {
         setSpreadsheetId(id, meta.properties && meta.properties.title);
-        setLinkMode('existing');
+        setLinkMode(mode==='fresh'?'fresh':'existing');
         updateSheetIdMap(meta);
-        await ensureAllSheets(meta,true);
+        await ensureAllSheets(meta);
       } catch(err) {
         setSpreadsheetId(previous.spreadsheetId, previous.spreadsheetTitle);
         setLinkMode(previous.linkMode);
@@ -3396,8 +3446,14 @@
       installBridge();
       try { await flushOfflineQueue(); } catch (e) {}
       return global.OpenMoneybookPWA.getAuthStatus();
+      });
     },
     unlinkSpreadsheet() {
+      if(state.spreadsheetId&&!isSharedDeviceModeActive()){
+        localStorage.setItem('omb_pwa_last_sheet_id',state.spreadsheetId);
+        localStorage.setItem('omb_pwa_last_sheet_title',state.spreadsheetTitle||'Previous Sheet');
+        localStorage.setItem('omb_pwa_last_mode',state.linkMode||'existing');
+      }
       setSpreadsheetId('', '');
       setLinkMode('');
       rememberConnection();

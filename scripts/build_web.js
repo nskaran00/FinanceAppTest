@@ -25,7 +25,7 @@ const pick = (name, fallback) => {
 
 const appName = pick('APP_NAME', 'OpenMoneybook');
 const appSubtitle = pick('APP_SUBTITLE', 'Personal Finance & Freedom');
-const appVersion = pick('APP_VERSION', '1.48');
+const appVersion = pick('APP_VERSION', '1.49.0');
 
 const cspPolicy = [
   "default-src 'self'",

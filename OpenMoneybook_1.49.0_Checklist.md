@@ -1,6 +1,6 @@
-# OpenMoneybook v1.48 manual verification checklist
+# OpenMoneybook v1.49.0 manual verification checklist
 
-**Start here.** Use this checklist with the v1.48 release candidate built from v1.47. Do the first ten checks on a disposable copy. Save the detailed audit table for the second round. No check below has been signed off on your devices or live account.
+**Start here.** Use this checklist with the v1.49.0 release candidate with the v1.47 or v1.48 upgrade path. Do the first ten checks on a disposable copy. Save the detailed audit table for the second round. No check below has been signed off on your devices or live account.
 
 Test date __________  Tester __________  Build / commit __________
 
@@ -27,6 +27,18 @@ Mark a box only after checking the actual Sheet as well as the app.
 - [ ] **10. Prove recovery.** After synchronization, use Help & DB → Ledger backup (.JSON). Open a separate, unlinked Local Sandbox. Use Import / Restore and confirm. Check row counts, Bank, archived years and three representative IDs. This replaces the sandbox. Never import into your only local copy. Repeat with one archive removed from a disposable JSON copy. The restore must stop without changing the sandbox.
 
 **Pass condition for the first round** — Same workbook, same account, correct balances and no unexplained pending entries on either device. A renewed Google login can be required after token expiry, loss of stored credentials, changed permissions or Shared Device Mode. It must not force you to locate the workbook again when its binding survives. If v1.47 already lost the binding before this upgrade, use the recorded ID to link once. A protected backup starts only after a successful save by this version.
+
+## New in v1.49.0
+
+Use disposable workbooks. If you already see several copies, identify the correct workbook by its ID and transaction history. Keep every copy until the records have been reconciled.
+
+- [ ] **Connect without creating.** Record the number of files in Drive. Choose Connect Google Sheets, then Cancel. The file count stays unchanged. Confirm a new Sheet once and check the nine tabs and headers. A repeated click must not create a second file.
+- [ ] **Recover the original.** Save the URL, rename the test Sheet, unlink and choose the previous workbook. Check its ID and original records. Try a second profile with several identically named files. Confirm the app waits for a selection. Use Option 2 if restricted Drive access hides the original.
+- [ ] **Link by URL and ID.** In Option 2 paste the original URL while signed out. Choose the original Google account. Repeat with just the ID after unlinking. Reject an unrelated file, an invalid URL and a different account previously unassociated with this device's bound workbook. Confirm no new tabs or rows appeared in either file.
+- [ ] **Check controls.** With either mode active, the URL input and Link Sheet button should be disabled. On unlink they should become available again. The URL field should have rounded corners, follow the theme and fit the phone screen.
+- [ ] **Open Sheet.** Check the browser, Android and Windows with both modes. Verify the actual ID opened. With direct access enabled, check Open Core Database too.
+- [ ] **Custom accent.** Use the current color circle on desktop and a phone. Drag the header, toggle Peek, try the hue and shade controls, enter #475AE6 and cancel. The original color should return. Repeat with Apply Color, save preferences and reopen. Test a narrow screen and rotation.
+- [ ] **Source and binaries.** Confirm the CI browser test loads a local HTTP manifest without severe errors. Verify APK, EXE, MSI, Web ZIP, Source ZIP and SHA256SUMS. Compare the release commit to the successful run. Extract the named Source ZIP and check that Index.html and .github are directly at the root. A repeated version must leave the release unchanged.
 
 ## What to do when something is pending
 
@@ -89,7 +101,7 @@ The checkboxes are for the person performing the manual test. “Implemented” 
 | ☐ OM-30 | Contrast and keyboard access · Partial | Tab through investment legends and History. Scroll with the keyboard. Repeat in light and dark themes, at 200% zoom and with your screen reader. Confirm legibility and no hidden actions. |
 | ☐ OM-31 | New Year boundary · Implemented | Use the clock and timezone commands in TEST_RESULTS.md. Closing eligibility should follow the workbook year. A new calendar year in another timezone must not invalidate the fixture. |
 | ☐ OM-32 | Duplicate audit history · Live test | Interrupt a deletion or account rename and then resume. Compare history IDs and raw records. Expect one receipt per completed operation. Check tests/gas_interruptions.js for repeatable timing. |
-| ☐ OM-33 | Joint release workflow · Partial | Inspect a test tag build. Confirm the same commit, version, installer signatures and SHA256SUMS for Android and Windows. A version mismatch or missing signing material must block the draft. Review generated native dependencies separately. |
+| ☐ OM-33 | Joint release workflow · Partial | Inspect the main branch run. Confirm the same commit, version, signatures and SHA256SUMS. Unsigned Windows or debug Android builds must be marked as a prerelease. Review generated dependencies separately. |
 | ☐ OM-34 | Complete offline update · Live test | With an existing test PWA cached, withhold sheets-api.js in a staging deployment. The broken update must not replace the previous shell. Restore the file, update, restart offline and confirm the displayed version. |
 | ☐ OM-35 | Large ledgers · Partial | Use a synthetic workbook near your expected size. Time cold start, refresh, edit and reopen on both target devices. Compare complete ID sets and totals. Stop if truncated, timed out or impractically slow. A 100,000-row in-memory benchmark does not establish a supported device limit. |
 | ☐ OM-36 | Release and privacy documentation · Implemented | Compare each requested scope, local storage warning, backup type, build version and update step with the guides. Verify a fresh setup from the extracted source using no maintainer-only files. |

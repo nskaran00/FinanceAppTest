@@ -327,4 +327,31 @@ public class OpenMoneybookWidgetPlugin extends Plugin {
         destroyRecognizerLocked();
         super.handleOnDestroy();
     }
+    @PluginMethod
+    public void openExternalUrl(PluginCall call) {
+        String url = call.getString("url", "");
+        boolean allowed = url != null && (
+            url.matches("https://docs[.]google[.]com/spreadsheets/d/[A-Za-z0-9_-]+/edit") ||
+            url.startsWith("https://github.com/nskaran00/FinanceAppTest/releases/tag/")
+        );
+        if (!allowed) {
+            call.reject("Unsupported external URL");
+            return;
+        }
+        Activity activity = getActivity();
+        if (activity == null) {
+            call.reject("Activity unavailable");
+            return;
+        }
+        activity.runOnUiThread(() -> {
+            try {
+                Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                activity.startActivity(intent);
+                call.resolve();
+            } catch (Exception e) {
+                call.reject("Failed to open URL: " + e.getMessage());
+            }
+        });
+    }
 }

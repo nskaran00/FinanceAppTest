@@ -19,6 +19,39 @@ with sync_playwright() as pw:
     print('PASS',name)
  p.on('pageerror',lambda e:print('page error',e))
  p.goto(url);p.wait_for_timeout(900)
+ for width in (390,1280):
+    p.set_viewport_size({'width':width,'height':844})
+    p.evaluate('document.querySelector("#accentPickerBtn").click()')
+    head=p.locator('#accentPickerModal .modal-header')
+    rect=head.bounding_box()
+    x,y=rect['x']+25,rect['y']+12
+    p.mouse.move(x,y);p.mouse.down();p.mouse.move(x,y+35,steps=5);p.mouse.up()
+    check('draggable picker '+str(width),head.bounding_box()['y']>rect['y']+20,True)
+    p.locator('#accentPickerModal .modal-peek-btn').click()
+    check('peek toggles',p.locator('#accentPickerModal.modal-peek').count(),0)
+    p.locator('#cpHexInput').fill('#475AE6')
+    p.locator('#cpApplyBtn').click()
+    check('apply picker',p.locator('#cfgColor').input_value().lower(),'#475ae6')
+    p.evaluate('document.querySelector("#accentPickerBtn").click()')
+    p.locator('#cpHueBar').click()
+    p.keyboard.press('Escape')
+    check('cancel preview',p.evaluate("document.documentElement.style.getPropertyValue('--brand-accent').toLowerCase()"),'#475ae6')
+ check('both link modes and native open',p.evaluate("""async()=>{
+   const app=window.OpenMoneybookPWA, original=app.getAuthStatus, out=[];
+   const url='https://docs.google.com/spreadsheets/d/testBook123456789/edit';
+   for (const mode of ['fresh','existing']){
+     app.getAuthStatus=()=>({spreadsheetId:'testBook123456789',spreadsheetUrl:url,linkMode:mode,connected:true});
+     refreshPwaSettingsUi();
+     out.push(['btnPwaSignIn','btnPwaLinkExisting','pwaExistingSheetInput'].every(id=>document.getElementById(id).disabled));
+     if(mode==='fresh')window.__TAURI_INTERNALS__={invoke:async (fn,o)=>out.push(fn==='open_moneybook_page'&&o.url===url)};
+     else window.Capacitor={Plugins:{OpenMoneybookWidget:{openExternalUrl:async o=>out.push(o.url===url)}}};
+     document.getElementById('btnPwaOpenSheet').click();
+     delete window.__TAURI_INTERNALS__;delete window.Capacitor;
+   }
+   app.getAuthStatus=original;refreshPwaSettingsUi();
+   out.push(!document.getElementById('pwaExistingSheetInput').disabled&&document.getElementById('pwaExistingSheetInput').value==='');
+   return out;
+ }"""),[True]*5)
  check('before reload',p.evaluate("""()=>{db.Transactions=[{TransactionID:'OLD',Date:'2024-03-01',Type:'EXPENSE',Category:'Food',Amount:100,SourceAccount:'Bank'}];db.Accounts=[{AccountID:'A',AccountName:'Bank',InitialBalance:1000}];db.Liabilities=[];db.Splits=[];db.Investments=[];db._sysInfo={archivedYears:[]};window.customConfirm=(m,f)=>f();let e=document.getElementById('archiveCutoffYear');e.innerHTML='<option value="2025">2025</option>';e.value='2025';runAnnualArchive();return [db.Transactions.length,db.Accounts[0].InitialBalance,db._sysInfo.archivedYears,db._sandboxArchives?.[2024]?.length,JSON.parse(localStorage.FINANCE_FREEDOM_SANDBOX_DB_V12)._sandboxArchives?.[2024]?.length]}"""),[0,900,[2024],1,1])
  p.reload();p.wait_for_timeout(800)
  check('reloaded',p.evaluate("""()=>[db.Transactions.length,db.Accounts[0].InitialBalance,db._sysInfo.archivedYears,getTransactionsForYearView(2024).length,JSON.parse(localStorage.FINANCE_FREEDOM_SANDBOX_DB_V12)._sandboxArchives?.[2024]?.length]"""),[0,900,[2024],1,1])

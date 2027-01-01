@@ -1,45 +1,111 @@
-name: Assemble verified release candidate
+name: Verify and release OpenMoneybook
 on:
   push:
-    tags: ['v*']
+    branches: [main]
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: candidate-${{ github.ref }}
+  group: openmoneybook-release
   cancel-in-progress: false
 jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/ci.yml
+  version:
+    needs: verify
+    runs-on: ubuntu-latest
+    outputs:
+      available: ${{ steps.check.outputs.available }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Require a new tag before deployment
+        id: check
+        run: |
+          set -euo pipefail
+          VERSION=$(node -p "require('./package.json').version")
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          grep -Fq "const APP_VERSION = \"$VERSION\";" Code.gs
+          existing=$(git ls-remote --refs origin "refs/tags/v$VERSION")
+          if [[ -n "$existing" ]]; then
+            echo "::warning::v$VERSION already exists. Bump the patch version before deployment."
+            echo "available=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          fi
   android:
+    needs: version
+    if: needs.version.outputs.available == 'true'
     uses: ./.github/workflows/build-android-apk.yml
     secrets: inherit
   windows:
+    needs: version
+    if: needs.version.outputs.available == 'true'
     uses: ./.github/workflows/build-windows.yml
     secrets: inherit
-  candidate:
-    needs: [android, windows]
+  pages:
+    needs: [verify, android, windows]
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/deploy-pages.yml
+  publish:
+    needs: [verify, android, windows, pages]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+          package-manager-cache: false
       - uses: actions/download-artifact@v5
         with:
+          pattern: OpenMoneybook-v*
           path: packages
           merge-multiple: true
-      - name: Check tag and artifacts
+      - name: Match source and installers to one commit
         env:
-          WIN_CERT: ${{ secrets.WINDOWS_PFX_BASE64 != '' }}
+          WIN_SIGNED: ${{ secrets.WINDOWS_PFX_BASE64 != '' }}
         run: |
-          VERSION=$(node -p "require('./package.json').version.replace(/\.0$/,'')")
-          test "$GITHUB_REF_NAME" = "v$VERSION"
-          test "$WIN_CERT" = true
-          cd packages
-          test -f "OpenMoneybook-v$VERSION-Android.apk"
-          test -f "OpenMoneybook-v$VERSION-Windows-Setup.exe"
-          test -f "OpenMoneybook-v$VERSION-Windows.msi"
-          sha256sum *.apk *.msi *.exe > SHA256SUMS
-      - uses: softprops/action-gh-release@v2
-        with:
-          draft: true
-          prerelease: true
-          make_latest: false
-          files: packages/*
+          set -euo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund
+          VERSION=$(node -p "require('./package.json').version")
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          grep -Fq "const APP_VERSION = \"$VERSION\";" Code.gs
+          echo "TAG=v$VERSION" >> "$GITHUB_ENV"
+          prefix=OpenMoneybook-v$VERSION
+          test -s "packages/$prefix-Windows-Setup.exe"
+          test -s "packages/$prefix-Windows.msi"
+          echo "Built from $GITHUB_SHA. Use $prefix-Source.zip to extract directly into the repository root." > notes.md
+          channel=stable
+          if ! test -s "packages/$prefix-Android.apk"; then
+            test -s "packages/$prefix-Android-debug.apk"
+            echo "Test-only debug APK. Do not uninstall your existing app or use this APK for upgrades." >> notes.md
+            channel=test
+          fi
+          if [[ "$WIN_SIGNED" != true ]]; then
+            echo "Unsigned Windows test installers." >> notes.md
+            channel=test
+          fi
+          echo "CHANNEL=$channel" >> "$GITHUB_ENV"
+          git archive --format=zip -o "packages/$prefix-Source.zip" "$GITHUB_SHA"
+          node scripts/build_web.js _site "${GITHUB_SHA::8}"
+          (cd _site && zip -qr "../packages/$prefix-Web.zip" .)
+          (cd packages && sha256sum *.apk *.msi *.exe *.zip > SHA256SUMS)
+      - name: Publish a new version without moving an existing tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --silent 2>/dev/null; then
+            echo "::notice::$TAG is already tagged. Bump the version to publish new changes."
+            exit 0
+          fi
+          flags=(--latest)
+          if [[ "$CHANNEL" == test ]]; then flags=(--prerelease --latest=false); fi
+          gh release create "$TAG" packages/* --target "$GITHUB_SHA" --title "OpenMoneybook $TAG" --notes-file notes.md "${flags[@]}"

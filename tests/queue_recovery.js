@@ -72,8 +72,10 @@ test('fresh start cannot attach a same-title file',async()=>{
     return {spreadsheetId:'new',sheets:[]};
   });
   h.state.spreadsheetId='';
-  await h.app.signIn(true);
-  assert.equal(lookedUp,false);
+  const choices=await h.app.discoverBooks();
+  assert.equal(lookedUp,true);
+  assert.equal(h.state.spreadsheetId,'');
+  await h.app.createFresh(choices.email);
   assert.equal(h.state.spreadsheetId,'new');
 });
 for (const op of ['updateRecord','deleteRecord']) test(op+' stops if row changes after initial read',async()=>{
@@ -101,4 +103,67 @@ test('an update waits for explicit activation when a worker is active',async()=>
 test('recovery sign-in refuses to open a new workbook if the link changed',async()=>{
   const h=fakeCloud(()=>{h.state.spreadsheetId='other';return {spreadsheetId:'other',sheets:[]};});
   await assert.rejects(h.app.signIn(true),/Workbook changed/);
+});
+
+const book='existing_ledger_123456789';
+const headers=vm.runInNewContext('('+source.split('const DEFAULT_HEADERS = ')[1].split(';')[0]+')');
+function linkFixture({email='owner@example.invalid',bad=false,unrelated=false}={}){
+  const calls=[], data={['omb_owner_'+book]:'owner@example.invalid'};
+  const h=boot(data,false,async(url,opts)=>{
+    calls.push([url,opts.method]);
+    const body=url.includes('/userinfo')?{email,email_verified:true}:
+      url.includes('/drive/v3/files')?{files:[]}:
+      url.includes('values:batchGet')?{valueRanges:Object.values(headers).map(row=>({values:[bad?['Wrong']:row]}))}:
+      {spreadsheetId:book,properties:{title:'Renamed'},sheets:unrelated?[]:Object.keys(headers).map((title,sheetId)=>({properties:{title,sheetId}}))};
+    return {ok:true,status:200,text:async()=>JSON.stringify(body)};
+  });
+  Object.assign(h.state,{spreadsheetId:'',email:'',accessToken:'test',tokenExpiresAt:Date.now()+3600000});
+  return {...h,calls,data};
+}
+test('Option 2 verifies identity before linking, remembers renamed workbook and never creates on rediscovery',async()=>{
+  const h=linkFixture();
+  await h.app.linkSpreadsheetById('https://docs.google.com/spreadsheets/d/'+book+'/edit#gid=5');
+  assert.equal(h.app.getAuthStatus().linkMode,'existing');
+  assert.equal(h.app.getAuthStatus().spreadsheetId,book);
+  assert.match(h.calls[0][0],/userinfo/);
+  await assert.rejects(h.app.createFresh(h.state.email),/Reconnect/);
+  h.app.unlinkSpreadsheet();
+  const result=await h.app.discoverBooks();
+  assert.equal(result.books[0].id,book);
+  assert.equal(result.books[0].title,'Renamed');
+  assert(h.calls.every(([,method])=>method==='GET'));
+});
+test('Option 2 rejects a different email before accessing the workbook and resets login hint',async()=>{
+  const h=linkFixture({email:'other@example.invalid'});
+  await assert.rejects(h.app.linkSpreadsheetById(book),/original account/);
+  assert.equal(h.calls.length,1);
+  assert.equal(h.state.accessToken,'');
+  assert.equal(h.state.email,'');
+  assert.equal(h.state.spreadsheetId,'');
+});
+for(const flag of ['unrelated','bad'])test('Option 2 refuses '+flag+' schema without modifying the file',async()=>{
+  const h=linkFixture({[flag]:true});
+  await assert.rejects(h.app.linkSpreadsheetById(book),/required tab|headers/);
+  assert.equal(h.state.spreadsheetId,'');
+  assert(h.calls.every(([,method])=>method==='GET'));
+});
+test('Creation writes all header rows once and concurrent clicks cannot create duplicates',async()=>{
+  let posts=0;
+  const h=fakeCloud((url,opts)=>{
+    if(opts.method==='POST'){
+      posts++;
+      const tabs=JSON.parse(opts.body).sheets;
+      assert.equal(tabs.length,9);
+      for(const t of tabs)assert.deepEqual(t.data[0].rowData[0].values.map(c=>c.userEnteredValue.stringValue),Array.from(headers[t.properties.title]));
+      return {spreadsheetId:book,sheets:tabs};
+    }
+    return {files:[]};
+  });
+  h.state.spreadsheetId='';
+  const {email}=await h.app.discoverBooks();
+  const first=h.app.createFresh(email);
+  await assert.rejects(h.app.createFresh(email),/in progress/);
+  await first;
+  assert.equal(posts,1);
+  assert.equal(h.app.getAuthStatus().linkMode,'fresh');
 });

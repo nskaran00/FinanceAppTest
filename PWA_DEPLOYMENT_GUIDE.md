@@ -1,6 +1,6 @@
 # Deployment and in-place upgrades
 
-This release candidate uses the v1.47 workbook layout. Run [the manual checks](OpenMoneybook_1.48_Checklist.md) on a copy first. Do not point a test build at your only production workbook.
+This release candidate uses the v1.47 workbook layout. Run [the manual checks](OpenMoneybook_1.49.0_Checklist.md) on a copy first. Do not point a test build at your only production workbook.
 
 ## 1. Preserve continuity
 
@@ -30,10 +30,16 @@ The source uses generated wrappers. The workflow files specify all build command
 
 | Platform | Workflow and identity | Required for the upgrade test |
 | --- | --- | --- |
-| Android | build-android-apk.yml with org.openmoneybook.app, version code 14800 | Provide the original ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD as restricted secrets. Without them the output is a debug APK. Confirm the original signing certificate before installing over the old app. |
-| Windows | build-windows.yml with org.openmoneybook.desktop, version 1.48.0 | Use the same publisher, Windows account, install scope and installer family. Provide WINDOWS_PFX_BASE64 and WINDOWS_PFX_PASSWORD for signed installers. Test EXE over EXE and MSI over MSI on separate test profiles. |
+| Android | build-android-apk.yml with org.openmoneybook.app, version code 14900 | Provide the original ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD as restricted secrets. Without them the output is a debug APK. Confirm the original signing certificate before installing over the old app. |
+| Windows | build-windows.yml with org.openmoneybook.desktop, version 1.49.0 | Use the same publisher, Windows account, install scope and installer family. Provide WINDOWS_PFX_BASE64 and WINDOWS_PFX_PASSWORD for signed installers. Test EXE over EXE and MSI over MSI on separate test profiles. |
 
-The workflows run on main or manual dispatch. A v1.48 tag invokes the combined release workflow. Its candidate job expects the signed Android filename, the Windows signing configuration and both installer files. It creates checksums and a draft prerelease. Verify publisher identity, artifact contents and upgrade behavior independently before any publishing decision. The signing jobs need access to trusted code only. Do not distribute debug APKs as upgrade builds.
+Upload the entire extracted source tree including .github/workflows in one commit. Select GitHub Actions as the Pages source. A push to main or a manual run of Verify and release OpenMoneybook on main runs the tests, checks for an unused version, builds both installers, deploys Pages and publishes a release. The repository must allow the workflow to write releases and deploy Pages. Standalone installer runs only build artifacts.
+
+The release job publishes a prerelease if Android uses a debug key or the Windows signing certificate is absent. These files are for testing only. With signing configured it publishes a regular release automatically. Use a staging repository or branch and manual installer workflows to qualify updates first. Never replace an existing Android signing key to resolve a failed upgrade. An older debug build signed by a missing temporary key cannot be upgraded in place with a different key.
+
+The Windows EXE detects an older compatible NSIS installation and skips the uninstall choice. Keep the same installation directory. If an MSI installation is detected use the MSI instead. Windows Installer may replace old program files during an MSI upgrade. Test both paths independently and keep local data and user profiles intact.
+
+Use OpenMoneybook-v1.49.0-Source.zip from Assets for the flat archive. GitHub's automatic source downloads follow the release tag. Replacing an installer under an older tag can leave those downloads pointing at earlier code. This workflow keeps existing tags unchanged and skips automatic builds and deployment for an already tagged version. Use a new patch version for each change, including fixes. Keep Code.gs, the Index.html fallback, pwa-config.js, sw.js, package metadata, fallbacks, documentation and version assertions consistent. Verify checksums after downloading.
 
 ## 4. Understand reconnect behavior
 
