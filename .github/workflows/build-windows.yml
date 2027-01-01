@@ -33,7 +33,7 @@ jobs:
         id: ver
         shell: bash
         run: |
-          APP_VER=$(node -e 'const m=require("fs").readFileSync("Code.gs","utf8").match(/const\s+APP_VERSION\s*=\s*"([^"]+)"/); console.log(m?m[1]:"1.49.0");')
+          APP_VER=$(node -e 'const m=require("fs").readFileSync("Code.gs","utf8").match(/const\s+APP_VERSION\s*=\s*"([^"]+)"/); console.log(m?m[1]:"1.49.1");')
           SEM_VER=$(node -e 'const p=process.argv[1].split("."); while(p.length<3) p.push("0"); console.log(p.slice(0,3).join("."));' "$APP_VER")
           echo "app_version=$APP_VER" >> "$GITHUB_OUTPUT"
           echo "sem_version=$SEM_VER" >> "$GITHUB_OUTPUT"
@@ -100,6 +100,20 @@ jobs:
           test -f "$NSIS_EXE" && cp "$NSIS_EXE" "release-files/OpenMoneybook-v${VER}-Windows-Setup.exe"
           test -f "$MSI_FILE" && cp "$MSI_FILE" "release-files/OpenMoneybook-v${VER}-Windows.msi"
           ls -lh release-files/
+
+      - name: Verify packaged Windows versions
+        shell: pwsh
+        run: |
+          $expected = [version]"${{ steps.ver.outputs.sem_version }}"
+          $exe = (Get-ChildItem release-files/*.exe).FullName
+          $info = [Diagnostics.FileVersionInfo]::GetVersionInfo($exe)
+          if ("$($info.FileMajorPart).$($info.FileMinorPart).$($info.FileBuildPart)" -ne $expected.ToString(3)) { throw "EXE version mismatch" }
+          $installer = New-Object -ComObject WindowsInstaller.Installer
+          $db = $installer.OpenDatabase((Get-ChildItem release-files/*.msi).FullName, 0)
+          $view = $db.OpenView("SELECT ``Value`` FROM ``Property`` WHERE ``Property`` = 'ProductVersion'")
+          $view.Execute()
+          $actual = [version]$view.Fetch().StringData(1)
+          if ($actual.ToString(3) -ne $expected.ToString(3)) { throw "MSI version mismatch" }
 
       - name: Sign Windows installers when a publisher certificate is configured
         shell: pwsh

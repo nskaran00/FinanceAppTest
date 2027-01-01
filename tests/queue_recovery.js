@@ -128,6 +128,8 @@ test('Option 2 verifies identity before linking, remembers renamed workbook and 
   assert.match(h.calls[0][0],/userinfo/);
   await assert.rejects(h.app.createFresh(h.state.email),/Reconnect/);
   h.app.unlinkSpreadsheet();
+  assert.equal(h.state.accessToken,'');
+  Object.assign(h.state,{accessToken:'reauthorized',tokenExpiresAt:Date.now()+3600000});
   const result=await h.app.discoverBooks();
   assert.equal(result.books[0].id,book);
   assert.equal(result.books[0].title,'Renamed');
@@ -166,4 +168,49 @@ test('Creation writes all header rows once and concurrent clicks cannot create d
   await first;
   assert.equal(posts,1);
   assert.equal(h.app.getAuthStatus().linkMode,'fresh');
+});
+test('legacy column plan moves full columns, inserts optional fields and rejects duplicates',()=>{
+ const {layoutPlan}=boot();
+ const meta={sheets:Object.keys(headers).map((title,sheetId)=>({properties:{title,sheetId}}))};
+ const ranges=Object.values(headers).map(h=>({values:[Array.from(h)]}));
+ assert.equal(layoutPlan(meta,ranges).requests.length,0);
+ const row=ranges[1].values[0];
+ [row[0],row[2]]=[row[2],row[0]];
+ row[1]=' Account Name ';
+ ranges[2].values[0].splice(headers.Liabilities.indexOf('ContractualEMI'),1);
+ const plan=layoutPlan(meta,ranges);
+ assert.ok(plan.requests.some(x=>x.moveDimension));
+ assert.ok(plan.requests.some(x=>x.insertDimension));
+ assert.match(plan.message,/Accounts/);
+ row.push('AccountName');
+ assert.throws(()=>layoutPlan(meta,ranges),/duplicate/);
+});
+test('migration changes a verified copy only and leaves it unlinked for review',async()=>{
+  const email='owner@example.invalid',id='private_copy_123456789';
+  const sheets=Object.keys(headers).map((title,sheetId)=>({properties:{title,sheetId}}));
+  const writes=[];
+  let moved=false;
+  const h=fakeCloud((url,opts)=>{
+    if(opts.method==='POST'){
+      writes.push(url);
+      if(url.endsWith('/copy?fields=id'))return {id};
+      assert.ok(url.endsWith('/'+id+':batchUpdate'));
+      assert.ok(JSON.parse(opts.body).requests.some(r=>r.moveDimension));
+      moved=true;return {};
+    }
+    if(url.includes('values:batchGet')){
+      const valueRanges=Object.values(headers).map(row=>({values:[Array.from(row)]}));
+      if(!moved)valueRanges[0].values[0].reverse();
+      return {valueRanges};
+    }
+    return {spreadsheetId:url.includes(id)?id:book,sheets};
+  });
+  h.state.spreadsheetId='';
+  let info;
+  await assert.rejects(h.app.linkSpreadsheetById(book),err=>{info=err.migration;return !!info});
+  assert.equal(writes.length,0);
+  assert.equal(info.email,email);
+  assert.equal(await h.app.prepareCopy(info),id);
+  assert.equal(writes.length,2);
+  assert.equal(h.app.getAuthStatus().linked,false);
 });

@@ -1,5 +1,5 @@
 /*
- * OpenMoneybook PWA & Native Desktop/Mobile Configuration (v1.49.0)
+ * OpenMoneybook PWA & Native Desktop/Mobile Configuration (v1.49.1)
  * -------------------------------------------------------------------------
  * Pre-configured with your Google Cloud OAuth 2.0 Web Client ID.
  * On web hosts/forks, OAUTH_REDIRECT_URI automatically resolves to the current
@@ -17,6 +17,8 @@
     }
   } catch (e) {}
   window.OPENMONEYBOOK_PWA_CONFIG = {
+    // Optional browser Picker key restricted to this HTTPS origin and Google Picker.
+    PICKER_API_KEY: '',
     GOOGLE_CLIENT_ID: '595930774745-blki3grt3h54mlptttslnlbpc986k0no.apps.googleusercontent.com',
     OAUTH_REDIRECT_URI: resolvedRedirect,
     DEFAULT_SPREADSHEET_NAME: 'OpenMoneybook Ledger',
@@ -24,6 +26,6 @@
     // Existing-sheet access (spreadsheets scope) is requested only when linking a pre-existing Sheet.
     SCOPES: 'https://www.googleapis.com/auth/drive.file openid email profile',
     LEGACY_SHEETS_SCOPE: 'https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.file openid email profile',
-    APP_VERSION: '1.49.0'
+    APP_VERSION: '1.49.1'
   };
 })();

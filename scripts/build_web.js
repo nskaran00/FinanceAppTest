@@ -25,7 +25,7 @@ const pick = (name, fallback) => {
 
 const appName = pick('APP_NAME', 'OpenMoneybook');
 const appSubtitle = pick('APP_SUBTITLE', 'Personal Finance & Freedom');
-const appVersion = pick('APP_VERSION', '1.49.0');
+const appVersion = pick('APP_VERSION', '1.49.1');
 
 const cspPolicy = [
   "default-src 'self'",
@@ -174,3 +174,13 @@ sw=sw.replace('const CORE_HASHES = {};','const CORE_HASHES = '+JSON.stringify(ha
 fs.writeFileSync(path.join(outDir,'sw.js'),sw,'utf8');
 fs.writeFileSync(path.join(outDir, '.nojekyll'), '', 'utf8');
 console.log(`Built ${outDir}/ bundle for ${appName} v${appVersion} (sha=${buildSha}, bundledVendor=${bundledVendorPaths.length})`);
+
+// Native builds already contain the web assets. Retire only the old shell caches.
+if(path.basename(outDir)==='www'){
+  fs.writeFileSync(path.join(outDir,'sw.js'),`self.addEventListener('install',()=>self.skipWaiting());
+self.addEventListener('activate',e=>e.waitUntil((async()=>{
+  await self.clients.claim();
+  await Promise.all((await caches.keys()).filter(k=>k.startsWith('openmoneybook-shell-')||k.startsWith('openmoneybook-cdn-')).map(k=>caches.delete(k)));
+  await self.registration.unregister();
+})()));`);
+}

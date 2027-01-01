@@ -21,6 +21,34 @@ with sync_playwright() as pw:
  p.goto(url);p.wait_for_timeout(900)
  for width in (390,1280):
     p.set_viewport_size({'width':width,'height':844})
+    p.evaluate("""()=>{
+      configMap.SplitGroups=[{name:'Roommates',members:['You','Alex','Sam <test>']}];
+      switchTab('settings');el('settingsSearch').value='PIN';filterSettingsCards('PIN');
+      switchTab('splits');document.querySelector('[onclick="openGroupSettings()"]').click();
+    }""")
+    p.wait_for_timeout(250)
+    check('group shortcut '+str(width),p.evaluate("""()=>[el('settingsSearch').value,document.querySelector('[data-settings-tab="lists"]').getAttribute('aria-selected'),el('groupSettingsCard').offsetHeight>0,el('groupSettingsCard').style.outline.length>0,el('chipGroupsContainer').textContent.includes('You, Alex, Sam <test>')]"""),['','true',True,True,True])
+ check('platform update selection',p.evaluate("""async()=>{
+    const prev=window.fetch,output=[],original=installationInfo;
+    const tag='v1.50.0';
+    const assets=['Android.apk','Windows-Setup.exe','Windows.msi','Source.zip'].map(s=>{
+      const name='OpenMoneybook-'+tag+'-'+s;
+      return {name,size:500,state:'uploaded',browser_download_url:releaseHome+'/download/'+tag+'/'+name};
+    });
+    window.fetch=async()=>({ok:true,json:async()=>({tag_name:tag,assets})});
+    for(const mode of ['Windows EXE','Windows MSI','Android','Apps Script','Installed PWA','Web']){
+      installationInfo=async()=>[mode,DEFAULT_APP_VERSION];
+      await checkPublishedRelease(true);
+      output.push(el('downloadBuild').style.display==='none'?el('refreshWeb').style.display:el('downloadBuild').href.split('-').slice(2).join('-'));
+    }
+    window.fetch=async()=>({ok:false});await checkPublishedRelease(true);
+    output.push(el('updateStatus').textContent.includes('Unable'));
+    window.fetch=prev;installationInfo=original;
+    return output;
+ }"""),['Windows-Setup.exe','Windows.msi','Android.apk','Source.zip','inline-flex','inline-flex',True])
+ p.reload();p.wait_for_timeout(900)
+ for width in (390,1280):
+    p.set_viewport_size({'width':width,'height':844})
     p.evaluate('document.querySelector("#accentPickerBtn").click()')
     head=p.locator('#accentPickerModal .modal-header')
     rect=head.bounding_box()

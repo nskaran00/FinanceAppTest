@@ -1,12 +1,26 @@
-# OpenMoneybook v1.49.0 manual verification checklist
+# OpenMoneybook v1.49.1 manual verification checklist
 
-**Start here.** Use this checklist with the v1.49.0 release candidate with the v1.47 or v1.48 upgrade path. Do the first ten checks on a disposable copy. Save the detailed audit table for the second round. No check below has been signed off on your devices or live account.
+**Start here.** Use this checklist with the v1.49.1 release candidate with the v1.47 or v1.48 upgrade path. Do the first ten checks on a disposable copy. Save the detailed audit table for the second round. No check below has been signed off on your devices or live account.
 
 Test date __________  Tester __________  Build / commit __________
 
 Windows version and installer __________  Android model and version __________
 
 Test workbook ID ending __________  Expected account __________  Last successful backup __________
+
+## v1.49.1 deployment checks
+
+Use test data. Keep a separate backup and a record of the current Sheet ID, user, balances, pending count and installed build. Test EXE over EXE, MSI over MSI and Android with the previous signing key. Stop if an upgrade requires deleting application data.
+
+- [ ] **Release** — Check that the same commit produced the named flat Source ZIP, Web ZIP, APK, EXE, MSI and SHA256SUMS. Check the tag, signatures and version metadata. A debug APK is unsuitable for production upgrades.
+- [ ] **Fresh install and upgrades** — Test clean profiles and upgrades from v1.47, v1.48 and v1.49.0. Close the app before installing. Open from Start, desktop and any pinned shortcut. Confirm v1.49.1 in the OS and Help & DB. If a pinned shortcut opens a different executable, compare its target and repin the correct installation.
+- [ ] **Offline and locked upgrades** — Try a restart offline with one pending change and privacy lock active. The PIN cover must remain. Reconnect using the original account after expiry. Check the Sheet ID, row counts, pending details, saved preferences, group membership and balances. Sync once and check that the record appears exactly once.
+- [ ] **Updates** — Select Help & DB → Software Update → Check for Updates. Verify the current device, installed version and stable release link. Try offline, then retry online. An unsuccessful request must report a failure. Test a newer stable release in staging. Prereleases must stay out of the stable check.
+- [ ] **Update targets** — Verify Windows EXE, Windows MSI, Android signed APK and Apps Script Source ZIP separately. An uncertain Windows installation should offer the release page only. Browser and installed PWA should refresh or restart safely. Check a pending form blocks a restart.
+- [ ] **Older layouts** — Test Option 2 with a renamed workbook and a copy with reordered columns. Decline migration once. Confirm no original data changed. Accept the copy prompt, inspect the new file in Drive and compare formulas, archives, IDs and totals. Verify the original is unchanged. Link the verified copy explicitly and use its new ID on other devices. Keep both files.
+- [ ] **Invalid workbook** — Duplicate a header or remove a required financial column in a disposable copy. The app should identify the tab and issue and prevent linking. Test an incorrect account and deny optional permissions.
+- [ ] **Groups** — Create Roommates with You, Alex and Sam. Verify all names under the count. Edit membership, rename a friend and restart. Check narrow screens, long names and both themes.
+- [ ] **Shortcut** — Search Settings for PIN, return to Splits and select Manage People & Groups. The search should clear, Lists & Friends should open and the correct card should scroll into view with a temporary accent outline.
 
 ## Before you upgrade
 
@@ -28,7 +42,7 @@ Mark a box only after checking the actual Sheet as well as the app.
 
 **Pass condition for the first round** — Same workbook, same account, correct balances and no unexplained pending entries on either device. A renewed Google login can be required after token expiry, loss of stored credentials, changed permissions or Shared Device Mode. It must not force you to locate the workbook again when its binding survives. If v1.47 already lost the binding before this upgrade, use the recorded ID to link once. A protected backup starts only after a successful save by this version.
 
-## New in v1.49.0
+## Additional connection and appearance checks
 
 Use disposable workbooks. If you already see several copies, identify the correct workbook by its ID and transaction history. Keep every copy until the records have been reconciled.
 

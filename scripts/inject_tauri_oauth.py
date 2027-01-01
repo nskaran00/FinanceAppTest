@@ -14,13 +14,34 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 #[tauri::command]
+fn installation_info(app: tauri::AppHandle) -> (String,String) {
+    use tauri::Manager;
+    let mode=std::env::current_exe().ok().and_then(|path|{
+        let dir=path.parent()?;
+        if dir.join("uninstall.exe").is_file(){return Some("Windows EXE");}
+        for key in ["ProgramFiles","ProgramFiles(x86)"] {
+            if let Some(base)=std::env::var_os(key) {
+                if dir==std::path::Path::new(&base).join("OpenMoneybook") {return Some("Windows MSI");}
+            }
+        }
+        None
+    }).unwrap_or("Windows");
+    (mode.into(),app.package_info().version.to_string())
+}
+
+#[tauri::command]
 fn open_moneybook_page(url: String) -> Result<(), String> {
     let allowed = if let Some(tag) = url.strip_prefix("https://github.com/nskaran00/FinanceAppTest/releases/tag/") {
         !tag.is_empty() && tag.chars().all(|c| c.is_ascii_digit() || c == '.' || c == 'v')
     } else if let Some(id) = url.strip_prefix("https://docs.google.com/spreadsheets/d/").and_then(|s| s.strip_suffix("/edit")) {
         !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
     } else { false };
-    if !allowed { return Err("Unsupported destination".into()); }
+    let base="https://github.com/nskaran00/FinanceAppTest/releases/";
+    let installer=url.strip_prefix(&format!("{}download/",base)).and_then(|s|s.split_once('/')).map(|(tag,file)|{
+        tag.starts_with('v') && tag[1..].chars().all(|c|c.is_ascii_digit()||c=='.') &&
+        ["Windows-Setup.exe","Windows.msi"].iter().any(|suffix| file==format!("OpenMoneybook-{}-{}",tag,suffix))
+    }).unwrap_or(false);
+    if !allowed && !installer && url!=format!("{}latest",base) { return Err("Unsupported destination".into()); }
     Command::new("rundll32").args(["url.dll,FileProtocolHandler", &url])
         .spawn().map(|_| ()).map_err(|e| e.to_string())
 }
@@ -265,7 +286,7 @@ async fn save_json(json: String) -> Result<(), String> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![start_windows_oauth, open_moneybook_page, session_vault, save_json])
+        .invoke_handler(tauri::generate_handler![start_windows_oauth, installation_info, open_moneybook_page, session_vault, save_json])
         .run(tauri::generate_context!())
         .expect("error while running OpenMoneybook desktop application");
 }

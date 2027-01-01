@@ -332,7 +332,7 @@ public class OpenMoneybookWidgetPlugin extends Plugin {
         String url = call.getString("url", "");
         boolean allowed = url != null && (
             url.matches("https://docs[.]google[.]com/spreadsheets/d/[A-Za-z0-9_-]+/edit") ||
-            url.startsWith("https://github.com/nskaran00/FinanceAppTest/releases/tag/")
+            url.matches("https://github[.]com/nskaran00/FinanceAppTest/releases/(latest|tag/v[0-9.]+|download/v[0-9.]+/OpenMoneybook-v[0-9.]+-Android[.]apk)")
         );
         if (!allowed) {
             call.reject("Unsupported external URL");

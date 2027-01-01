@@ -29,7 +29,7 @@ jobs:
       - name: Read APP_VERSION from Code.gs
         id: ver
         run: |
-          APP_VER=$(node -e 'const m=require("fs").readFileSync("Code.gs","utf8").match(/const\s+APP_VERSION\s*=\s*"([^"]+)"/); console.log(m?m[1]:"1.49.0");')
+          APP_VER=$(node -e 'const m=require("fs").readFileSync("Code.gs","utf8").match(/const\s+APP_VERSION\s*=\s*"([^"]+)"/); console.log(m?m[1]:"1.49.1");')
           echo "app_version=$APP_VER" >> "$GITHUB_OUTPUT"
           echo "Detected OpenMoneybook v$APP_VER"
 
@@ -104,7 +104,10 @@ jobs:
             echo "is_prerelease=true" >> "$GITHUB_OUTPUT"
             echo "make_latest=false" >> "$GITHUB_OUTPUT"
           fi
-          ls -lh "$APK_OUT"
+          AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -1)
+          "$AAPT" dump badging "$APK_OUT" > apk-metadata.txt
+          grep -F "package: name='org.openmoneybook.app' versionCode='$VER_CODE' versionName='$APP_VERSION'" apk-metadata.txt
+          ls -lh "$APK_OUT" 
 
       - name: Upload Versioned APK Artifact
         uses: actions/upload-artifact@v6

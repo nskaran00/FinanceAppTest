@@ -1,6 +1,6 @@
 # Deployment and in-place upgrades
 
-This release candidate uses the v1.47 workbook layout. Run [the manual checks](OpenMoneybook_1.49.0_Checklist.md) on a copy first. Do not point a test build at your only production workbook.
+This release candidate uses the v1.47 workbook layout. Run [the manual checks](OpenMoneybook_1.49.1_Checklist.md) on a copy first. Do not point a test build at your only production workbook.
 
 ## 1. Preserve continuity
 
@@ -30,8 +30,8 @@ The source uses generated wrappers. The workflow files specify all build command
 
 | Platform | Workflow and identity | Required for the upgrade test |
 | --- | --- | --- |
-| Android | build-android-apk.yml with org.openmoneybook.app, version code 14900 | Provide the original ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD as restricted secrets. Without them the output is a debug APK. Confirm the original signing certificate before installing over the old app. |
-| Windows | build-windows.yml with org.openmoneybook.desktop, version 1.49.0 | Use the same publisher, Windows account, install scope and installer family. Provide WINDOWS_PFX_BASE64 and WINDOWS_PFX_PASSWORD for signed installers. Test EXE over EXE and MSI over MSI on separate test profiles. |
+| Android | build-android-apk.yml with org.openmoneybook.app, version code 14901 | Provide the original ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD as restricted secrets. Without them the output is a debug APK. Confirm the original signing certificate before installing over the old app. |
+| Windows | build-windows.yml with org.openmoneybook.desktop, version 1.49.1 | Use the same publisher, Windows account, install scope and installer family. Provide WINDOWS_PFX_BASE64 and WINDOWS_PFX_PASSWORD for signed installers. Test EXE over EXE and MSI over MSI on separate test profiles. |
 
 Upload the entire extracted source tree including .github/workflows in one commit. Select GitHub Actions as the Pages source. A push to main or a manual run of Verify and release OpenMoneybook on main runs the tests, checks for an unused version, builds both installers, deploys Pages and publishes a release. The repository must allow the workflow to write releases and deploy Pages. Standalone installer runs only build artifacts.
 
@@ -39,7 +39,7 @@ The release job publishes a prerelease if Android uses a debug key or the Window
 
 The Windows EXE detects an older compatible NSIS installation and skips the uninstall choice. Keep the same installation directory. If an MSI installation is detected use the MSI instead. Windows Installer may replace old program files during an MSI upgrade. Test both paths independently and keep local data and user profiles intact.
 
-Use OpenMoneybook-v1.49.0-Source.zip from Assets for the flat archive. GitHub's automatic source downloads follow the release tag. Replacing an installer under an older tag can leave those downloads pointing at earlier code. This workflow keeps existing tags unchanged and skips automatic builds and deployment for an already tagged version. Use a new patch version for each change, including fixes. Keep Code.gs, the Index.html fallback, pwa-config.js, sw.js, package metadata, fallbacks, documentation and version assertions consistent. Verify checksums after downloading.
+Use OpenMoneybook-v1.49.1-Source.zip from Assets for the flat archive. GitHub's automatic source downloads follow the release tag. Replacing an installer under an older tag can leave those downloads pointing at earlier code. This workflow keeps existing tags unchanged and skips automatic builds and deployment for an already tagged version. Use a new patch version for each change, including fixes. Keep Code.gs, the Index.html fallback, pwa-config.js, sw.js, package metadata, fallbacks, documentation and version assertions consistent. Verify checksums after downloading.
 
 ## 4. Understand reconnect behavior
 
@@ -54,3 +54,13 @@ Use a separate workbook to test Apps Script. In the intended Sheet open Extensio
 ## 6. Stop and recover
 
 If a balance, Sheet ID, account, archive year or pending count differs unexpectedly, stop all writers. Save independent copies before making repairs. Preserve hidden recovery tabs, local profiles and the existing Sheet. Compare records by ID and version against the backup and version history. Run the matching recovery procedure in the checklist. Reverting the UI alone does not undo a workbook mutation. Never run old and new writers concurrently.
+
+## Compatibility and updates
+
+Google Picker is optional for the browser and installed web app. Enable the Google Picker API in the OAuth project and set PICKER_API_KEY in pwa-config.js to a browser key restricted to the deployment origin and Picker API. Without a key, use URL or ID. Native installations use URL or ID. Broader existing-sheet access requires explicit consent and covers all spreadsheets. Unlink resets this app's scope preference. Review prior grants in your Google account separately.
+
+Reordered or differently spaced headers can be migrated to a separate file. Drive copy permission and room for the new file are required. The migration can add blank UpdatedAt or ContractualEMI columns. It never infers missing amounts. It checks the nine active tabs. Check archived tabs, formulas, linked Apps Script projects, triggers, sharing and any custom columns independently. If Drive refuses copying, the original remains untouched. Check Drive for a partial copy before retrying. Pending records must be reconciled first.
+
+The update panel checks the latest stable GitHub release on startup or foreground return with a 24-hour cache. Manual checks bypass the cache. Only matching uploaded assets are offered. A prerelease may be newer than the last stable version. Windows identifies standard EXE installs via the adjacent uninstaller and standard MSI installs by installation location. A custom path may need manual selection. Always match the previous installer family.
+
+Native builds use npm run build:www to retire the older native service worker. Close all windows and reopen once if an old interface remains on first launch. Do not clear app storage. For web deployments build _site, since www is reserved for native packaging.

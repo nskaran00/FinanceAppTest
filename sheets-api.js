@@ -781,7 +781,7 @@
       GOOGLE_CLIENT_ID: '',
       DEFAULT_SPREADSHEET_NAME: 'OpenMoneybook Ledger',
       SCOPES: 'https://www.googleapis.com/auth/drive.file openid email profile', LEGACY_SHEETS_SCOPE: 'https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.file openid email profile',
-      APP_VERSION: '1.47'
+      APP_VERSION: '1.49.1'
     };
   }
 
@@ -942,7 +942,7 @@
         + '&redirect_uri=' + encodeURIComponent(redirectUri)
         + '&response_type=token'
         + '&scope=' + encodeURIComponent(scopeStr)
-        + '&include_granted_scopes=true'
+        + '&include_granted_scopes=false'
         + '&state=' + encodeURIComponent(nonce)
         + (state.email ? ('&login_hint=' + encodeURIComponent(state.email)) : '')
         + (interactive && !state.email ? '&prompt=select_account' : '');
@@ -991,7 +991,7 @@
         + '&redirect_uri=' + encodeURIComponent(redirectUri)
         + '&response_type=token'
         + '&scope=' + encodeURIComponent(scopeStr)
-        + '&include_granted_scopes=true'
+        + '&include_granted_scopes=false'
         + (state.email ? ('&login_hint=' + encodeURIComponent(state.email)) : '')
         + (interactive && !state.email ? '&prompt=select_account' : '');
 
@@ -1007,7 +1007,7 @@
     return new Promise((resolve, reject) => {
       state.tokenClient = global.google.accounts.oauth2.initTokenClient({
         client_id: clientId,
-        scope: scopeStr,
+        scope: scopeStr, include_granted_scopes:false,
         callback: (resp) => {
           if (resp && resp.error) {
             reject(new Error('Google Sign-In failed: ' + (resp.error_description || resp.error)));
@@ -1627,7 +1627,7 @@
         _compact: true,
         _appName: (typeof global.DEFAULT_APP_NAME === 'string' && global.DEFAULT_APP_NAME) || 'OpenMoneybook',
         _appSubtitle: (typeof global.DEFAULT_APP_SUBTITLE === 'string' && global.DEFAULT_APP_SUBTITLE) || 'Personal Finance & Freedom',
-        _appVersion: cfg.APP_VERSION || '1.49.0',
+        _appVersion: cfg.APP_VERSION || '1.49.1',
         _schemaVersion: '2.21',
         sheets: {},
         _sysInfo: {
@@ -3243,7 +3243,85 @@
     return {email,books:[...books.values()]};
   }
 
+  // Positional formulas and archive writes require canonical columns. Move whole
+  // columns on a private copy only, then verify the copy before offering a link.
+  function layoutPlan(meta,ranges){
+    const requests=[],changes=[];
+    const normalize=x=>String(x??'').trim().toLowerCase().replace(/[ _-]+/g,'');
+    for(const [i,name] of Object.keys(DEFAULT_HEADERS).entries()){
+      const expected=DEFAULT_HEADERS[name], row=ranges[i]?.values?.[0]||[];
+      const keys=row.map(normalize);
+      const sheetId=meta.sheets.find(x=>x.properties.title===name).properties.sheetId;
+      const error=detail=>Error('Check headers in '+name+' — '+detail+'. Original unchanged.');
+      if(!keys.length)throw error('row 1 is empty');
+      const bad=keys.findIndex((k,j)=>!k||keys.indexOf(k)!==j||PROTOTYPE_KEYS.has(k));
+      if(bad>=0)throw error('blank, unsafe or duplicate column '+(bad+1));
+      const columns=row.slice();
+      for(const [j,label] of expected.entries()){
+        const index=columns.findIndex(x=>normalize(x)===normalize(label));
+        if(index<0){
+          if(!['ContractualEMI','UpdatedAt'].includes(label))throw error('missing '+label+' at column '+(j+1));
+          requests.push({insertDimension:{range:{sheetId,dimension:'COLUMNS',startIndex:j,endIndex:j+1},inheritFromBefore:true}});
+          columns.splice(j,0,label);
+        }else if(index!==j){
+          requests.push({moveDimension:{source:{sheetId,dimension:'COLUMNS',startIndex:index,endIndex:index+1},destinationIndex:j}});
+          columns.splice(j,0,columns.splice(index,1)[0]);
+        }
+      }
+      if(name==='Config'&&columns.length>expected.length)throw error('extra settings columns require review');
+      if(expected.some((h,j)=>row[j]!==h)){
+        const first=expected.findIndex((h,j)=>row[j]!==h);
+        changes.push(name+' column '+(first+1)+' expects '+expected[first]);
+        requests.push({updateCells:{start:{sheetId,rowIndex:0,columnIndex:0},rows:[{values:expected.map(stringValue=>({userEnteredValue:{stringValue}}))}],fields:'userEnteredValue'}});
+      }
+    }
+    return {requests,message:changes.join(', ')};
+  }
+  async function inspectLayout(id,meta){
+    const query=Object.keys(DEFAULT_HEADERS).map(n=>'ranges='+encodeURIComponent(n+'!1:1')).join('&');
+    const res=await apiFetch('https://sheets.googleapis.com/v4/spreadsheets/'+encodeURIComponent(id)+'/values:batchGet?'+query,{method:'GET'});
+    return layoutPlan(meta,res.valueRanges||[]);
+  }
+  async function prepareCopy({id,email}){
+    if(state.spreadsheetId||!email||state.email!==email||await fetchUserEmail()!==email)throw Error('Account changed. Link again.');
+    if(loadOutbox().length||loadDeadLetter().length||queueUnavailable)throw Error('Resolve pending changes before making a migration copy.');
+    const result=await apiFetch('https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(id)+'/copy?fields=id',{
+      method:'POST',body:JSON.stringify({name:'OpenMoneybook migration '+new Date().toISOString()})});
+    if(!result.id||result.id===id)throw Error('Cannot verify copy. Check Drive.');
+    const url='https://sheets.googleapis.com/v4/spreadsheets/'+encodeURIComponent(result.id);
+    const meta=await apiFetch(url+'?fields=spreadsheetId,sheets(properties(sheetId,title))',{method:'GET'});
+    if(meta.spreadsheetId!==result.id||meta.sheets.some(t=>t.properties.title.startsWith(SAFETY)))throw Error('Copy requires recovery.');
+    await ensureAllSheets(meta);
+    const plan=await inspectLayout(result.id,meta);
+    if(plan.requests.length)await apiFetch(url+':batchUpdate',{method:'POST',body:JSON.stringify({requests:plan.requests})});
+    if((await inspectLayout(result.id,meta)).requests.length)throw Error('Could not verify migrated headers.');
+    return result.id;
+  }
+
   global.OpenMoneybookPWA = {
+    async pickSheet(){
+      const key=getConfig().PICKER_API_KEY,project=getClientId().split('-')[0];
+      if(!key||!/^\d+$/.test(project)||isIsolatedNativeOrigin()||state.spreadsheetId)throw Error('Use the existing Sheet URL.');
+      await requestAccessToken(true);
+      const email=await fetchUserEmail();
+      if(!global.gapi?.load)await new Promise((resolve,reject)=>{
+        const script=document.createElement('script');
+        script.onload=resolve;script.onerror=()=>reject(Error('Google Picker unavailable.'));
+        script.src='https://apis.google.com/js/api.js';document.head.appendChild(script);
+      });
+      await new Promise((resolve,reject)=>global.gapi.load('picker',{callback:resolve,onerror:()=>reject(Error('Picker unavailable.')),timeout:15000,ontimeout:()=>reject(Error('Picker timed out.'))}));
+      const picker=global.google.picker;
+      return new Promise(resolve=>{
+        const widget=new picker.PickerBuilder().setDeveloperKey(key).setAppId(project)
+          .setOAuthToken(state.accessToken).addView(picker.ViewId.SPREADSHEETS)
+          .setCallback(data=>{
+            if(data.action===picker.Action.CANCEL)resolve(null);
+            if(data.action===picker.Action.PICKED)resolve({id:data.docs[0].id,email});
+          }).build();
+        widget.setVisible(true);
+      });
+    },
+    prepareCopy:info=>exclusiveConnect(()=>prepareCopy(info)),
     getLastUnlinkedSheet:lastBook,
     discoverBooks:()=>exclusiveConnect(discoverBooks),
     createFresh:email=>exclusiveConnect(async()=>{
@@ -3294,7 +3372,7 @@
     flushOfflineQueue,
     exportQueuedBackup: () => JSON.stringify({
       exportedAt: new Date().toISOString(),
-      appVersion: getConfig().APP_VERSION || '1.49.0',
+      appVersion: getConfig().APP_VERSION || '1.49.1',
       queuedOperations: activeQueue().filter(x=>!internalOnly(x.method)),
       failedOperations: activeFailures()
     }, null, 2),
@@ -3364,13 +3442,13 @@
       }
     },
     async signInWithLegacySheetsScope() {
-      _useLegacySheetsScope = true;
-      try { if (typeof localStorage !== 'undefined') localStorage.setItem('omb_pwa_legacy_scope', '1'); } catch (e) {}
       state.accessToken = '';
       state.tokenExpiresAt = 0;
       clearPersistedToken();
       await requestAccessToken(true, true);
       await fetchUserEmail();
+      _useLegacySheetsScope=true;
+      localStorage.setItem('omb_pwa_legacy_scope','1');
       if (!state.spreadsheetId) return global.OpenMoneybookPWA.getAuthStatus();
       await findOrCreateSpreadsheet();
       await confirmBinding();
@@ -3424,10 +3502,12 @@
       const titles=new Set((meta.sheets||[]).map(x=>x.properties.title));
       if(names.some(name=>!titles.has(name))||[...titles].some(name=>name.startsWith(SAFETY)))
         throw Error('Check the workbook. A required tab is missing or recovery is pending. No changes made.');
-      const ranges=names.map(n=>'ranges='+encodeURIComponent(n+'!1:1')).join('&');
-      const headerCheck=await apiFetch('https://sheets.googleapis.com/v4/spreadsheets/'+encodeURIComponent(id)+'/values:batchGet?'+ranges,{method:'GET'});
-      if(names.some((n,i)=>DEFAULT_HEADERS[n].some((h,j)=>headerCheck.valueRanges?.[i]?.values?.[0]?.[j]!==h)))
-        throw Error('Check workbook headers. Select a compatible OpenMoneybook Sheet.');
+      const plan=await inspectLayout(id,meta);
+      if(plan.requests.length){
+        const err=Error(plan.message);
+        err.migration={id,email:verifiedEmail};
+        throw err;
+      }
       if(state.spreadsheetId||verifiedEmail!==state.email)throw Error('Connection changed during verification.');
       if (meta.spreadsheetId !== id) throw Error('Could not verify the selected workbook');
       const previous = {...state, sheetIdMap:{...state.sheetIdMap}};
@@ -3456,6 +3536,9 @@
       }
       setSpreadsheetId('', '');
       setLinkMode('');
+      _useLegacySheetsScope=false;
+      localStorage.removeItem('omb_pwa_legacy_scope');
+      state.accessToken='';state.tokenExpiresAt=0;clearPersistedToken();
       rememberConnection();
       uninstallBridge();
       return global.OpenMoneybookPWA.getAuthStatus();
@@ -3482,7 +3565,7 @@
   /* __OMB_TEST_HOOKS_START__ */
   if (global.__OMB_ALLOW_TEST_HOOKS__ === true || typeof location === 'undefined' || !location || location.protocol === 'file:' || location.hostname === '127.0.0.1') {
     global.OpenMoneybookPWA.__testHooks = {
-      state,
+      state,layoutPlan,
       rpc,
       validateSheetRow,
       prepareInvestmentRow,

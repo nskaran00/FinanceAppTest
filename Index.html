@@ -2672,7 +2672,7 @@ window.addEventListener('error', function(ev) {
               <div class="card-label" style="margin-bottom:2px;">Balances by Person (Single-Transfer Bulk Settle / Copy)</div>
               <div style="font-size:0.78rem; color:var(--text-secondary);">Net open balance per friend with aging indicator &amp; 1-click settlement logging</div>
             </div>
-            <button class="btn-outline btn-sm" onclick="switchTab('settings')"><i class="fa-solid fa-user-plus"></i> Manage People &amp; Groups</button>
+            <button class="btn-outline btn-sm" onclick="openGroupSettings()"><i class="fa-solid fa-user-plus"></i> Manage People &amp; Groups</button>
           </div>
           <div id="splitPersonBalancesGrid" style="display:flex; flex-direction:column; gap:8px; max-height:260px; overflow-y:auto;"></div>
         </div>
@@ -2895,11 +2895,12 @@ window.addEventListener('error', function(ev) {
                 <input type="text" id="pwaExistingSheetInput" class="omb-modern-input" aria-label="Existing Google Sheet URL or ID" placeholder="https://docs.google.com/spreadsheets/d/... or Sheet ID">
                 <button type="button" id="btnPwaLinkExisting" class="btn-outline btn-sm" onclick="pwaLinkExistingSheetAction()" style="white-space:nowrap;">Link Sheet</button>
               </div>
-              <div id="pwaOpt2LockNote" style="display:none; margin-top:8px; font-size:0.72rem; color:var(--text-secondary); font-style:italic;">Unlink your active Sheet above first to link a different existing Sheet.</div>
+              <button type="button" class="btn-outline btn-sm" style="display:none;margin-top:8px" id="pickGoogleSheet" onclick="selectGoogleSheet()">Choose from Google Drive</button>
+              <div id="pwaOpt2LockNote"  style="display:none; margin-top:8px; font-size:0.72rem; color:var(--text-secondary); font-style:italic;">Unlink your active Sheet above first to link a different existing Sheet.</div>
               <div id="pwaLegacyScopeBox" style="display:none; background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.4); border-radius:8px; padding:9px 10px; margin-top:8px; font-size:0.76rem; line-height:1.45;">
-                <strong style="color:var(--brand-warn);"><i class="fa-solid fa-lock"></i> One-Time Authorization Needed for Existing Sheet</strong>
-                <div style="margin:4px 0 8px 0; color:var(--text-primary);">Because this Sheet was created outside this PWA/APK, strict <code>drive.file</code> cannot open it. Click below to authorize Google Sheets read/write access and link this Sheet automatically.</div>
-                <button type="button" class="btn-primary btn-sm" onclick="pwaAuthorizeLegacyScopeAction()"><i class="fa-solid fa-unlock-keyhole"></i> Authorize &amp; Link This Sheet</button>
+                <strong style="color:var(--brand-warn);"><i class="fa-solid fa-lock"></i> Additional Google Sheets access</strong>
+                <div style="margin:4px 0 8px 0; color:var(--text-primary);">Check the URL and account first. Optional broader authorization permits access to all your Google spreadsheets. Only proceed if you accept that permission.</div>
+                <button type="button" class="btn-primary btn-sm" onclick="pwaAuthorizeLegacyScopeAction()"><i class="fa-solid fa-unlock-keyhole"></i> Authorize Sheets access and link</button>
               </div>
             </div>
           </div>
@@ -3112,7 +3113,7 @@ window.addEventListener('error', function(ev) {
 
       <div class="settings-pane" data-settings-pane="lists">
         <div class="settings-pane-stack">
-        <div class="card" style="margin-bottom:0;">
+        <div id="groupSettingsCard" tabindex="-1" class="card"  style="margin-bottom:0;">
           <h3 class="settings-section-title"><i class="fa-solid fa-users" style="color:var(--brand-warn)"></i> Manage Friends &amp; Split Groups</h3>
           <div class="setting-hint" style="margin-top:-4px;">Maintain the friends and groups you split bills with. Click the <strong>pencil icon</strong> on any chip to rename it everywhere across Splits and Transactions in one synchronized update.</div>
           <div class="input-with-button" style="margin-bottom:8px;">
@@ -3204,6 +3205,19 @@ window.addEventListener('error', function(ev) {
 
     <!-- ==================== 8. F1 CONTEXT-SENSITIVE HELP, MANUAL, BACKUP & CODE TAB ==================== -->
     <div id="tab-help" class="view-tab">
+      <section class="card" style="overflow-wrap:anywhere">
+        <div class="card-header-flex" style="flex-wrap:wrap;gap:10px">
+          <div><h3 class="settings-section-title"><i class="fa-solid fa-rotate" style="color:var(--brand-accent)"></i> Software Update</h3>
+          <strong id="installationLabel"></strong></div>
+          <button type="button" class="btn-primary btn-sm" id="checkUpdates" onclick="checkPublishedRelease(true)">Check for Updates</button>
+        </div>
+        <div id="updateStatus" role="status" style="margin:8px 0;color:var(--text-secondary)">Check the latest stable release</div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px">
+          <a class="btn-outline btn-sm" target="_blank" rel="noopener noreferrer" onclick="openTrustedPage(event)" id="releaseNotes" href="https://github.com/nskaran00/FinanceAppTest/releases/latest">View Releases</a>
+          <a class="btn-primary btn-sm" style="display:none" target="_blank" rel="noopener noreferrer" onclick="openTrustedPage(event)" id="downloadBuild">Download</a>
+          <button class="btn-primary btn-sm" style="display:none" id="refreshWeb" onclick="applyPwaUpdateNow()">Refresh</button>
+        </div>
+      </section>
       <div class="card" style="background: linear-gradient(135deg, rgba(0,145,255,0.1), rgba(46,160,67,0.08));">
         <div class="card-header-flex" style="margin-bottom:0;">
           <div>
@@ -7406,6 +7420,18 @@ function applyBranding() {
 }
 
 let _activeSettingsSubTab = 'cloud';
+function openGroupSettings(){
+  switchTab('settings',document.querySelector('.nav-item[data-tab="settings"]'));
+  switchSettingsSubTab('lists');
+  requestAnimationFrame(()=>{
+    const card=el('groupSettingsCard');
+    card.focus({preventScroll:true});
+    card.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+    card.style.outline='3px solid var(--brand-accent)';
+    clearTimeout(card.highlightTimer);
+    card.highlightTimer=setTimeout(()=>card.style.outline='',2500);
+  });
+}
 function switchSettingsSubTab(paneKey) {
   _activeSettingsSubTab = paneKey || 'cloud';
   const tab = el('tab-settings');
@@ -9641,8 +9667,8 @@ function renderSettingsPeopleAndGroups() {
 
   const groups = configMap.SplitGroups || [];
   setHtml('chipGroupsContainer', groups.map((g, i) => `
-    <div class="chip" style="${getChipStyle(g.name)}">
-      <span><strong>${escapeHtml(g.name)}</strong> (${(g.members||[]).length})</span>
+    <div class="chip" style="${getChipStyle(g.name)};max-width:100%;white-space:normal;height:auto;flex-wrap:wrap;overflow-wrap:anywhere">
+      <span><strong>${escapeHtml(g.name)}</strong> (${(g.members||[]).length})<small style="display:block;line-height:1.5;color:var(--text-secondary)">${Array.isArray(g.members)&&g.members.length?g.members.map(m=>escapeHtml(String(m))).join(', '):'No members'}</small></span>
       <i class="fa-solid fa-pen chip-edit" data-action="edit-split-group" data-id="${i}" title="Edit group name &amp; members"></i>
       <i class="fa-solid fa-xmark chip-remove" data-action="remove-split-group" data-id="${i}" title="Remove"></i>
     </div>
@@ -15526,35 +15552,85 @@ function newerRelease(tag, current) {
   }
   return false;
 }
-let nextReleaseAttempt = 0;
-async function checkPublishedRelease() {
-  if (Date.now() < nextReleaseAttempt) return;
-  const key = 'omb_public_release';
-  let saved = {};
-  try { saved = JSON.parse(localStorage.getItem(key)) || {}; } catch (e) {}
-  if (navigator.onLine !== false && !(Date.now()-saved.time < 86400000)) {
-    try {
-      nextReleaseAttempt = Date.now() + 86400000;
-      const res = await fetch('https://api.github.com/repos/nskaran00/FinanceAppTest/releases/latest',
-        {credentials:'omit', referrerPolicy:'no-referrer',cache:'no-store'});
-      if (res.ok) {
-        const release = await res.json();
-        if (release.draft || release.prerelease) return;
-        saved = {tag: release.tag_name, time: Date.now()};
-        localStorage.setItem(key,JSON.stringify(saved));
-      }
-    } catch (e) { /* A release check must never interrupt startup. */ }
+const releaseHome='https://github.com/nskaran00/FinanceAppTest/releases';
+async function installationInfo(){
+  if(window.__TAURI_INTERNALS__?.invoke){
+    try{return await window.__TAURI_INTERNALS__.invoke('installation_info');}catch{return ['Windows',null];}
   }
-  if (typeof saved.tag !== 'string' || !newerRelease(saved.tag,DEFAULT_APP_VERSION)) return;
-  try { if (localStorage.getItem('omb_release_dismissed') === saved.tag) return; } catch (e) {}
-  const link = el('publishedReleaseLink');
-  link.href = 'https://github.com/nskaran00/FinanceAppTest/releases/tag/' + saved.tag;
-  link.textContent = 'View release ' + saved.tag;
-  el('publishedRelease').hidden = false;
-  el('dismissRelease').onclick = () => {
-    el('publishedRelease').hidden = true;
-    try { localStorage.setItem('omb_release_dismissed',saved.tag); } catch (e) {}
-  };
+  if(window.Capacitor?.isNativePlatform?.()){
+    try{return ['Android',(await window.Capacitor.Plugins.App.getInfo()).version];}catch{return ['Android',null];}
+  }
+  return [isRealAppsScriptEnv()?'Apps Script':(matchMedia('(display-mode: standalone)').matches||navigator.standalone?'Installed PWA':'Web'),DEFAULT_APP_VERSION];
+}
+function updateAsset(mode,tag,assets){
+  const suffix={'Windows EXE':'Windows-Setup.exe','Windows MSI':'Windows.msi',Android:'Android.apk','Apps Script':'Source.zip'}[mode];
+  if(!suffix)return null;
+  const name='OpenMoneybook-'+tag+'-'+suffix;
+  const url=releaseHome+'/download/'+tag+'/'+name;
+  return assets?.find(a=>a.name===name&&a.browser_download_url===url&&a.size>0&&a.state==='uploaded')||null;
+}
+let checkingRelease=false;
+async function checkPublishedRelease(manual=false){
+  if(checkingRelease)return;
+  checkingRelease=true;
+  const btn=el('checkUpdates'),status=el('updateStatus'),link=el('downloadBuild'),notes=el('releaseNotes'),refresh=el('refreshWeb');
+  const key='omb_release_151';
+  try{
+    const [mode,version]=await installationInfo();
+    const web=['Web','Installed PWA'].includes(mode);
+    const mismatch=version&&version!==DEFAULT_APP_VERSION;
+    el('installationLabel').textContent=mode+' · '+(version?'v'+version:'Version unavailable')+(mismatch?' · Interface v'+DEFAULT_APP_VERSION+' — restart required':'');
+    let saved;
+    try{saved=JSON.parse(localStorage.getItem(key));}catch{}
+    const cached=!manual&&saved?.data&&Date.now()-saved.time<86400000&&Date.now()>=saved.time;
+    btn.disabled=true;status.textContent='Checking for updates…';
+    link.style.display=refresh.style.display='none';
+    if(!cached&&!navigator.onLine)throw Error('Offline. Connect and try again.');
+    const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),12000);
+    let data;
+    try{
+      if(cached)data=saved.data;else {const res=await fetch('https://api.github.com/repos/nskaran00/FinanceAppTest/releases/latest',{signal:ctl.signal,cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'});
+      if(!res.ok)throw Error();
+      data=await res.json();}
+    }finally{clearTimeout(timer);}
+    const tag=data.tag_name;
+    if(data.draft||data.prerelease||!/^v[0-9]+\.[0-9]+(?:\.[0-9]+)?$/.test(tag))throw Error();
+    notes.href=releaseHome+'/tag/'+tag;
+    notes.textContent='View release '+tag;
+    let waiting=false;
+    if(web&&manual&&navigator.serviceWorker?.getRegistration){
+      const reg=await navigator.serviceWorker.getRegistration();
+      if(reg){
+        await reg.update();
+        const worker=reg.installing;
+        if(worker)await new Promise(resolve=>{
+          const timer=setTimeout(resolve,8000);
+          worker.addEventListener('statechange',()=>{if(['installed','redundant','activated'].includes(worker.state)){clearTimeout(timer);resolve();}});
+        });
+        waiting=!!reg.waiting;
+      }
+    }
+    const newer=version&&newerRelease(tag,version);
+    status.textContent=!version?'Cannot verify installed version. Latest stable '+tag:mismatch?'Installed and displayed versions differ. Close and reopen the app.':newer?'Update available · '+tag:waiting?'Web update ready':newerRelease(version,tag)?'Installed version is ahead of stable '+tag:'Up to date · '+tag;
+    if(web&&(newer||waiting)){
+      refresh.style.display='inline-flex';
+      refresh.textContent=waiting?'Update and restart':'Refresh web app';
+    }else if(newer){
+      const file=updateAsset(mode,tag,data.assets);
+      if(file){
+        link.href=file.browser_download_url;link.style.display='inline-flex';
+        link.textContent=mode==='Apps Script'?'Download source for manual deployment':'Download '+mode+' update';
+        status.textContent+=' · '+file.name;
+      }else status.textContent+=' · No confirmed matching installer. Check the release page.';
+    }
+    if(cached)status.textContent+=' · Last checked '+new Date(saved.time).toLocaleString();
+    else try{localStorage.setItem(key,JSON.stringify({time:Date.now(),data:{tag_name:tag,assets:data.assets}}));}catch{}
+    const banner=el('publishedRelease'),a=el('publishedReleaseLink');
+    a.href=notes.href;a.textContent=notes.textContent;
+    banner.hidden=!newer||(!manual&&localStorage.getItem('omb_release_dismissed')===tag);
+    el('dismissRelease').onclick=()=>{banner.hidden=true;localStorage.setItem('omb_release_dismissed',tag);};
+  }catch(e){status.textContent=navigator.onLine?'Unable to verify the latest stable release. Try again or open Releases.':'Offline. Connect to check for updates.';}
+  finally{btn.disabled=false;checkingRelease=false;}
 }
 function openTrustedPage(event) {
   let url = event && event.currentTarget && event.currentTarget.href ? String(event.currentTarget.href) : '';
@@ -15817,7 +15893,7 @@ document.addEventListener('DOMContentLoaded', () => {
   renderAccents();
   setupRecovery();
   checkPublishedRelease();
-  window.addEventListener('online',checkPublishedRelease);
+  window.addEventListener('online',()=>checkPublishedRelease());
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) checkPublishedRelease();
   });
@@ -16833,7 +16909,7 @@ function saveLoanLinkMigrations() {
 // ============================================================================
 const DEFAULT_APP_NAME = 'OpenMoneybook';
 const DEFAULT_APP_SUBTITLE = 'Personal Finance & Freedom';
-const DEFAULT_APP_VERSION = '1.49.0';
+const DEFAULT_APP_VERSION = '1.49.1';
 let APP_BRAND_NAME = '__APP_NAME__';
 let APP_BRAND_SUBTITLE = '__APP_SUBTITLE__';
 let APP_RELEASE_VERSION = 'v__APP_VERSION__';
@@ -17796,6 +17872,10 @@ window.addEventListener('beforeunload', (e) => {
   };
 
   window.applyPwaUpdateNow = function () {
+    const pwa=window.OpenMoneybookPWA;
+    if(pwa?.getOfflineQueueCount?.()||pwa?.getFailedQueue?.().length){
+      showToast('Review and back up pending changes before updating.',false);return;
+    }
     if (hasUnsavedWork()) {
       showToast('Finish saving changes and close open forms before updating.');
       return;
@@ -17843,6 +17923,7 @@ window.addEventListener('beforeunload', (e) => {
       legacyBtn.style.display = st.legacySheetsScope ? 'none' : 'inline-flex';
     }
     const hasSheet = Boolean(st.spreadsheetId);
+    document.getElementById('pickGoogleSheet').style.display=(!hasSheet&&!st.isNativeApp&&window.OPENMONEYBOOK_PWA_CONFIG?.PICKER_API_KEY)?'inline-flex':'none';
     if (linkedBox) linkedBox.style.display = hasSheet ? 'block' : 'none';
     if (linkedTitle) linkedTitle.textContent = st.spreadsheetTitle || 'OpenMoneybook Ledger';
     if (linkedId) linkedId.textContent = st.spreadsheetId || '';
@@ -18097,6 +18178,15 @@ window.addEventListener('beforeunload', (e) => {
     await window.pwaLinkExistingSheetAction(prev.mode);
   };
 
+  window.selectGoogleSheet=async()=>{
+    try{
+      const choice=await window.OpenMoneybookPWA.pickSheet();
+      if(!choice)return;
+      document.getElementById('pwaExistingSheetInput').value=choice.id;
+      await window.pwaLinkExistingSheetAction('existing',choice.email);
+    }catch(e){showToast(e.message,false);}
+  };
+
   window.pwaLinkExistingSheetAction = async function (mode="existing",email="") {
     if (!window.OpenMoneybookPWA) return;
     const inp = document.getElementById('pwaExistingSheetInput');
@@ -18112,6 +18202,16 @@ window.addEventListener('beforeunload', (e) => {
       if (typeof backgroundSync === 'function') backgroundSync(false);
       if (typeof showToast === 'function') showToast('Sheet linked. Loading records…');
     } catch (err) {
+      if(err.migration){
+        customConfirm(err.message+'. Create a compatible copy in Drive? The original stays unchanged. Review the copy and use Link Sheet to switch to it.',async()=>{
+          try{
+            const id=await window.OpenMoneybookPWA.prepareCopy(err.migration);
+            inp.value='https://docs.google.com/spreadsheets/d/'+id+'/edit';
+            showToast('Copy ready. Verify the copy in Drive before linking.');
+          }catch(e){showToast('Copy failed. Check Drive before retrying. '+e.message,false);}
+        });
+        return;
+      }
       const msg = (err && err.message) ? err.message : String(err);
       if ((err && err.code === 'EXISTING_SHEET_SCOPE_REQUIRED') || msg.includes('EXISTING_SHEET_SCOPE_REQUIRED') || msg.includes('Authorize Existing Sheet')) {
         const box = document.getElementById('pwaLegacyScopeBox');
@@ -18136,8 +18236,7 @@ window.addEventListener('beforeunload', (e) => {
       if (box) box.style.display = 'none';
       const inp = document.getElementById('pwaExistingSheetInput');
       if (inp && inp.value.trim() && !window.OpenMoneybookPWA.getAuthStatus().linked) {
-        await window.OpenMoneybookPWA.linkSpreadsheetById(inp.value.trim());
-        inp.value = '';
+        return window.pwaLinkExistingSheetAction();
       }
       window.refreshPwaSettingsUi();
       if (typeof backgroundSync === 'function') backgroundSync(false);
@@ -18236,7 +18335,13 @@ window.addEventListener('beforeunload', (e) => {
       }
     });
 
-    if ('serviceWorker' in navigator) {
+    if ('serviceWorker' in navigator && (window.__TAURI_INTERNALS__ || window.Capacitor?.isNativePlatform?.())) {
+      navigator.serviceWorker.getRegistration().then(reg=>reg?.update()).catch(()=>{});
+    }
+    if ('serviceWorker' in navigator && (window.__TAURI_INTERNALS__ || window.Capacitor?.isNativePlatform?.())) {
+      navigator.serviceWorker.getRegistration().then(reg=>reg?.update()).catch(()=>{});
+    }
+    if ('serviceWorker' in navigator && !window.__TAURI_INTERNALS__ && !window.Capacitor?.isNativePlatform?.()) {
       window.addEventListener('load', () => {
         navigator.serviceWorker.register('./sw.js').then((reg) => {
           const showUpdate = (worker) => {

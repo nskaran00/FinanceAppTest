@@ -1,6 +1,17 @@
+# OpenMoneybook 1.49.1 local verification
+
+- 360 regression checks passed for three time zones at three clocks, including the New Year boundary.
+- 40 focused tests passed, including copy-only migration against simulated Google responses, account verification, queue recovery and simulated native session restoration.
+- 58 Apps Script interruption scenarios completed. Four Chromium viewport checks and 22 browser assertions passed. These include the group shortcut and visible members, simulated platform download selection and failed update requests.
+- Web and native bundles built locally. Capacitor and Tauri wrapper generation completed. Live Google authorization, Google Picker, Drive copy permissions, physical upgrades and hosted release workflows require deployment verification. The source package contains no compiled installers.
+
+## Earlier baseline evidence
+
+The following is historical and does not certify the new version.
+
 # OpenMoneybook 1.49.0 release candidate verification
 
-**Decision for 1 January 2027** — Ready for a controlled trial with synthetic data. Public financial use still requires the live sign-offs in [the manual checklist](OpenMoneybook_1.49.0_Checklist.md). No personal Google workbook was accessed or changed.
+**Decision for 1 January 2027** — Ready for a controlled trial with synthetic data. Public financial use still requires the live sign-offs in [the manual checklist](OpenMoneybook_1.49.1_Checklist.md). No personal Google workbook was accessed or changed.
 
 ## Results from the source package
 

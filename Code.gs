@@ -13,7 +13,7 @@ const SPREADSHEET_ID = "MASKED-SHEET-ID";
 // ============================================================================
 const APP_NAME = "OpenMoneybook";
 const APP_SUBTITLE = "Personal Finance & Freedom";
-const APP_VERSION = "1.49.0";
+const APP_VERSION = "1.49.1";
 const SCHEMA_VERSION = "2.21";
 
 const SCHEMAS = {
@@ -728,9 +728,9 @@ function getSafeAppSubtitle_() {
 }
 
 function getSafeAppVersion_() {
-  return String(typeof APP_VERSION !== "undefined" ? APP_VERSION : "1.49.0")
+  return String(typeof APP_VERSION !== "undefined" ? APP_VERSION : "1.49.1")
     .replace(/[<>&"'`\\]/g, "")
-    .trim() || "1.49.0";
+    .trim() || "1.49.1";
 }
 
 function onOpen() {

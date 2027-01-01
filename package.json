@@ -1,6 +1,6 @@
 {
   "name": "openmoneybook",
-  "version": "1.49.0",
+  "version": "1.49.1",
   "description": "OpenMoneybook \u2014 Personal Finance & Freedom (Apps Script + PWA + Android Capacitor)",
   "private": true,
   "scripts": {
