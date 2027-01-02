@@ -19,6 +19,51 @@ with sync_playwright() as pw:
     print('PASS',name)
  p.on('pageerror',lambda e:print('page error',e))
  p.goto(url);p.wait_for_timeout(900)
+ check('pagination, filtered export and budget',p.evaluate("""()=>{
+   const orig=db.Transactions,view={...viewState};
+   try{
+    viewState.year=2027;viewState.month=0;viewState.txnView='all';
+    db.Transactions=Array.from({length:405},(_,i)=>({TransactionID:'r'+i,Date:'2027-01-17T12:00',Type:i===404?'INCOME':'EXPENSE',Category:'Test',Amount:i+1,Tags:'Travel, Family'}));
+    renderTxnTable();const count=el('txnBody').children.length,full=ledgerReport().length;
+    filterTable('txnTable','>400');const selected=ledgerReport().length;
+    viewState.txnView='budgets';filterTable('txnTable','');
+    const budget=ledgerReport().length;
+    setVal('tagTerm','Family, Travel');setVal('tagMatch','all');
+    const tagged=ledgerReport().length;
+    setVal('tagMatch','exclude');const excluded=ledgerReport().length;
+    setVal('tagTerm','');setVal('tagMatch','any');
+    return [count,full,selected,budget,tagged,excluded];
+   }finally{db.Transactions=orig;Object.assign(viewState,view);setVal('txnSearch','')}
+ }"""),[200,405,5,404,404,0])
+ check('multi tag create, duplicate and remove',p.evaluate("""()=>{
+    setVal('tTags','');setVal('tagQuery','Roadtrip, Family, roadtrip');addInlineTag();
+    const v=val('tTags');el('chosenTags').querySelector('button').click();
+    return [v,val('tTags')];
+ }"""),['Roadtrip, Family','Family'])
+ check('frequency boundaries',p.evaluate("""()=>{
+    const b={frequency:'quarterly',first:'2026-11',end:'2027-02'};
+    return [billDue(b,2026,10),billDue(b,2027,0),billDue(b,2027,1),billDue(b,2027,4),billDue({...b,paused:true},2027,1),billDue({frequency:'yearly'},2027,1)];
+ }"""),[True,False,True,False,False,False])
+ check('PIN save locks immediately',p.evaluate("""async()=>{
+   setVal('cfgNewPassphrase','1246');await saveNewPassphrase();return isAppLocked;
+ }"""),True)
+ ctx.set_offline(True)
+ check('local PIN works offline',p.evaluate("""async()=>{
+   setVal('lockInputPin','1246');await verifyUnlockPin();return isAppLocked;
+ }"""),False)
+ ctx.set_offline(False)
+ p.evaluate("()=>{localStorage.clear();sessionStorage.clear()}")
+ p.reload();p.wait_for_timeout(900)
+ check('Retired names reusable, active duplicates rejected',p.evaluate("""()=>{
+   configMap.RecurringBills=[{id:'old',name:'Netflix',retired:true}]; editBillIndex=null;
+   setVal('bName','Netflix');setVal('bFirst','2027-01');setVal('bDay',5);setVal('bAmount','200');setVal('bFreq','monthly');
+   saveRecurringBillRecord(); editBillIndex=null;
+   setVal('bName',' NETFLIX ');setVal('bFirst','2027-01');setVal('bAmount','200');saveRecurringBillRecord();
+   const bills=configMap.RecurringBills;
+   return bills.length===2 && bills[0].id==='old' && bills[0].retired && !!bills[1].id && bills[1].id!=='old';
+ }"""),True)
+ p.evaluate("()=>{localStorage.clear();sessionStorage.clear()}")
+ p.reload();p.wait_for_timeout(900)
  p.keyboard.press('a')
  check('About shortcut',p.evaluate("el('tab-about').classList.contains('active')"),True)
  for width in (390,1280):
@@ -77,7 +122,7 @@ with sync_playwright() as pw:
     check('group shortcut '+str(width),p.evaluate("""()=>[el('settingsSearch').value,document.querySelector('[data-settings-tab="lists"]').getAttribute('aria-selected'),el('groupSettingsCard').offsetHeight>0,el('groupSettingsCard').style.outline.length>0,el('chipGroupsContainer').textContent.includes('You, Alex, Sam <test>')]"""),['','true',True,True,True])
  check('platform update selection',p.evaluate("""async()=>{
     const prev=window.fetch,output=[],original=installationInfo;
-    const tag='v1.50.1';
+    const tag='v1.51.2';
     const assets=['Android.apk','Windows-Setup.exe','Windows.msi','Source.zip'].map(s=>{
       const name='OpenMoneybook-'+tag+'-'+s;
       return {name,size:500,state:'uploaded',browser_download_url:releaseHome+'/download/'+tag+'/'+name};
@@ -147,6 +192,14 @@ with sync_playwright() as pw:
  }""",backup),[777,900,1])
  check('hydrated journal' ,p.evaluate("""()=>{db=hydrateApplicationPayload({...db,_sysInfo:{pendingArchiveOp:{status:'IN_PROGRESS',cutoffYear:2025}}});syncIncompleteArchiveBanner();return [db._sysInfo.pendingArchiveOp.cutoffYear,typeof window._sysInfo,getComputedStyle(document.getElementById('incompleteArchiveBanner')).display,typeof syncWithCloud]}"""),[2025,'undefined','flex','undefined'])
  check('widget lock stub' ,p.evaluate("""()=>{let calls=[];window.Capacitor={Plugins:{OpenMoneybookWidget:{updateSummary:x=>calls.push(x.privacyLocked)}}};configMap.AuthEnabled='true';configMap.AuthPassphraseHash='pbkdf2$stub';syncAndroidWidgetSummary();lockAppNow(false);return [isAppLocked,calls]}"""),[True,[False,True]])
+ check('restore evicted script from verified network copy',p.evaluate("""async()=>{
+   await navigator.serviceWorker.ready;
+   const key=(await caches.keys()).find(k=>k.startsWith('openmoneybook-shell-'));
+   const c=await caches.open(key);
+   if(!await c.delete('./sheets-api.js'))return false;
+   const response=await fetch('./sheets-api.js');
+   return response.ok&&!!(await c.match('./sheets-api.js'));
+ }"""),True)
  index_len=(p.evaluate("""async()=> (await (await caches.match('./index.html')).text()).length"""))
  p.goto(url+'oauth-callback.html');p.wait_for_timeout(400)
  assert index_len==(p.evaluate("""async()=> (await (await caches.match('./index.html')).text()).length"""))

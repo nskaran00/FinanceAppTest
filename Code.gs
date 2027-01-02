@@ -13,7 +13,7 @@ const SPREADSHEET_ID = "MASKED-SHEET-ID";
 // ============================================================================
 const APP_NAME = "OpenMoneybook";
 const APP_SUBTITLE = "Personal Finance & Freedom";
-const APP_VERSION = "1.50.0";
+const APP_VERSION = "1.51.1";
 const SCHEMA_VERSION = "2.21";
 
 const SCHEMAS = {
@@ -728,15 +728,16 @@ function getSafeAppSubtitle_() {
 }
 
 function getSafeAppVersion_() {
-  return String(typeof APP_VERSION !== "undefined" ? APP_VERSION : "1.50.0")
+  return String(typeof APP_VERSION !== "undefined" ? APP_VERSION : "1.51.1")
     .replace(/[<>&"'`\\]/g, "")
-    .trim() || "1.50.0";
+    .trim() || "1.51.1";
 }
 
 function onOpen() {
   try {
     const ui = SpreadsheetApp.getUi();
     ui.createMenu(getSafeAppName_())
+      .addItem("Review interrupted writes", "menuReviewInterrupted")
       .addItem("Verify Sheet Structure", "menuVerifySheetStructure")
       .addItem("Setup Doctor & Pending Ops", "menuRunSetupDoctor")
       .addToUi();
@@ -2605,7 +2606,7 @@ function computeLoanBalanceOnServer_(loanObj, preCutoffTxns, allLiabilities, cut
     if (!matched) continue;
     const amt = Number(t.Amount) || 0;
     const pMs = parseIsoUtcMs_(t.DateStr);
-    if (amt > 0 && isFinite(pMs) && (!isFinite(startMs) || pMs >= startMs) && (!isFinite(asOfMs) || pMs > asOfMs) && (!isFinite(cutoffMs) || pMs <= cutoffMs)) {
+    if (amt > 0 && isFinite(pMs) && (hasOpening && isFinite(asOfMs) || !isFinite(startMs) || pMs >= startMs) && (!isFinite(asOfMs) || pMs > asOfMs) && (!isFinite(cutoffMs) || pMs <= cutoffMs)) {
       payments.push({ amt: amt, ms: pMs });
     }
   }
@@ -2634,7 +2635,7 @@ function computeLoanBalanceOnServer_(loanObj, preCutoffTxns, allLiabilities, cut
     if (p.ms > prevMs) prevMs = p.ms;
   }
 
-  const notYetStarted = Boolean(isFinite(startMs) && isFinite(cutoffMs) && startMs > cutoffMs && payments.length === 0);
+  const notYetStarted = Boolean(isFinite(startMs) && isFinite(cutoffMs) && startMs > cutoffMs && !(hasOpening && isFinite(asOfMs) && asOfMs<=cutoffMs) && payments.length === 0);
   if (notYetStarted) {
     bal = 0;
     unpaidInterest = 0;
@@ -4260,7 +4261,7 @@ function archiveTransactionsBeforeYear(cutoffYear, updatedBalancesJson, updatedL
           const asOfStr = formatDateInSheetTz_(loanObj.AsOfDate, tz);
           const hasOpening = loanObj.OpeningBalance !== undefined && loanObj.OpeningBalance !== "" && loanObj.OpeningBalance !== null && isFinite(Number(loanObj.OpeningBalance));
           const rateNum = Number(loanObj.InterestRate) || 0;
-          const isFutureLoan = Boolean(startStr && startStr > cutoffIsoStr);
+          const isFutureLoan = Boolean(startStr && startStr > cutoffIsoStr && !(hasOpening && asOfStr && asOfStr<=cutoffIsoStr));
           const isAlreadyPastCutoff = Boolean(asOfStr && asOfStr >= cutoffIsoStr);
           if (!isFutureLoan && !isAlreadyPastCutoff) {
             if ((obIdxPre !== -1 && lFormulasPre[r][obIdxPre]) || (dtIdxPre !== -1 && lFormulasPre[r][dtIdxPre])) {
@@ -4997,4 +4998,21 @@ function deleteHistoryRecords(idsJson) {
   } finally {
     lock.releaseLock();
   }
+}
+
+function menuReviewInterrupted() {
+  assertOwner_();
+  const ss=getSpreadsheet_(),ui=SpreadsheetApp.getUi();
+  const list=()=>ss.getSheets().filter(s=>s.getName().startsWith('_OMB_Recovery_'));
+  const copies=list(),ids=copies.map(s=>s.getSheetId()).join(',');
+  if(!copies.length){ui.alert('No outstanding recovery tabs.');return;}
+  const answer=ui.prompt('Review interrupted writes',copies.map(s=>s.getName()).join(', ')+
+    '\nBack up the workbook and compare hidden copies against current rows first. Type REVIEWED only after reconciliation. Original copies will be renamed and kept.',ui.ButtonSet.OK_CANCEL);
+  if(answer.getSelectedButton()!==ui.Button.OK||answer.getResponseText()!=='REVIEWED')return;
+  const lock=LockService.getScriptLock();lock.waitLock(10000);
+  try{
+    if(ids!==list().map(s=>s.getSheetId()).join(','))throw Error('Recovery tabs changed.');
+    for(const s of copies)s.setName('_OMB_Preserved_'+Date.now()+'_'+s.getSheetId());
+    SpreadsheetApp.flush();
+  }finally{lock.releaseLock();}
 }

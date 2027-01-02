@@ -297,7 +297,7 @@
       if (!matched) continue;
       const amt = Number(t.Amount) || 0;
       const pMs = parseIsoUtcMs_(t.DateStr);
-      if (amt > 0 && isFinite(pMs) && (!isFinite(startMs) || pMs >= startMs) && (!isFinite(asOfMs) || pMs > asOfMs) && (!isFinite(cutoffMs) || pMs <= cutoffMs)) {
+      if (amt > 0 && isFinite(pMs) && (hasOpening && isFinite(asOfMs) || !isFinite(startMs) || pMs >= startMs) && (!isFinite(asOfMs) || pMs > asOfMs) && (!isFinite(cutoffMs) || pMs <= cutoffMs)) {
         payments.push({ amt: amt, ms: pMs });
       }
     }
@@ -326,7 +326,7 @@
       if (p.ms > prevMs) prevMs = p.ms;
     }
   
-    const notYetStarted = Boolean(isFinite(startMs) && isFinite(cutoffMs) && startMs > cutoffMs && payments.length === 0);
+    const notYetStarted = Boolean(isFinite(startMs) && isFinite(cutoffMs) && startMs > cutoffMs && !(hasOpening && isFinite(asOfMs) && asOfMs<=cutoffMs) && payments.length === 0);
     if (notYetStarted) {
       bal = 0;
       unpaidInterest = 0;
@@ -781,7 +781,7 @@
       GOOGLE_CLIENT_ID: '',
       DEFAULT_SPREADSHEET_NAME: 'OpenMoneybook Ledger',
       SCOPES: 'https://www.googleapis.com/auth/drive.file openid email profile', LEGACY_SHEETS_SCOPE: 'https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.file openid email profile',
-      APP_VERSION: '1.50.0'
+      APP_VERSION: '1.51.1'
     };
   }
 
@@ -1300,7 +1300,7 @@
       if (typeof v==='number' && !Number.isFinite(v)) throw Error('Validation error: Non-finite cell');
       const key=typeof v==='boolean'?'boolValue':typeof v==='number'?'numberValue':
         (formulas?.has(i) && typeof v==='string' && v.startsWith('=IFERROR('))?'formulaValue':'stringValue';
-      return {userEnteredValue:{[key]:key==='stringValue'?String(v):v}};
+      return {userEnteredValue:{[key]:key==='stringValue'?String(sanitizeCell(v,false)):v}};
     })};
   }
   function protect(name) {
@@ -1322,8 +1322,37 @@
     if (header) unit.tables.set(name,{headers:matrix[0].slice(),rows:copy(matrix.slice(1))});
     else if (current) current.rows.splice(index-1,matrix.length,...copy(matrix));
   }
+  // The durable revision marker and pre-image digest travel in the same atomic batch.
+  async function snapshotDigest(text){
+    const digest=await global.crypto.subtle.digest('SHA-256',new TextEncoder().encode(text));
+    return Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('');
+  }
+  async function recoverVerified(meta){
+    if(!meta?.sheets||meta.spreadsheetId!==state.spreadsheetId)throw Error("STALE_WRITE: Cannot verify workbook identity");
+    const book=state.spreadsheetId, identity=state.email;
+    const props=meta.sheets.map(s=>s.properties);
+    const copies=props.filter(p=>p.title.startsWith(SAFETY));
+    if(!copies.length)return meta;
+    const rev=props.find(p=>p.title===REVISION);
+    const stop=()=>{throw Error('RECOVERY_REQUIRED: Preserve the workbook. Recovery copies need manual comparison.');};
+    if(!rev||meta.spreadsheetId!==book||!identity)stop();
+    const ranges=[REVISION+'!A1',...copies.map(c=>"'"+c.title.replace(/'/g,"''")+"'!A1:ZZ")];
+    const result=await apiFetch(endpoint()+'/values:batchGet?'+ranges.map(r=>'ranges='+encodeURIComponent(r)).join('&')+'&valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=FORMATTED_STRING',{method:'GET'});
+    let journal;
+    try{journal=JSON.parse(result.valueRanges[0].values[0][0]);}catch(e){stop();}
+    if(journal?.rev!==rev.sheetId||journal.book!==book||journal.items?.length!==copies.length)stop();
+    for(const [i,c] of copies.entries()){
+      const name=c.title.slice(SAFETY.length),original=result.valueRanges[i+1]?.values;
+      const item=journal.items.find(x=>x.id===c.sheetId&&x.name===name);
+      if(!original||!item||item.digest!==await snapshotDigest(comparable(name,{headers:original[0],rows:original.slice(1)})))stop();
+    }
+    if(state.spreadsheetId!==book||identity!==state.email)stop();
+    // Keep the originals for human review after an interruption.
+    await sendBatch(copies.map(c=>({updateSheetProperties:{properties:{sheetId:c.sheetId,title:'_OMB_Preserved_'+rev.sheetId+'_'+c.sheetId},fields:'title'}})));
+    return getMeta();
+  }
   async function beginUnit() {
-    const meta=await getMeta();
+    const meta=await recoverVerified(await getMeta());
     if (!meta.sheets || meta.spreadsheetId!==writingBook) throw Error('STALE_WRITE: Cannot verify workbook revision.');
     const props=new Map(meta.sheets.map(x=>[x.properties.title,x.properties]));
     if (Object.keys(DEFAULT_HEADERS).some(name=>!props.has(name))) throw Error('SCHEMA_MISMATCH: Restore the missing tabs before editing.');
@@ -1350,6 +1379,11 @@
       backups.push({name,newSheetName,newSheetId});
     }
     if (state.email!==unit.email || writingBook!==state.spreadsheetId) throw Error('Workbook or identity changed.');
+    if(backups.length&&global.crypto?.subtle&&typeof TextEncoder!=='undefined'){
+      const items=await Promise.all(backups.map(async b=>({name:b.name,id:b.newSheetId,digest:await snapshotDigest(comparable(b.name,unit.original.get(b.name)))})));
+      requests.push({updateCells:{start:{sheetId:next,rowIndex:0,columnIndex:0},rows:[rowData([JSON.stringify({rev:next,book:writingBook,items})])],fields:'userEnteredValue'}});
+    }
+    if(writingBook!==state.spreadsheetId||state.email!==unit.email)throw Error('Connection changed');
     const body=requests.concat(unit.requests);
     try { await sendBatch(body); }
     catch (err) {
@@ -1655,7 +1689,7 @@
   // =========================================================================
   const rpc = {
     async getApplicationState() {
-      const meta = await findOrCreateSpreadsheet();
+      const meta = await recoverVerified(await findOrCreateSpreadsheet());
       const sheetNames = Object.keys(DEFAULT_HEADERS);
       const rangesParam = sheetNames.map((n) => 'ranges=' + encodeURIComponent("'" + n + "'!A1:ZZ")).join('&');
       const batch = await apiFetch(
@@ -1672,7 +1706,7 @@
         _compact: true,
         _appName: (typeof global.DEFAULT_APP_NAME === 'string' && global.DEFAULT_APP_NAME) || 'OpenMoneybook',
         _appSubtitle: (typeof global.DEFAULT_APP_SUBTITLE === 'string' && global.DEFAULT_APP_SUBTITLE) || 'Personal Finance & Freedom',
-        _appVersion: cfg.APP_VERSION || '1.50.0',
+        _appVersion: cfg.APP_VERSION || '1.51.1',
         _schemaVersion: '2.21',
         sheets: {},
         _sysInfo: {
@@ -2530,7 +2564,8 @@
       const all=loans.rows.map(r=>rowToObj(loans.headers,r));
       loans.rows.forEach((r,i)=>{
         const l=all[i];
-        if(String(l.StartDate||'').slice(0,10)>cutoff || String(l.AsOfDate||'').slice(0,10)>cutoff) return;
+        const activeOpening=l.OpeningBalance!=null&&l.OpeningBalance!==''&&Number.isFinite(Number(l.OpeningBalance))&&l.AsOfDate&&String(l.AsOfDate).slice(0,10)<=cutoff;
+        if((!activeOpening&&String(l.StartDate||'').slice(0,10)>cutoff)||String(l.AsOfDate||'').slice(0,10)>cutoff)return;
         r[loans.headers.indexOf('OpeningBalance')]=computeLoanBalanceOnServer_(l,before,all,cutoff,zone,dec);
         r[loans.headers.indexOf('AsOfDate')]=cutoff;
         r[loans.headers.indexOf('UpdatedAt')]=stamp;
@@ -3222,8 +3257,15 @@
     }
   }
 
+  function purgeReviewed(full=false){
+    if(typeof localStorage==='undefined')return;
+    for(const key of Object.keys(localStorage)){
+      if(key.startsWith('omb_reviewed_')||(full&&key.startsWith('omb_owner_')))localStorage.removeItem(key);
+    }
+  }
   function clearAllPwaStorage() {
     if (loadOutbox().length || loadDeadLetter().length || queueUnavailable) throw Error('Pending data exists. Review and back it up before resetting.');
+    purgeReviewed(true);forgetRenewal();
     state.accessToken = '';
     state.tokenExpiresAt = 0;
     state.email = '';
@@ -3396,7 +3438,7 @@
       const rows=[...pending,...failed].filter(match);
       if(rows.length!==1) throw Error('Refresh before continuing.');
       const key='omb_reviewed_'+state.spreadsheetId+'_'+qid;
-      localStorage.setItem(key,JSON.stringify(rows[0]));
+      localStorage.setItem(key,JSON.stringify({resolvedAt:Date.now()}));
       if(!localStorage.getItem(key)) throw Error('Could not preserve the reviewed copy.');
       return {pending:pending.filter(x=>!match(x)),failed:failed.filter(x=>!match(x))};
     }),
@@ -3414,10 +3456,39 @@
     },
     getQueuedRecordIds: getQueuedRecordIdsSet,
     isRecordQueued: (id) => Boolean(id && getQueuedRecordIdsSet().has(String(id))),
+    async preservedCopies(){
+      const book=state.spreadsheetId,owner=state.email;
+      if(!owner||!book||localStorage.getItem('omb_owner_'+book)!==owner)throw Error('Verify the original account.');
+      const meta=await getMeta();
+      if(meta.spreadsheetId!==book||book!==state.spreadsheetId||owner!==state.email)throw Error('Connection changed');
+      const tabs=meta.sheets.map(x=>x.properties);
+      if(tabs.some(t=>t.title.startsWith(SAFETY)))throw Error('Reconcile interrupted writes before managing copies.');
+      const rows=tabs.filter(t=>/^_OMB_Preserved_\d+_\d+$/.test(t.title)&&t.title.endsWith('_'+t.sheetId))
+        .map(t=>({id:t.sheetId,title:t.title,cells:t.gridProperties.rowCount*t.gridProperties.columnCount}));
+      return {book,owner,rows};
+    },
+    async removePreserved(plan,row){
+      const fresh=await global.OpenMoneybookPWA.preservedCopies();
+      const item=fresh.rows.find(x=>x.id===row.id&&x.title===row.title);
+      if(!item||JSON.stringify(plan)!==JSON.stringify(fresh)||writingBook||replayBook||activeQueue().length||activeFailures().length||queueUnavailable)throw Error('Refresh and resolve pending changes first.');
+      return sendBatch([{deleteSheet:{sheetId:item.id}}]);
+    },
+    async inspectRecovery(){
+      const book=state.spreadsheetId,owner=state.email;
+      if(!book||!owner||localStorage.getItem('omb_owner_'+book)!==owner)throw Error('Reconnect the original account first.');
+      const meta=await getMeta();
+      if(meta.spreadsheetId!==book||book!==state.spreadsheetId||owner!==state.email)throw Error('Connection changed.');
+      return {book,owner,copies:meta.sheets.map(x=>x.properties).filter(x=>x.title.startsWith(SAFETY)).map(x=>[x.sheetId,x.title])};
+    },
+    async preserveReviewedCopies(plan){
+      const fresh=await global.OpenMoneybookPWA.inspectRecovery();
+      if(!fresh.copies.length||JSON.stringify(fresh)!==JSON.stringify(plan)||writingBook||replayBook)throw Error('Workbook changed or busy. Check again.');
+      return sendBatch(fresh.copies.map(([sheetId])=>({updateSheetProperties:{properties:{sheetId,title:'_OMB_Preserved_'+Date.now()+'_'+sheetId},fields:'title'}})));
+    },
     flushOfflineQueue,
     exportQueuedBackup: () => JSON.stringify({
       exportedAt: new Date().toISOString(),
-      appVersion: getConfig().APP_VERSION || '1.50.0',
+      appVersion: getConfig().APP_VERSION || '1.51.1',
       queuedOperations: activeQueue().filter(x=>!internalOnly(x.method)),
       failedOperations: activeFailures()
     }, null, 2),
@@ -3445,6 +3516,7 @@
     setOAuthRedirectUri,
     isLegacyScopeEnabled: () => Boolean(_useLegacySheetsScope),
     setSharedDeviceMode(enabled) {
+      if(enabled)purgeReviewed();
       try {
         if (typeof localStorage !== 'undefined') {
           if (enabled) {
@@ -3597,6 +3669,7 @@
       return global.OpenMoneybookPWA.getAuthStatus();
     },
     signOut() {
+      purgeReviewed();
       forgetRenewal();
       const tok = state.accessToken;
       state.accessToken = '';
@@ -3619,7 +3692,7 @@
   /* __OMB_TEST_HOOKS_START__ */
   if (global.__OMB_ALLOW_TEST_HOOKS__ === true || typeof location === 'undefined' || !location || location.protocol === 'file:' || location.hostname === '127.0.0.1') {
     global.OpenMoneybookPWA.__testHooks = {
-      state,layoutPlan,
+      state,layoutPlan,recoverVerified,rowData,snapshotDigest,comparable,
       rpc,
       validateSheetRow,
       prepareInvestmentRow,

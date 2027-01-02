@@ -71,7 +71,13 @@ public class OpenMoneybookWidgetPlugin extends Plugin {
                 }
             }
             call.resolve(result);
-        } catch (Exception e) { call.reject("Device storage unavailable. Reconnect the existing workbook."); }
+        } catch (Exception e) {
+            if(e instanceof javax.crypto.AEADBadTagException || e instanceof java.security.UnrecoverableKeyException ||
+               e instanceof android.security.keystore.KeyPermanentlyInvalidatedException){
+                getContext().getSharedPreferences("omb-secure",Context.MODE_PRIVATE).edit().clear().apply();
+                try {java.security.KeyStore ks=java.security.KeyStore.getInstance("AndroidKeyStore");ks.load(null);ks.deleteEntry("omb-session-v1");}catch(Exception ignored){}
+            }
+            call.reject("Device storage unavailable. Reconnect the existing workbook."); }
     }
 
     @PluginMethod

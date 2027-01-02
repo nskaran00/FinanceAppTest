@@ -1,4 +1,4 @@
-# Security policy for OpenMoneybook v1.50.0
+# Security policy for OpenMoneybook v1.51.1
 
 ## Scope and access
 

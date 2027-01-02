@@ -1,0 +1,67 @@
+#!/usr/bin/env python3
+"""Serve the bundled UI on loopback, preserving the browser origin across upgrades."""
+import time
+import functools,http.server,os,pathlib,shutil,subprocess,sys,webbrowser
+from urllib.parse import urlsplit
+root=pathlib.Path(__file__).resolve().parents[1]/'share/openmoneybook/web'
+host='127.0.0.1'
+port=47851
+url=f'http://{host}:{port}/'
+activity=time.monotonic()
+class Handler(http.server.SimpleHTTPRequestHandler):
+    def log_message(self,*a):pass
+    def list_directory(self,*a):self.send_error(404)
+    def send_head(self):
+        if self.headers.get('Host')!=f'{host}:{port}' or self.headers.get('Sec-Fetch-Site')=='cross-site':
+            self.send_error(403)
+            return
+        global activity
+        activity=time.monotonic()
+        path=urlsplit(self.path).path
+        if path=='/package.txt':
+            file=(root.parent/'package').open('rb')
+            self.send_response(200)
+            self.send_header('Content-Type','text/plain')
+            self.end_headers()
+            return file
+        if path=='/__omb_alive':
+            self.send_response(204)
+            self.end_headers()
+            return
+        if path=='/':self.path='/index.html'
+        return super().send_head()
+    def end_headers(self):
+        self.send_header('Cache-Control','no-store')
+        self.send_header('X-Frame-Options','DENY')
+        self.send_header('X-Content-Type-Options','nosniff')
+        super().end_headers()
+def message(text):
+    print(text,file=sys.stderr)
+    if shutil.which('zenity') and os.getenv('DISPLAY'):
+        subprocess.run(['zenity','--error','--text',text])
+def launch():
+    for app in ['google-chrome-stable','google-chrome','chromium','chromium-browser','brave-browser','microsoft-edge']:
+        if shutil.which(app):
+            subprocess.Popen([app,'--app='+url])
+            return
+    if not webbrowser.open(url):message('Open '+url+' in your browser.')
+if not (root/'index.html').is_file():sys.exit('Missing application files')
+import fcntl
+state=pathlib.Path.home()/'.local/state/openmoneybook'
+state.mkdir(exist_ok=True,parents=True,mode=0o700)
+lock=(state/'running').open('a')
+try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+except BlockingIOError:
+    launch()
+    sys.exit(0)
+try:
+    server=http.server.ThreadingHTTPServer((host,port),functools.partial(Handler,directory=str(root)))
+except OSError:
+    message('OpenMoneybook cannot use its local port 47851. Close the conflicting application and retry.')
+    sys.exit(1)
+if '--serve' not in sys.argv:launch()
+server.timeout=15
+try:
+    while time.monotonic()-activity<1800:
+        server.handle_request()
+finally:server.server_close()

@@ -3,7 +3,8 @@
   <script>
     (function(){
       try {
-        if (localStorage.getItem('omb_privacy_lock_hint') === '1' && sessionStorage.getItem('WF_SESSION_UNLOCKED') !== 'true') {
+        if (localStorage.getItem('omb_privacy_lock_hint') === '1') {
+          sessionStorage.removeItem('WF_SESSION_UNLOCKED');
           document.documentElement.classList.add('omb-boot-locked');
         }
       } catch (e) {}
@@ -1707,6 +1708,14 @@ window.addEventListener('error', function(ev) {
 #syncBtn.spin-anim{animation:none!important}
 #syncBtn.spin-anim svg{animation:spin 1s linear infinite}
 #syncBtn svg{display:block;flex-shrink:0}
+#tab-about h2{margin:0;font-size:1.5rem}
+#tab-about .card:first-child{border-top:3px solid var(--brand-accent)}
+#tab-about a{display:inline-flex;margin:4px 6px 4px 0;text-decoration:none}
+#buildIdentity,#syncHealth{color:var(--text-secondary);font-size:.85rem;margin:10px 0}
+.tag-flow{display:flex;gap:6px;flex-wrap:wrap;margin:7px 0}
+.tag-flow button,.tag-flow .table-chip{white-space:normal;overflow-wrap:anywhere;max-width:100%;height:auto}
+#tagChoices{max-height:150px;overflow:auto}
+#txnBody .tag-flow{width:clamp(105px,13vw,195px)}
 #tab-about .card{max-width:850px;margin:0 auto 14px}
 @media(max-width:768px){
 .top-header .brand-icon,.top-header .brand-title,#uiBrandDesc,#appVersionBadge,#btnInstallPwa{display:none!important}
@@ -1749,7 +1758,7 @@ window.addEventListener('error', function(ev) {
     <button class="btn-primary" style="width:100%; padding:13px; margin-top:16px;" onclick="verifyUnlockPin()">Reveal Dashboard</button>
     
     <button type="button" class="btn-outline btn-sm" id="lockReconnect" hidden style="margin-top:10px;width:100%" onclick="recheckPrivacy()">Reconnect Google Sheets</button>
-    <div id="lockConnectionStatus" role="status" style="margin-top:6px;font-size:.8rem"></div>
+    <div id="pinSaveStatus" role="alert" style="color:var(--brand-warn)"></div><div id="lockConnectionStatus" role="status" style="margin-top:6px;font-size:.8rem"></div>
     <details id="lockHelp" ontoggle="if(this.open)setupRecovery()">
       <summary>Forgot your PIN or passphrase?</summary>
       <div id="sheetRecovery" hidden>
@@ -1927,7 +1936,7 @@ window.addEventListener('error', function(ev) {
       </div>
     </div>
     <div id="liveCacheWarning" role="status" hidden style="padding:10px;color:var(--brand-warn)">Offline snapshot unavailable. Keep this device online and check pending changes before closing.</div>
-    <div id="sheetUnavailable"  role="status" hidden style="padding:10px;color:var(--brand-warn)">Balances unavailable. Reconnect in Cloud &amp; Sync to load the linked Sheet.</div>
+    <div id="sheetUnavailable"  role="status" hidden style="padding:10px;color:var(--brand-warn)">Balances unavailable. Reconnect in Cloud &amp; Sync to load the linked Sheet. <button class="btn-outline btn-sm" onclick="reviewInterrupted()">Review interrupted writes</button></div>
     <div id="bootErrorBanner"  style="display:none; margin-bottom:12px; padding:10px 14px; border-radius:8px; background:rgba(218,54,51,0.15); border:1px solid rgba(218,54,51,0.5); color:#ff7b72; font-size:0.82rem; font-weight:600;"></div>
     <aside id="publishedRelease" hidden role="status">
         <strong>Update available</strong>
@@ -2264,7 +2273,7 @@ window.addEventListener('error', function(ev) {
               <h3 style="margin:0; font-size:1.15rem;"><i class="fa-solid fa-calendar-days" style="color:var(--brand-accent)"></i> Upcoming Bills, EMIs &amp; Subscriptions (<span id="recurringMonthTitle"></span>)</h3>
               <div style="font-size:0.82rem; color:var(--text-secondary); margin-top:3px;" id="recurringSummaryText">Scheduled commitments, SIPs, and bills for the month.</div>
             </div>
-            <button class="btn-primary btn-sm" onclick="openModal('billModal')">+ Add Scheduled Bill</button>
+            <button class="btn-primary btn-sm" onclick="editBillIndex=null;openModal('billModal');el('bPaused').checked=false;setVal('bFirst',monthKey(viewState.year,viewState.month))">+ Add Scheduled Bill</button>
           </div>
           <p class="setting-hint" id="billLinkHint"></p>
           <div class="budget-grid" id="recurringBillsGrid"></div>
@@ -2342,6 +2351,7 @@ window.addEventListener('error', function(ev) {
       <div class="card">
         <div class="table-controls">
           <div>
+            <button type="button" class="btn-outline btn-sm" id="clearBudget" hidden onclick="pickBudget('')">Clear category</button>
             <h2 style="margin:0; font-size:1.2rem;" id="recordsGridHeading">Records Data Grid</h2>
             <div style="font-size:0.75rem; color:var(--text-secondary); margin-top:2px;" id="txnFilterStatusLbl">Regex, AND (&amp;&amp;), OR (|), NOT (!), &gt;Amount supported</div>
           </div>
@@ -2352,8 +2362,8 @@ window.addEventListener('error', function(ev) {
               <button class="regex-clear-btn" onclick="setVal('txnSearch',''); filterTable('txnTable','');" title="Clear Search" aria-label="Clear Search"><i class="fa-solid fa-xmark"></i></button>
               <button class="regex-help-trigger" onclick="openRegexHelp('txnTable')" title="View Regex &amp; Filter Examples for Transactions Table" aria-label="View Regex &amp; Filter Examples for Transactions Table">?</button>
             </div>
-            <button class="btn-outline btn-sm" onclick="exportTransactionsPdf()" title="Export Visible Ledger Rows (PDF)" aria-label="Export Visible Ledger Rows (PDF)"><i class="fa-solid fa-file-pdf" style="color:var(--brand-danger)"></i> Export PDF</button>
-            <button class="btn-outline btn-sm" onclick="exportTransactionsExcel()" title="Export Visible Ledger Rows (Excel)" aria-label="Export Visible Ledger Rows (Excel)"><i class="fa-solid fa-file-excel" style="color:var(--brand-success)"></i> Export .XLSX</button>
+            <button class="btn-outline btn-sm" onclick="exportTransactionsPdf()" title="Export All Matching Ledger Rows (PDF)" aria-label="Export All Matching Ledger Rows (PDF)"><i class="fa-solid fa-file-pdf" style="color:var(--brand-danger)"></i> Export PDF</button>
+            <button class="btn-outline btn-sm" onclick="exportTransactionsExcel()" title="Export All Matching Ledger Rows (Excel)" aria-label="Export All Matching Ledger Rows (Excel)"><i class="fa-solid fa-file-excel" style="color:var(--brand-success)"></i> Export .XLSX</button>
             <button class="btn-outline btn-sm" onclick="openModal('csvImportModal', 'Bulk CSV Import')"><i class="fa-solid fa-file-import"></i> Import CSV</button>
           </div>
         </div>
@@ -2365,6 +2375,12 @@ window.addEventListener('error', function(ev) {
           <button class="quick-filter-chip" onclick="applyQuickRegex('txnTable','txnSearch','HDFC|SBI')">HDFC or SBI</button>
           <button class="quick-filter-chip" onclick="applyQuickRegex('txnTable','txnSearch','')">Reset</button>
         </div>
+        <details style="margin:8px 0"><summary style="cursor:pointer">Filter by tags</summary>
+        <div class="tag-flow">
+        <select id="tagMatch" aria-label="Tag matching" onchange="window._txnPage=0;renderTxnTable()">
+        <option value="any">Any tag</option><option value="all">All tags</option><option value="exclude">Exclude tags</option><option value="empty">Untagged</option></select>
+        <input type="text" id="tagTerm" aria-label="Tags to filter" placeholder="Family, Travel" oninput="window._txnPage=0;renderTxnTable()">
+        <button class="btn-outline btn-sm" onclick="setVal('tagTerm','');setVal('tagMatch','any');window._txnPage=0;renderTxnTable()">Clear tags</button></div></details>
         <div class="table-scroll-wrap">
           <table class="data-table" id="txnTable">
             <thead><tr><th onclick="sortTable('txnTable', 0, true, false)">Date <i class="fa-solid fa-sort"></i></th><th onclick="sortTable('txnTable', 1)">Type <i class="fa-solid fa-sort"></i></th><th onclick="sortTable('txnTable', 2)">Category <i class="fa-solid fa-sort"></i></th><th onclick="sortTable('txnTable', 3)">Source <i class="fa-solid fa-sort"></i></th><th onclick="sortTable('txnTable', 4)">Dest <i class="fa-solid fa-sort"></i></th><th onclick="sortTable('txnTable', 5)">Mode <i class="fa-solid fa-sort"></i></th><th onclick="sortTable('txnTable', 6)">Tags <i class="fa-solid fa-sort"></i></th><th onclick="sortTable('txnTable', 7)">Notes <i class="fa-solid fa-sort"></i></th><th onclick="sortTable('txnTable', 8, false, true)">Amount <i class="fa-solid fa-sort"></i></th><th>Actions</th></tr></thead>
@@ -3054,6 +3070,7 @@ window.addEventListener('error', function(ev) {
             </div>
             <div class="setting-hint" style="margin-bottom:0;">Visual screen-privacy cover that hides your dashboard and defers rendering until unlocked on this device (prevents shoulder-surfing; your Google account &amp; Sheet permissions provide primary database security). <strong>Recommended:</strong> 6+ characters. <strong>Recovery:</strong> set <code>AuthEnabled</code> to <code>false</code> in your Google Sheet <code>Config</code> tab anytime.</div>
             <div id="authSettingsSubGroup" style="margin-top:10px; display:none;">
+              <label><input type="checkbox" id="lockOnHide" checked onchange="localStorage.setItem('omb_lock_hide',this.checked?'on':'off')"> Lock when the app is hidden on this device</label>
               <div id="cfgCurrentPinWrap" style="display:none; margin-bottom:8px;">
                 <input type="password" id="cfgCurrentPassphrase" oninput="updateSettingsDirtyState()" placeholder="Current PIN / Passphrase (required to change)..." style="width:100%; padding:9px 12px; border-radius:8px; background:var(--surface-light); border:1px solid var(--surface-border); color:var(--text-primary); font-size:0.84rem;">
               </div>
@@ -3103,6 +3120,8 @@ window.addEventListener('error', function(ev) {
               <div class="setting-hint" style="margin-bottom:0;">Turn off if you use voice dictation / speech-to-text tools or assistive software that triggers single-character keys (WCAG 2.1.4). <code>Escape</code>, <code>F1</code>, and <code>Alt+</code> shortcuts remain active.</div>
             </div>
           </div>
+          <div class="card"><button class="btn-outline btn-sm" onclick="listPreserved()">Inspect recovery storage</button>
+            <p id="preservedSummary" role="status"></p><div id="preservedList"></div></div>
           <div id="setupDoctorBox" style="margin-top:10px; background:var(--bg-main); border:1px solid var(--surface-border); border-radius:8px; padding:12px;">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
               <strong style="font-size:0.84rem;"><i class="fa-solid fa-stethoscope" style="color:var(--brand-accent)"></i> Setup Doctor &amp; Security Diagnostics</strong>
@@ -3224,12 +3243,12 @@ window.addEventListener('error', function(ev) {
     <!-- ==================== 8. F1 CONTEXT-SENSITIVE HELP, MANUAL, BACKUP & CODE TAB ==================== -->
     <div id="tab-about" class="view-tab">
       <section class="card"><h2 data-app-name>OpenMoneybook</h2><p data-app-subtitle>Personal Finance &amp; Freedom</p>
-      <p id="buildIdentity">v1.50.0 · Schema 2.21 · Build <span id="buildStamp">local</span></p>
+      <p id="buildIdentity">v1.51.1 · Schema 2.21 · Build <span id="buildStamp">local</span></p>
       <p id="syncHealth" role="status"></p>
-      <p>Press A for About, L or Ctrl + Shift + L to lock, R or S to sync. P masks values.</p>
-      <a href="https://github.com/nskaran00/FinanceAppTest" target="_blank" rel="noopener noreferrer" onclick="openTrustedPage(event)">Source and licence</a> ·
-      <a href="https://github.com/nskaran00/FinanceAppTest/issues" target="_blank" rel="noopener noreferrer" onclick="openTrustedPage(event)">Report an issue</a>
-      <p>Keep Sheet URLs, private records and credentials out of public reports. Use Help &amp; DB for backups.</p></section>
+      <label><input type="checkbox" id="previewUpdates" onchange="try{localStorage.setItem('omb_previews',String(this.checked))}catch{}checkPublishedRelease(true)"> Include preview releases</label><br>
+      <a class="btn-outline btn-sm" href="https://github.com/nskaran00/FinanceAppTest" target="_blank" rel="noopener noreferrer" onclick="openTrustedPage(event)">Source and licence</a> ·
+      <a class="btn-outline btn-sm" href="https://github.com/nskaran00/FinanceAppTest/issues" target="_blank" rel="noopener noreferrer" onclick="openTrustedPage(event)">Report an issue</a>
+      </section>
       <section class="card" style="overflow-wrap:anywhere">
         <div class="card-header-flex" style="flex-wrap:wrap;gap:10px">
           <div><h3 class="settings-section-title"><i class="fa-solid fa-rotate" style="color:var(--brand-accent)"></i> Software Update</h3>
@@ -3888,7 +3907,9 @@ window.addEventListener('error', function(ev) {
     <div class="form-row" id="tDestGrp" style="display:none;"><label for="tDest">Destination Account</label><select id="tDest"></select></div>
     <div class="form-row" id="tCatGrp"><label for="tCat">Category / Loan Link</label><select id="tCat"></select></div>
     <div class="form-row" id="tModeGrp"><label for="tMode">Payment Mode</label><select id="tMode" required=""></select></div>
-    <div class="form-row" id="tTagGrp"><label for="tTags">Tags</label><select id="tTags"></select></div>
+    <div class="form-row" id="tTagGrp"><label for="tagQuery">Tags</label><input type="hidden" id="tTags"><div id="chosenTags" class="tag-flow"></div>
+<input id="tagQuery" aria-label="Search or create tags" placeholder="Find or create tags…" oninput="renderTagPicker()" onkeydown="if(event.key==='Enter'){event.preventDefault();addInlineTag()}">
+<div id="tagChoices" class="tag-flow"></div></div>
 
     <!-- Optional Track in Splits for HELP_GIVEN -->
     <div id="tHelpTrackSplitWrap" style="display:none; background:var(--bg-main); border:1px solid var(--surface-border); border-radius:8px; padding:10px 12px; margin-bottom:14px;">
@@ -4049,6 +4070,9 @@ window.addEventListener('error', function(ev) {
     <div class="form-row"><label for="bCat">Category</label><select id="bCat" required=""><option value="Groceries">Groceries</option><option value="Food">Food</option><option value="Transport">Transport</option><option value="Mobile Recharge">Mobile Recharge</option><option value="Electricity">Electricity</option><option value="Water">Water</option><option value="Rent">Rent</option><option value="Entertainment">Entertainment</option><option value="Shopping">Shopping</option><option value="Health">Health</option><option value="Education">Education</option><option value="Travel">Travel</option><option value="Fuel">Fuel</option><option value="EMI/Loans">EMI/Loans</option><option value="Salary">Salary</option><option value="Freelance / Dividend">Freelance / Dividend</option><option value="Miscellaneous">Miscellaneous</option><option value="Utilities">Utilities</option><option value="Personal-Loan">Personal-Loan</option><option value="Vehicle-Loan">Vehicle-Loan</option><option value="Bike EMI">Bike EMI</option></select></div>
     <div class="form-row"><label for="bDay">Day of Month (1 - 31)</label><input type="number" id="bDay" min="1" max="31" value="5" required=""></div>
     <div class="form-row"><label for="bAccount">Default Payment Account</label><select id="bAccount"><option value="HDFC Checking">HDFC Checking</option><option value="Canara Savings">Canara Savings</option><option value="SBI Salary">SBI Salary</option><option value="ICICI Savings">ICICI Savings</option><option value="Axis Bank">Axis Bank</option><option value="Kotak Account">Kotak Account</option><option value="ICICI Investments">ICICI Investments</option><option value="Groww Portfolio">Groww Portfolio</option><option value="Paytm Wallet">Paytm Wallet</option></select></div>
+    <div class="form-row"><label for="bFirst">First due month</label><input type="month" id="bFirst"></div>
+    <div class="form-row"><label for="bEnd">Last due month (optional)</label><input type="month" id="bEnd"></div>
+    <label><input type="checkbox" id="bPaused"> Pause schedule</label>
     <div class="form-row"><label for="bFreq">Frequency</label><select id="bFreq"><option value="monthly">Monthly</option><option value="quarterly">Quarterly</option><option value="yearly">Yearly</option></select></div>
     <button class="btn-primary" style="width:100%; padding:14px;" onclick="saveRecurringBillRecord()">Save Scheduled Bill</button>
   </div>
@@ -4290,6 +4314,14 @@ function commitParsedSmsTransaction() {
 }
 
 // ---------- RECURRING BILLS & SUBSCRIPTION CALENDAR ----------
+function monthKey(y,m){return y+'-'+String(m+1).padStart(2,'0');}
+function billDue(b,y,m){
+  const key=monthKey(y,m),step=({quarterly:3,yearly:12})[b.frequency]||1;
+  if(b.retired||b.paused||b.end&&key>b.end)return false;
+  if(!b.first)return step===1;
+  const [yr,mo]=b.first.split('-').map(Number);
+  return key>=b.first&&((y-yr)*12+m+1-mo)%step===0;
+}
 function scheduledPaymentId(b,y,m){
   return 'PAY-'+encodeURIComponent(b.id||b.name)+'-'+y+'-'+String(m+1).padStart(2,'0');
 }
@@ -4299,7 +4331,7 @@ function confirmedPayments(rows){
   return rows.filter(t=>{
     const d=parseLocalDate(t.Date);
     return t.Type==='EXPENSE' && d.getMonth()===viewState.month && d.getFullYear()===viewState.year &&
-      /^PAY-.+-[0-9]{4}-[0-9]{2}$/.test(t.TransactionID)&& !p?.isRecordQueued?.(t.TransactionID)&&
+      (configMap.RecurringBills||[]).some(b=>scheduledPaymentId(b,viewState.year,viewState.month)===t.TransactionID)&& !p?.isRecordQueued?.(t.TransactionID)&&
       !p?.getFailedQueue?.().some(q=>q.recordIds?.includes(t.TransactionID))&&
       (!isGasEnv()||!!t.UpdatedAt);
   });
@@ -4315,6 +4347,10 @@ function renderRecurringBillsView(moYrStr) {
 
   const paidRows=new Map(confirmedPayments(getTransactionsForYearView(curY)).map(t=>[t.TransactionID,t]));
   const cardsHtml = bills.map((b, idx) => {
+    if(!billDue(b,curY,curM)){
+      if(!b.retired&&(b.paused||!b.first||b.end&&b.end<monthKey(curY,curM)))return `<button class="btn-outline" data-action="bill-edit" data-id="${idx}">${escapeHtml(b.name)} · ${b.paused?'Paused':!b.first?'Set first due month':'Ended'} · Edit</button>`;
+      return '';
+    }
     const amt = parseFloat(b.amount || 0);
     totalScheduled += amt;
 
@@ -4323,15 +4359,15 @@ function renderRecurringBillsView(moYrStr) {
     const isPaid=!!payment;
     const pendingPayment=!isPaid&&(db.Transactions.some(t=>t.TransactionID===id)||window.OpenMoneybookPWA?.isRecordQueued?.(id));
     if(payment)totalPaid+=Number(payment.Amount);else remainingBills+=amt;
-    const dueDay = parseInt(b.dayOfMonth || 5, 10);
+    const dueDay = Math.min(parseInt(b.dayOfMonth||5,10),new Date(curY,curM+1,0).getDate());
     const today = new Date().getDate();
-    const isOverdue = !isPaid && (viewState.year === new Date().getFullYear() && viewState.month === new Date().getMonth()) && today > dueDay;
+    const isOverdue=!isPaid&&new Date(curY,curM,dueDay+1)<=new Date();
 
     return `<div class="budget-card">
       <div style="display:flex; justify-content:space-between; align-items:flex-start;">
         <div>
           <strong style="font-size:0.95rem;">${escapeHtml(b.name)}</strong>
-          <div style="font-size:0.75rem; color:var(--text-secondary); margin-top:2px;">Due on: <strong>${escapeHtml(dueDay)}th of month</strong> | ${escapeHtml(b.frequency || 'Monthly')}</div>
+          <div style="font-size:0.75rem; color:var(--text-secondary); margin-top:2px;">Due on: <strong>${escapeHtml(dueDay)}</strong> | ${escapeHtml(b.frequency || 'Monthly')}</div>
         </div>
         <span class="table-chip" style="${isPaid ? 'background:rgba(46,160,67,0.15); color:var(--brand-success);' : (isOverdue ? 'background:rgba(218,54,51,0.15); color:var(--brand-danger);' : 'background:rgba(0,145,255,0.15); color:var(--brand-accent);')}">
           ${pendingPayment?'CHECK SYNC':isPaid ? 'PAID' : (isOverdue ? 'OVERDUE' : 'UPCOMING')}
@@ -4358,7 +4394,7 @@ function renderRecurringBillsView(moYrStr) {
 
 function quickPayBill(idx) {
   const b = configMap.RecurringBills[idx];
-  if (!b) return;
+  if (!b||!billDue(b,viewState.year,viewState.month)) return;
   editContext = null;
   resetForm('txnModal');
   setVal('tType', 'EXPENSE');
@@ -4382,10 +4418,12 @@ function saveRecurringBillRecord() {
 
   if (!name || isNaN(amt) || amt <= 0) { showToast('Please enter valid bill name and amount', false); return; }
 
-  const obj = { id: getMicroID('BILL'), name, amount: amt, category: cat, dayOfMonth: day, account: acc, frequency: freq };
+  const first=val('bFirst'),end=val('bEnd');
+  if(!first||(end&&end<first)||!(day>=1&&day<=31))return showToast('Check the first month, end month and due day.',false);
+  const obj = {first,end,paused:el('bPaused').checked, id: getMicroID('BILL'), name, amount: amt, category: cat, dayOfMonth: day, account: acc, frequency: freq };
 
   if (!configMap.RecurringBills) configMap.RecurringBills = [];
-  const billDup = configMap.RecurringBills.some((b, i) => i !== editBillIndex && String(b.name || '').trim().toLowerCase() === name.toLowerCase());
+  const billDup = configMap.RecurringBills.some((b, i) => i !== editBillIndex && !b.retired && String(b.name || '').trim().toLowerCase() === name.toLowerCase());
   if (billDup) { showToast(`Scheduled bill already exists: "${name}"`, false); return; }
   if (editBillIndex !== null && configMap.RecurringBills[editBillIndex]) {
     obj.id=configMap.RecurringBills[editBillIndex].id||configMap.RecurringBills[editBillIndex].name;
@@ -4408,6 +4446,7 @@ function editBill(idx) {
   setVal('bCat', b.category);
   setVal('bDay', b.dayOfMonth);
   setVal('bAccount', b.account);
+  setVal('bFirst',b.first||'');setVal('bEnd',b.end||'');el('bPaused').checked=!!b.paused;
   setVal('bFreq', b.frequency || 'monthly');
   openModal('billModal', 'Edit Scheduled Bill');
 }
@@ -4416,7 +4455,7 @@ function deleteBill(idx) {
   const b = configMap.RecurringBills[idx];
   if (!b) return;
   customConfirm(`Delete scheduled bill "${b.name}"?`, () => {
-    configMap.RecurringBills.splice(idx, 1);
+    b.retired=true;
     updateConfigPayload(false);
     refreshUI();
     showToast('Scheduled bill removed');
@@ -6436,6 +6475,10 @@ function openStagingModal() {
 }
 function updateStagingField(idx, field, value) {
   if (!db.PendingReview || !db.PendingReview[idx]) return;
+  if(field==='Tags'){
+    const system=splitLabels(db.PendingReview[idx].Tags).filter(t=>['Voice-Capture','Statement-Import','Manual-Draft'].includes(t));
+    value=splitLabels([...system,...splitLabels(value)].join(',')).join(', ');
+  }
   db.PendingReview[idx][field] = value;
   saveLocalSandboxState();
   if (isGasEnv() && db.PendingReview[idx].EntryID) {
@@ -6567,7 +6610,7 @@ function approveStagingEntry(idx) {
     SourceAccount: item.Type === 'INCOME' ? '' : (item.SourceAccount || (db.Accounts.length ? db.Accounts[0].AccountName : '')),
     DestinationAccount: item.Type === 'EXPENSE' ? '' : (item.DestinationAccount || (db.Accounts.length ? db.Accounts[0].AccountName : '')),
     PaymentMode: item.Type === 'TRANSFER' ? '' : (item.PaymentMode || 'Instant Pay'),
-    Tags: item.Tags || 'Verified',
+    Tags: splitLabels(item.Tags).filter(t=>!['Voice-Capture','Manual-Draft','Statement-Import'].includes(t)).join(', '),
     Amount: amt,
     Notes: item.Notes || ''
   };
@@ -6658,7 +6701,7 @@ function approveAllStagingEntries() {
         SourceAccount: item.Type === 'INCOME' ? '' : (item.SourceAccount || (db.Accounts.length ? db.Accounts[0].AccountName : '')),
         DestinationAccount: item.Type === 'EXPENSE' ? '' : (item.DestinationAccount || (db.Accounts.length ? db.Accounts[0].AccountName : '')),
         PaymentMode: item.Type === 'TRANSFER' ? '' : (item.PaymentMode || 'Instant Pay'),
-        Tags: item.Tags || 'Verified',
+        Tags: splitLabels(item.Tags).filter(t=>!['Voice-Capture','Manual-Draft','Statement-Import'].includes(t)).join(', '),
         Amount: amt,
         Notes: item.Notes || ''
       });
@@ -7668,10 +7711,43 @@ function closeOtherPrimaryModals(keepId) {
 }
 
 let _lastModalTriggerEl = null;
+function splitLabels(text){
+  const seen=new Set();
+  return String(text||'').split(',').map(x=>x.trim()).filter(x=>{
+    const key=x.normalize('NFKC').toLowerCase();
+    if(!x||seen.has(key))return false;
+    seen.add(key);return true;
+  });
+}
+function renderTagPicker(){
+  const box=el('tagChoices'),picked=el('chosenTags');if(!box||!picked)return;
+  const selected=splitLabels(val('tTags')),q=val('tagQuery').trim().toLowerCase();
+  box.replaceChildren();picked.replaceChildren();
+  function choice(parent,text,act,active=false){
+    const btn=document.createElement('button');btn.type='button';btn.className=(active?'btn-primary':'btn-outline')+' btn-sm';
+    btn.textContent=text;btn.onclick=act;parent.appendChild(btn);
+  }
+  function set(list){setVal('tTags',list.join(', '));setVal('tagQuery','');renderTagPicker();}
+  selected.forEach(t=>choice(picked,t+' ×',()=>set(selected.filter(x=>x!==t)),true));
+  const labels=splitLabels([...(configMap.Tags||[]),...selected].join(','));
+  for(const t of labels)if(!selected.some(x=>x.toLowerCase()===t.toLowerCase())&&t.toLowerCase().includes(q))choice(box,t,()=>set([...selected,t]));
+  if(q&&!labels.some(x=>x.toLowerCase()===q))choice(box,'+ Create “'+val('tagQuery').trim()+'”',addInlineTag);
+  if(selected.length)choice(picked,'Clear',()=>set([]));
+}
+function addInlineTag(){
+  const labels=splitLabels(val('tagQuery'));
+  if(!labels.length||labels.some(x=>x.length>60||/^[=+@-]|[\r\n]/.test(x)))return showToast('Enter a tag of up to 60 characters without formula prefixes.',false);
+  const prev=configMap.Tags||[];
+  const all=splitLabels([...prev,...labels].join(','));
+  if(all.length>prev.length){configMap.Tags=all;patchConfigKeys({Tags:all.join(', ')});}
+  setVal('tTags',splitLabels([val('tTags'),...labels.map(x=>all.find(t=>t.toLowerCase()===x.toLowerCase())||x)].join(',')).join(', '));
+  setVal('tagQuery','');renderTagPicker();
+}
 function openModal(id, title) {
   closeOtherPrimaryModals(id);
   _lastModalTriggerEl = document.activeElement;
   if(title) setText(id+'Title', title); else { setText(id+'Title', "Add Entry"); resetForm(id); }
+  if(id==='txnModal'){setVal('tagQuery','');renderTagPicker();}
   const bk = el(id);
   if (bk) {
     bk.style.display = 'flex';
@@ -8222,7 +8298,7 @@ function refreshUI() {
     setHtml('tMode', configMap.PayModes.map(m => `<option value="${safeAttr(m)}">${escapeHtml(m)}</option>`).join(''));
     if (el('bCat')) setHtml('bCat', configMap.Categories.map(c => `<option value="${safeAttr(c)}">${escapeHtml(c)}</option>`).join(''));
     if (el('bAccount')) setHtml('bAccount', accountsOpts);
-    setHtml('tTags', `<option value="">-- None --</option>` + configMap.Tags.map(t => `<option value="${safeAttr(t)}">${escapeHtml(t)}</option>`).join(''));
+    renderTagPicker();
     
     const swr = parseFloat(configMap.FireSettings.swr || 3.5);
     const fireAnnualExp = (parseFloat(configMap.FireSettings.monthlyExp) || avgMonthlyExpense || 45000) * 12;
@@ -8839,7 +8915,7 @@ function renderCategoryBudgetsView(mData, moYrStr) {
       }
     }
 
-    return `<div class="budget-card" style="border-color:${cardBorder};">
+    return `<div class="budget-card" role="button" tabindex="0" data-budget="${safeAttr(cat)}" onclick="pickBudget(this.dataset.budget)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}" style="cursor:pointer;border-color:${cardBorder};">
       <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
         <span class="table-chip" style="${getChipStyle(cat)}">${escapeHtml(cat)}</span>
         <span class="table-chip" style="font-size:0.72rem; font-weight:700; color:${barColor}; border:1px solid ${barColor}; background:transparent;">${statusBadge}</span>
@@ -8987,7 +9063,7 @@ function renderTxnAnalytics() {
     setVal('temporalPicker', `${viewState.year}-${String(viewState.month + 1).padStart(2, '0')}`);
     const mData = yearTxns.filter(x => { const d = parseLocalDate(x.Date); return d.getMonth() === viewState.month && d.getFullYear() === viewState.year; });
     renderCategoryBudgetsView(mData, moYrStr);
-    renderTxnTable(mData, viewingArchived);
+    renderTxnTable(budgetExpenses(mData), viewingArchived);
     return;
   }
 
@@ -9097,8 +9173,21 @@ function renderPies(catMap, modeMap, cTheme) {
   renderCustomPieLegend('tModePie', 'txnModePieLegend');
 }
 
+function pickBudget(category){
+  window.budgetFocus=category;
+  window._txnPage=0;
+  setVal('txnSearch','');setVal('tagTerm','');setVal('tagMatch','any');
+  renderTxnTable();
+  el('recordsGridHeading')?.scrollIntoView({block:'center'});
+}
+function budgetExpenses(rows){
+  const shares=new Map((db.Splits||[]).filter(x=>x.LinkedTxnID).map(x=>[x.LinkedTxnID,safeNum(x.YourShare,0)]));
+  return rows.filter(t=>t.Type==='EXPENSE'&&t.Category).map(t=>configMap.SplitBudgetShareOnly==='true'&&shares.has(t.TransactionID)?
+    {...t,Amount:shares.get(t.TransactionID),Notes:(t.Notes||'')+' · Original '+formatINR(t.Amount)}:t);
+}
 function renderTxnTable(data, isReadOnlyArchive = false) {
-  setText('recordsGridHeading',({recurring:'Confirmed Recurring Payments',monthly:'Monthly Transactions',yearly:'Yearly Transactions',all:'All Transactions'})[viewState.txnView]||'Records Data Grid');
+  if(!data&&viewState.txnView==='budgets')data=budgetExpenses(getTransactionsForYearView(viewState.year).filter(t=>{const d=parseLocalDate(t.Date);return d.getMonth()===viewState.month&&d.getFullYear()===viewState.year}));
+  setText('recordsGridHeading',({budgets:'Budget Expense Breakdown',recurring:'Confirmed Recurring Payments',monthly:'Monthly Transactions',yearly:'Yearly Transactions',all:'All Transactions'})[viewState.txnView]||'Records Data Grid');
   if(viewState.txnView==='recurring')data=confirmedPayments(getTransactionsForYearView(viewState.year));
   const srcTxns = getTransactionsForYearView(viewState.year);
   const readOnly = Boolean(isReadOnlyArchive || isArchivedYear(viewState.year));
@@ -9107,6 +9196,19 @@ function renderTxnTable(data, isReadOnlyArchive = false) {
     else if(viewState.txnView === 'yearly') data = srcTxns.filter(x => parseLocalDate(x.Date).getFullYear() === viewState.year && (viewState.txnType==='ALL'||x.Type===viewState.txnType));
     else data = db.Transactions;
   }
+  if(viewState.txnView!=='budgets')window.budgetFocus='';
+  if(el('clearBudget'))el('clearBudget').hidden=!window.budgetFocus;
+  if(window.budgetFocus){
+    data=data.filter(t=>t.Category===window.budgetFocus);
+    setText('recordsGridHeading','Budget Expense Breakdown · '+window.budgetFocus);
+  }
+  const match=val('tagMatch'),terms=splitLabels(val('tagTerm')).map(t=>t.normalize('NFKC').toLowerCase());
+  if(match==='empty'||terms.length)data=data.filter(t=>{
+    const tagSet=new Set(splitLabels(t.Tags).map(x=>x.normalize('NFKC').toLowerCase()));
+    if(match==='empty')return tagSet.size===0;
+    if(match==='all')return terms.every(x=>tagSet.has(x));
+    return terms.some(x=>tagSet.has(x))!==(match==='exclude');
+  });
   const sigCounts = {};
   data.forEach(t => {
     const k = `${String(t.Date||'').slice(0,10)}|${safeNum(t.Amount,0)}|${String(t.Category||'').trim().toLowerCase()}`;
@@ -9122,9 +9224,10 @@ function renderTxnTable(data, isReadOnlyArchive = false) {
           parseLocalDate(t.Date).toLocaleString(activeLocale, {day:'numeric', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit'}),
           t.Type, t.Category, t.SourceAccount, t.DestinationAccount, t.PaymentMode, t.Tags, t.Notes, String(safeNum(t.Amount, 0))
         ].join(' ').toLowerCase();
-        return hay.includes(searchNeedle);
+        return evaluateSmartRegexFilter(hay,safeNum(t.Amount,0),val('txnSearch')).match;
       })
     : sortedData;
+  window.ledgerMatches=filteredData;
   const showAll = Boolean(window._txnShowAll || filteredData.length <= PAGE_SIZE);
   const pageIdx = Math.max(0, Math.min(window._txnPage || 0, Math.max(0, Math.ceil(filteredData.length / PAGE_SIZE) - 1)));
   window._txnPage = pageIdx;
@@ -9140,7 +9243,7 @@ function renderTxnTable(data, isReadOnlyArchive = false) {
       <td title="${safeAttr(t.SourceAccount)}">${escapeHtml(t.SourceAccount||'-')}</td>
       <td title="${safeAttr(t.DestinationAccount)}">${escapeHtml(t.DestinationAccount||'-')}</td>
       <td title="${safeAttr(t.PaymentMode)}"><span class="table-chip" style="background:var(--surface-border)">${escapeHtml(t.PaymentMode||'-')}</span></td>
-      <td title="${safeAttr(t.Tags)}"><span class="table-chip" style="${getChipStyle(t.Tags)}">${escapeHtml(t.Tags||'-')}</span></td>
+      <td><div class="tag-flow">${splitLabels(t.Tags).map(x=>`<span class="table-chip" style="${getChipStyle(x)}">${escapeHtml(x)}</span>`).join('')||'–'}</div></td>
       <td title="${safeAttr(t.Notes)}" style="max-width:150px; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(t.Notes||'-')}</td>
       <td data-sort="${amt}" style="font-weight:700; color:var(--text-primary);">${formatTxnTableINR(amt, t.Type)}</td>
       <td>${readOnly
@@ -9151,7 +9254,13 @@ function renderTxnTable(data, isReadOnlyArchive = false) {
       }</td>
     </tr>`;
   }).join(''));
-  filterTable('txnTable', val('txnSearch')||'');
+  const footer=el('txnTable')?.querySelector('tfoot');
+  if(footer){
+    const only=isPrivacyMasked()&&configMap.UnmaskExpensesOnly==='true';
+    const total=filteredData.reduce((n,t)=>n+(only&&t.Type!=='EXPENSE'?0:toMinor(t.Amount)),0);
+    footer.querySelector('td:first-child').textContent='Total ('+filteredData.length+' of '+sortedData.length+' items)';
+    footer.querySelector('td:last-child').textContent=only?formatRawINRPrecise(fromMinor(total))+' (Expenses)':formatINRPrecise(fromMinor(total));
+  }
   let pager = el('txnPagerBar');
   const tbl = el('txnTable');
   if (tbl && tbl.parentElement) {
@@ -9161,7 +9270,7 @@ function renderTxnTable(data, isReadOnlyArchive = false) {
       pager.style.cssText = 'display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; padding:10px 4px; font-size:0.8rem; color:var(--text-secondary);';
       tbl.parentElement.appendChild(pager);
     }
-    if (filteredData.length > PAGE_SIZE && !searchActive) {
+    if (filteredData.length > PAGE_SIZE) {
       const totalPages = Math.ceil(filteredData.length / PAGE_SIZE);
       pager.style.display = 'flex';
       pager.innerHTML = showAll
@@ -10659,6 +10768,41 @@ function loadLiveCache() {
   } catch (e) { return null; }
 }
 
+async function listPreserved(){
+  const api=window.OpenMoneybookPWA,box=el('preservedList');
+  box.replaceChildren();
+  if(isAppLocked||!api?.getAuthStatus?.().connected)return setText('preservedSummary','Connect your original Sheet. In Apps Script inspect hidden tabs in Sheets.');
+  try{
+    const plan=await api.preservedCopies();
+    if(isAppLocked||plan.book!==recoveryBook())return;
+    const cells=plan.rows.reduce((n,r)=>n+r.cells,0);
+    setText('preservedSummary',plan.rows.length+' preserved tabs · '+cells.toLocaleString()+' allocated cells. Back up in Google Sheets and verify each copy before removal. Dates and verification status may be unavailable.');
+    for(const row of plan.rows){
+      const btn=document.createElement('button');btn.type='button';btn.className='btn-outline btn-sm';
+      btn.style.cssText='white-space:normal;overflow-wrap:anywhere;max-width:100%;margin:4px';
+      btn.textContent='Review '+row.title+' · '+row.cells.toLocaleString()+' cells';
+      btn.onclick=()=>customConfirm('Permanently remove only '+row.title+'? First make a complete workbook copy in Sheets and verify that no original data is needed.',async()=>{
+        if(isAppLocked)return;
+        try{await api.removePreserved(plan,row);await listPreserved();}catch(e){showToast(e.message,false);}
+      },{title:'Remove preserved copy',requireTypedText:'BACKED UP',btnText:'Remove copy'});
+      box.appendChild(btn);
+    }
+  }catch(e){setText('preservedSummary',e.message);}
+}
+async function reviewInterrupted(){
+  const api=window.OpenMoneybookPWA;
+  if(isRealAppsScriptEnv())return showToast('Use Review interrupted writes in the spreadsheet menu.',false);
+  if(isAppLocked||!api||!navigator.onLine)return showToast('Unlock and reconnect first.',false);
+  try{
+    const plan=await api.inspectRecovery();
+    if(!plan.copies.length)return showToast('No outstanding recovery tabs.');
+    customConfirm('Recovery tabs: '+plan.copies.map(x=>x[1]).join(', ')+'. Back up the workbook, compare the hidden originals in Sheets and reconcile differences first. Confirm only when the current records are correct. Copies will be renamed and kept.',async()=>{
+      if(isAppLocked)return;
+      try{await api.preserveReviewedCopies(plan);backgroundSync(true);}
+      catch(e){showToast(e.message,false);}
+    },{title:'Review interrupted writes',requireTypedText:'REVIEWED',btnText:'Preserve copies and reload'});
+  }catch(e){showToast(e.message,false);}
+}
 function showSheetUnavailable(missing) {
   document.documentElement.classList.toggle('omb-unverified',missing);
   if(el('sheetUnavailable'))el('sheetUnavailable').hidden=!missing;
@@ -11681,7 +11825,7 @@ function handleTxnTypeChange() {
   if (el('tSourceGrp')) el('tSourceGrp').style.display = showSource ? 'block' : 'none';
   if (el('tDestGrp')) el('tDestGrp').style.display = showDest ? 'block' : 'none';
   if (el('tCatGrp')) el('tCatGrp').style.display = showMeta ? 'block' : 'none';
-  if (el('tTagGrp')) el('tTagGrp').style.display = showMeta ? 'block' : 'none';
+  if(el('tTagGrp'))el('tTagGrp').style.display='block';
   if (el('tModeGrp')) el('tModeGrp').style.display = showMeta ? 'block' : 'none';
   if (el('tHelpTrackSplitWrap')) {
     const isHelpNew = (type === 'HELP_GIVEN' && !editContext);
@@ -11826,7 +11970,7 @@ function submitRecord(schema, modalId) {
       SourceAccount: (type === 'EXPENSE' || type === 'TRANSFER' || type === 'HELP_GIVEN' || type === 'PAID_BACK') ? val('tSource') : '',
       DestinationAccount: (type === 'INCOME' || type === 'TRANSFER' || type === 'RECEIVED_BACK') ? val('tDest') : '',
       PaymentMode: (type !== 'TRANSFER') ? val('tMode') : '',
-      Tags: (type !== 'TRANSFER') ? val('tTags') : '',
+      Tags: val('tTags'),
       Amount: amt,
       Notes: notes,
       LinkedSplitID: currentEdit ? ((db.Transactions.find(r => String(r.TransactionID) === String(currentEdit.id)) || {}).LinkedSplitID || '') : linkedSplitId,
@@ -13756,22 +13900,17 @@ function generatePdfDoc(title, subtitle, headCols, bodyRows, filename, opts = {}
   showToast(`Exported PDF: ${filename}`);
 }
 
+function ledgerReport(){
+  renderTxnTable();
+  return window.ledgerMatches.map((t,i)=>[i+1,parseLocalDate(t.Date).toLocaleString(getCurrencyInfo().locale||'en-US'),t.Type,t.Category,t.SourceAccount,t.DestinationAccount,t.PaymentMode,t.Tags,t.Notes,safeNum(t.Amount,0)]);
+}
 function exportTransactionsPdf() {
   runConfigurableExport('Transactions', 'PDF', (cols) => {
-    const table = el('txnTable');
-    const rows = [];
-    let totalAmt = 0;
-    const unmaskExp = isPrivacyMasked() && configMap.UnmaskExpensesOnly === 'true';
-    if (table && table.tBodies[0]) {
-      Array.from(table.tBodies[0].rows).forEach(tr => {
-        if (tr.style.display === 'none') return;
-        const tType = tr.getAttribute('data-txntype') || '';
-        const amt = safeNum(tr.getAttribute('data-amt'), 0);
-        const maskedCell = isPrivacyMasked() && !(unmaskExp && tType === 'EXPENSE');
-        if (!maskedCell) totalAmt += amt;
-        rows.push([String(rows.length + 1), ...Array.from(tr.cells).slice(0, 8).map(td => td.innerText.trim()), maskedCell ? MASK_DOTS : formatAccountingINR(amt, 2)]);
-      });
-    }
+    const items=ledgerReport();
+    const visible=r=>!isPrivacyMasked()||(configMap.UnmaskExpensesOnly==='true'&&r[2]==='EXPENSE');
+    const unmaskExp=configMap.UnmaskExpensesOnly==='true';
+    const totalAmt=fromMinor(items.reduce((n,r)=>n+(visible(r)?toMinor(r[9]):0),0));
+    const rows=items.map(r=>[...r.slice(0,9),visible(r)?formatAccountingINR(r[9]):MASK_DOTS]);
     const foot = [['', 'TOTAL', `${rows.length} items`, '', '', '', '', '', '', (isPrivacyMasked() && !unmaskExp) ? MASK_DOTS : formatAccountingINR(totalAmt, 2)]];
     const s = sliceTableForCols(EXPORT_TABLE_COLUMNS.Transactions, rows, foot, [0, 9], cols);
     generatePdfDoc(`Transactions Ledger (${getCurrencyInfo().currency})`, `Filtered View (${rows.length} entries)`, s.headers, s.rows, `Transactions_Ledger_${new Date().toISOString().slice(0, 10)}.pdf`, { rightAlignCols: s.rightAlignCols, footRows: s.footRows });
@@ -13781,18 +13920,9 @@ function exportTransactionsPdf() {
 function exportTransactionsExcel() {
   runConfigurableExport('Transactions', 'Excel', (cols) => {
     if (typeof XLSX === 'undefined') { showToast('Excel library loading...', false); return; }
-    const table = el('txnTable');
-    const rawRows = [];
-    let totalAmt = 0;
-    if (table && table.tBodies[0] && table.tBodies[0].rows.length) {
-      Array.from(table.tBodies[0].rows).forEach(tr => {
-        if (tr.style.display === 'none') return;
-        const amt = safeNum(tr.getAttribute('data-amt'), 0);
-        totalAmt += amt;
-        const c = tr.cells;
-        rawRows.push([rawRows.length + 1, c[0].innerText.trim(), c[1].innerText.trim(), c[2].innerText.trim(), c[3].innerText.trim(), c[4].innerText.trim(), c[5].innerText.trim(), c[6].innerText.trim(), c[7].innerText.trim(), amt]);
-      });
-    }
+    if(isPrivacyMasked())return showToast('Unmask before exporting Excel.',false);
+    const rawRows=ledgerReport();
+    const totalAmt=fromMinor(rawRows.reduce((n,r)=>n+toMinor(r[9]),0));
     const foot = [['', 'TOTAL', `${rawRows.length} entries`, '', '', '', '', '', '', totalAmt]];
     const s = sliceTableForCols(EXPORT_TABLE_COLUMNS.Transactions, rawRows, foot, [9], cols);
     const ws = XLSX.utils.aoa_to_sheet(sanitizeExportRows([s.headers, ...s.rows, ...s.footRows]));
@@ -14680,7 +14810,9 @@ async function verifyUnlockPin() {
     setText('lockConnectionStatus','Reconnect to the linked Sheet first. Your data remains covered.');
     setupRecovery();return;
   }
-  const ok = await verifyPassphraseAgainstStored(entered, configMap.AuthPassphraseHash);
+  const expected=configMap.AuthPassphraseHash,bookAtUnlock=recoveryBook();
+  const ok = await verifyPassphraseAgainstStored(entered, expected);
+  if(expected!==configMap.AuthPassphraseHash||bookAtUnlock!==recoveryBook())return;
   if (ok) {
     isAppLocked = false;
     lastActivityTime = Date.now();
@@ -14790,7 +14922,7 @@ async function confirmDisablePrivacyLock() {
   showToast('Privacy Screen disabled');
 }
 // ---------- 5. KEY-LEVEL CONFIG PATCHING (NO CONCURRENT FULL-SHEET OVERWRITES) ----------
-function patchConfigKeys(partialObj, showNotif = false) {
+function patchConfigKeys(partialObj, showNotif = false,confirmed=null,onFailure=null) {
   Object.entries(partialObj).forEach(([k, v]) => {
     const idx = (db.Config || []).findIndex(c => c.SettingKey === k);
     const valStr = (typeof v === 'object' && v !== null) ? JSON.stringify(v) : String(v);
@@ -14799,7 +14931,7 @@ function patchConfigKeys(partialObj, showNotif = false) {
   });
   saveLocalSandboxState();
   if (isGasEnv()) {
-    gasRun('patchConfiguration', [JSON.stringify(partialObj)], () => { if (showNotif) showToast('Settings saved'); });
+    gasRun('patchConfiguration', [JSON.stringify(partialObj)], () => { confirmed?.(); if (showNotif) showToast('Settings saved'); },onFailure);
   } else if (showNotif) {
     showToast('Settings saved');
   }
@@ -15535,7 +15667,8 @@ function _drainGasWriteQueue() {
   }
   _gasQueueActive = true;
   const job = _gasWriteQueue.shift();
-  const { methodName, argsArr, onSuccess } = job;
+  const { methodName, argsArr, onSuccess,onFailure } = job;
+  const reportFailure=reason=>{try{onFailure?.(reason);}catch(e){console.warn('Unable to update save status');}};
   const { finalArgs, updateMeta } = _resolveGasArgsAtDispatch(methodName, argsArr);
   const finishStep = () => {
     _gasQueueActive = false;
@@ -15545,6 +15678,7 @@ function _drainGasWriteQueue() {
     let runner = google.script.run.withFailureHandler(err => {
       const rawMsg = String((err && err.message) || err || '');
       const isStale = rawMsg.includes('STALE_WRITE');
+      reportFailure(isStale?'conflict':'failed');
       const friendly = formatFriendlyError(err, 'Cloud Sync');
       if (isStale) {
         _lastFailedGasOp = null;
@@ -15584,9 +15718,11 @@ function _drainGasWriteQueue() {
       let receipt;
       try {receipt=typeof res==='string'?JSON.parse(res):res;}catch(_){}
       if(receipt?.ok===false||receipt?.status==='conflict'){
+        reportFailure('conflict');
         setSyncStatus('error');showToast(receipt.error||'Conflict. Review the workbook.',false);finishStep();return;
       }
       if(_isQueuedRes){
+        reportFailure('queued');
         // Only update the offline snapshot after the outbox transaction commits.
         if (!_gasWriteQueue.length && !_lastFailedGasOp) saveLiveCache(db);
         setSyncStatus('queued'); showToast('Saved on this device. Waiting for Google Sheets.');
@@ -15638,11 +15774,12 @@ function _drainGasWriteQueue() {
     if (typeof runner[methodName] === 'function') {
       runner[methodName](...finalArgs);
     } else {
-      setSyncStatus('error'); showToast('This writer does not support '+methodName+'. Refresh before retrying.',false);
+      reportFailure('failed');setSyncStatus('error'); showToast('This writer does not support '+methodName+'. Refresh before retrying.',false);
       finishStep();
     }
   } catch (e) {
     const friendly = formatFriendlyError(e, 'Cloud Sync');
+    reportFailure('failed');
     _lastFailedGasOp = { methodName, argsArr, onSuccess };
     setSyncStatus('error', friendly);
     showToast(friendly, false);
@@ -15650,14 +15787,14 @@ function _drainGasWriteQueue() {
   }
 }
 
-function gasRun(methodName, argsArr, onSuccess) {
+function gasRun(methodName, argsArr, onSuccess,onFailure) {
   if (!isGasEnv()) return;
   _writeGeneration++;
   setSyncStatus('saving');
   _gasWriteQueue.push({
     methodName,
     argsArr: Array.isArray(argsArr) ? [...argsArr] : [],
-    onSuccess
+    onSuccess,onFailure
   });
   _drainGasWriteQueue();
   if (typeof window.refreshOfflineQueueUi === 'function') {
@@ -15679,7 +15816,19 @@ function getAuthTimeoutSeconds() {
 
 function initIdleLockWatcher() {
   if (_idleLockInterval) return;
+  const expired=()=>{
+    const secs=getAuthTimeoutSeconds();
+    if(!isAppLocked&&privacyEnabled(configMap.AuthEnabled)&&secs>=30&&Date.now()-lastActivityTime>=secs*1000)lockAppNow(true);
+  };
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden&&!isAppLocked&&privacyEnabled(configMap.AuthEnabled)&&el('lockOnHide')?.checked)lockAppNow(true);
+    else expired();
+  });
+  window.addEventListener('pageshow',expired);
+  window.addEventListener('focus',expired);
+  try{el('lockOnHide').checked=localStorage.getItem('omb_lock_hide')!=='off';}catch{}
   const bump = () => {
+    expired();
     if (!isAppLocked) {
       lastActivityTime = Date.now();
       try {
@@ -15690,7 +15839,7 @@ function initIdleLockWatcher() {
     }
   };
   ['pointerdown', 'keydown', 'touchstart', 'scroll'].forEach(evt => {
-    document.addEventListener(evt, bump, { passive: true });
+    document.addEventListener(evt, bump, { passive: true,capture:true });
   });
   _idleLockInterval = setInterval(() => {
     if (isAppLocked) return;
@@ -15721,21 +15870,29 @@ async function installationInfo(){
   if(window.Capacitor?.isNativePlatform?.()){
     try{return ['Android',(await window.Capacitor.Plugins.App.getInfo()).version];}catch{return ['Android',null];}
   }
+  if(location.hostname==='127.0.0.1'&&location.port==='47851'){
+    try{
+      const kind=(await (await fetch('/package.txt',{cache:'no-store'})).text()).trim();
+      if(['DEB','RPM','Arch','RUN','Portable'].includes(kind))return ['Linux '+kind,DEFAULT_APP_VERSION];
+    }catch{}
+    return ['Linux',DEFAULT_APP_VERSION];
+  }
   return [isRealAppsScriptEnv()?'Apps Script':(matchMedia('(display-mode: standalone)').matches||navigator.standalone?'Installed PWA':'Web'),DEFAULT_APP_VERSION];
 }
 function updateAsset(mode,tag,assets){
-  const suffix={'Windows EXE':'Windows-Setup.exe','Windows MSI':'Windows.msi',Android:'Android.apk','Apps Script':'Source.zip'}[mode];
+  const suffix={'Linux DEB':'Linux.deb','Linux RPM':'Linux.rpm','Linux RUN':'Linux.run','Linux Arch':'Linux.pkg.tar.zst','Linux Portable':'Linux.tar.gz','Windows EXE':'Windows-Setup.exe','Windows MSI':'Windows.msi',Android:'Android.apk','Apps Script':'Source.zip'}[mode];
   if(!suffix)return null;
   const name='OpenMoneybook-'+tag+'-'+suffix;
   const url=releaseHome+'/download/'+tag+'/'+name;
   return assets?.find(a=>a.name===name&&a.browser_download_url===url&&a.size>0&&a.state==='uploaded')||null;
 }
 let checkingRelease=false;
+try{el('previewUpdates').checked=localStorage.getItem('omb_previews')==='true';}catch{}
 async function checkPublishedRelease(manual=false){
   if(checkingRelease)return;
   checkingRelease=true;
   const btn=el('checkUpdates'),status=el('updateStatus'),link=el('downloadBuild'),notes=el('releaseNotes'),refresh=el('refreshWeb');
-  const key='omb_release_'+DEFAULT_APP_VERSION;
+  const preview=!!el('previewUpdates')?.checked;const key='omb_release_'+DEFAULT_APP_VERSION+preview;
   try{
     const [mode,version]=await installationInfo();
     const web=['Web','Installed PWA'].includes(mode);
@@ -15744,20 +15901,20 @@ async function checkPublishedRelease(manual=false){
     let saved;
     try{saved=JSON.parse(localStorage.getItem(key));}catch{}
     const cached=!manual&&saved?.data&&Date.now()-saved.time<86400000&&Date.now()>=saved.time;
-    btn.disabled=true;status.textContent='Checking for updates…';
+    btn.disabled=true;el('previewUpdates').disabled=true;status.textContent='Checking for updates…';
     link.style.display=refresh.style.display='none';
     if(!cached&&!navigator.onLine)throw Error('Offline. Connect and try again.');
     const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),12000);
     let data;
     try{
-      if(cached)data=saved.data;else {const res=await fetch('https://api.github.com/repos/nskaran00/FinanceAppTest/releases/latest',{signal:ctl.signal,cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'});
+      if(cached)data=saved.data;else {const res=await fetch('https://api.github.com/repos/nskaran00/FinanceAppTest/releases'+(preview?'':'/latest'),{signal:ctl.signal,cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'});
       if(!res.ok)throw Error();
-      data=await res.json();}
+      data=await res.json();if(preview)data=data.filter(x=>!x.draft&&/^v\d+\.\d+(?:\.\d+)?$/.test(x.tag_name)).sort((a,b)=>b.tag_name.localeCompare(a.tag_name,'en',{numeric:true}))[0];}
     }finally{clearTimeout(timer);}
     const tag=data.tag_name;
-    if(data.draft||data.prerelease||!/^v[0-9]+\.[0-9]+(?:\.[0-9]+)?$/.test(tag))throw Error();
+    if(data.draft||(!preview&&data.prerelease)||!/^v[0-9]+\.[0-9]+(?:\.[0-9]+)?$/.test(tag))throw Error();
     notes.href=releaseHome+'/tag/'+tag;
-    notes.textContent='View release '+tag;
+    notes.textContent=(data.prerelease?'View preview ':'View release ')+tag;
     let waiting=false;
     if(web&&manual&&navigator.serviceWorker?.getRegistration){
       const reg=await navigator.serviceWorker.getRegistration();
@@ -15772,17 +15929,17 @@ async function checkPublishedRelease(manual=false){
       }
     }
     const newer=version&&newerRelease(tag,version);
-    status.textContent=!version?'Cannot verify installed version. Latest stable '+tag:mismatch?'Installed and displayed versions differ. Close and reopen the app.':newer?'Update available · '+tag:waiting?'Web update ready':newerRelease(version,tag)?'Installed version is ahead of stable '+tag:'Up to date · '+tag;
+    status.textContent=!version?'Cannot verify installed version. Latest stable '+tag:mismatch?'Installed and displayed versions differ. Close and reopen the app.':newer?'Update available · '+tag:waiting?'Web update ready':newerRelease(version,tag)?'This build is newer than '+(preview?'the listed release ':'stable ')+tag:'Up to date · '+tag;
     if(web&&(newer||waiting)){
       refresh.style.display='inline-flex';
       refresh.textContent=waiting?'Update and restart':'Refresh web app';
     }else if(newer){
-      const file=updateAsset(mode,tag,data.assets);
+      const file=mode==='Linux'?null:updateAsset(mode,tag,data.assets);
       if(file){
         link.href=file.browser_download_url;link.style.display='inline-flex';
         link.textContent=mode==='Apps Script'?'Download source for manual deployment':'Download '+mode+' update';
         status.textContent+=' · '+file.name;
-      }else status.textContent+=' · No confirmed matching installer. Check the release page.';
+      }else status.textContent+=mode==='Linux'?' · Open the release and use your original Linux package format.':' · No confirmed matching installer. Check the release page.';
     }
     if(cached)status.textContent+=' · Last checked '+new Date(saved.time).toLocaleString();
     else try{localStorage.setItem(key,JSON.stringify({time:Date.now(),data:{tag_name:tag,assets:data.assets}}));}catch{}
@@ -15791,7 +15948,7 @@ async function checkPublishedRelease(manual=false){
     banner.hidden=!newer||(!manual&&localStorage.getItem('omb_release_dismissed')===tag);
     el('dismissRelease').onclick=()=>{banner.hidden=true;localStorage.setItem('omb_release_dismissed',tag);};
   }catch(e){status.textContent=navigator.onLine?'Unable to verify the latest stable release. Try again or open Releases.':'Offline. Connect to check for updates.';}
-  finally{btn.disabled=false;checkingRelease=false;}
+  finally{btn.disabled=false;el('previewUpdates').disabled=false;checkingRelease=false;}
 }
 function openTrustedPage(event) {
   let url = event && event.currentTarget && event.currentTarget.href ? String(event.currentTarget.href) : '';
@@ -15845,7 +16002,7 @@ async function recheckPrivacy() {
   try {
     if (!id || navigator.onLine === false) throw Error();
     const bounded=task=>new Promise((ok,fail)=>{
-      const timer=setTimeout(()=>fail(Error('Connection timed out. Retry when online.')),95000);
+      const timer=setTimeout(()=>fail(Error('Connection timed out. Retry when online.')),205000);
       Promise.resolve(task).then(ok,fail).finally(()=>clearTimeout(timer));
     });
     if (pwa) await bounded(pwa.signIn(true));
@@ -15860,6 +16017,7 @@ async function recheckPrivacy() {
     if(enabled && !fresh.Config.some(r=>r.SettingKey==='AuthPassphraseHash' && /^pbkdf2\$/.test(String(r.SettingValue)))) throw Error('Invalid privacy settings in the linked workbook.');
     sessionStorage.removeItem('WF_SESSION_UNLOCKED');
     db=fresh;
+    setText('pinSaveStatus','');
     showSheetUnavailable(false);
     numpadClear();
     el('lockHelp').open=false;
@@ -16087,9 +16245,9 @@ function checkAppSecurityState() {
   const timeoutSec = getAuthTimeoutSeconds();
   const now = Date.now();
 
-  if (sessionToken === 'true' && (timeoutSec === 0 || (now - sessionUnlockTime) < timeoutSec * 1000)) {
+  if (storedHash.startsWith('pbkdf2$') && sessionToken === 'true' && (timeoutSec === 0 || (now - sessionUnlockTime) < timeoutSec * 1000)) {
     isAppLocked = false;
-    lastActivityTime = now;
+    lastActivityTime = sessionUnlockTime||now;
     document.documentElement.classList.remove('omb-boot-locked');
     if (el('appLockScreen')) el('appLockScreen').style.display = 'none';
   } else {
@@ -16152,19 +16310,33 @@ async function saveNewPassphrase() {
     configMap.AuthPassphraseHash = derived;
     const secVal = readCustomTimeoutSecondsFromUI();
     configMap.AuthTimeoutSeconds = String(secVal);
-    patchConfigKeys({ AuthEnabled: 'true', AuthPassphraseHash: derived, AuthTimeoutSeconds: String(secVal) });
-    setVal('cfgCurrentPassphrase', '');
-    setVal('cfgNewPassphrase', '');
-    if (typeof updateSettingsDirtyState === 'function') updateSettingsDirtyState();
+    const book=recoveryBook();
+    const ack=()=>{
+      if(book!==recoveryBook()||configMap.AuthPassphraseHash!==derived)return;
+      notified=true;setText('pinSaveStatus','');
+      if(!isAppLocked)saveLiveCache(db);
+      if(!isGasEnv())lockAppNow(false);
+      if(isAppLocked)setText('lockConnectionStatus','Privacy settings confirmed. Enter your PIN to continue.');
+    };
+    let notified=false;
+    const issue=reason=>{
+      if(book!==recoveryBook())return;
+      notified=true;
+      const msg=reason==='queued'?'New PIN on this device. Cloud update pending. Keep the previous PIN for other devices.':
+        'Cloud PIN change unconfirmed. Reconnect to verify the Sheet. Keep both PINs until confirmed.';
+      setText('pinSaveStatus',msg);
+      if(!isAppLocked)showToast(msg,false);
+    };
+    setText('pinSaveStatus','');
+    patchConfigKeys({ AuthEnabled:'true',AuthPassphraseHash:derived,AuthTimeoutSeconds:String(secVal)},false,ack,issue);
+    setVal('cfgCurrentPassphrase','');setVal('cfgNewPassphrase','');
     updateCurrentPinRowVisibility();
-    try {
-      localStorage.removeItem(LIVE_CACHE_KEY);
-      sessionStorage.setItem('WF_UNLOCK_BOOK', recoveryBook());
-      sessionStorage.setItem('WF_SESSION_UNLOCKED', 'true');
-      sessionStorage.setItem('WF_UNLOCK_TIME', String(Date.now()));
-    } catch (e) {}
-    lastActivityTime = Date.now();
-    showToast('PBKDF2 Privacy Screen PIN saved!');
+    if(!isGasEnv())ack();
+    else{
+      saveLiveCache(db);
+      lockAppNow(false);
+      if(!notified)setText('lockConnectionStatus','Locked locally. Waiting for cloud confirmation.');
+    }
   } catch (err) {
     showToast(err.message || 'Could not save Privacy Lock', false);
   }
@@ -16219,6 +16391,7 @@ function syncAuthTimeoutUI() {
 }
 
 function lockAppNow(isAuto = false) {
+  window.ombCloseActivePopover?.();
   document.getElementById('cpCancelBtn')?.click();
   if (!privacyEnabled(configMap.AuthEnabled) || !String(configMap.AuthPassphraseHash || '').trim().startsWith('pbkdf2$')) {
     if (!isAuto) showToast('Enable Privacy Screen PIN in Settings first to use instant lock (l)', false);
@@ -16253,9 +16426,9 @@ function buildEditableStagingCardHtml(item, idx, prefix) {
   ).join('');
   const dateVal = safeDateInputFormat(item.Date);
 
-  const badgeIcon = item.Tags === 'Voice-Capture'
+  const badgeIcon = splitLabels(item.Tags).includes('Voice-Capture')
     ? '<i class="fa-solid fa-microphone"></i> Voice Entry'
-    : (item.Tags === 'Statement-Import'
+    : (splitLabels(item.Tags).includes('Statement-Import')
         ? '<i class="fa-solid fa-file-invoice"></i> Statement'
         : '<i class="fa-solid fa-pen-to-square"></i> Staged Draft');
 
@@ -16305,6 +16478,7 @@ function buildEditableStagingCardHtml(item, idx, prefix) {
       </div>
       <div style="margin-bottom:10px;">
         <label style="font-size:0.72rem; color:var(--text-secondary); font-weight:600; display:block; margin-bottom:3px;">Description / Notes</label>
+        <input type="text" aria-label="Tags, comma separated" placeholder="Tags, comma separated" value="${safeAttr(splitLabels(item.Tags).filter(t=>!['Voice-Capture','Statement-Import','Manual-Draft'].includes(t)).join(', '))}" data-stg-idx="${idx}" data-stg-field="Tags" class="stg-field-inp" style="width:100%;margin-bottom:6px">
         <input type="text" value="${safeAttr(item.Notes || '')}" data-stg-idx="${idx}" data-stg-field="Notes" class="stg-field-inp" placeholder="Transaction notes..." style="padding:7px 10px; font-size:0.84rem; width:100%; border-radius:6px; background:var(--surface-light); border:1px solid var(--surface-border); color:var(--text-primary);">
       </div>
       <div style="display:flex; justify-content:space-between; align-items:center; border-top:1px solid var(--surface-border); padding-top:10px; flex-wrap:wrap; gap:8px;">
@@ -16374,7 +16548,7 @@ function computeLoanMetrics(l, cutoffDate) {
   const startDtFilter = l.StartDate ? parseLocalDate(l.StartDate) : null;
   const payments = matchedTxns
     .map(p => ({ amt: safeNum(p.Amount, 0), dt: parseLocalDate(String(p.Date||'').slice(0,10)) }))
-    .filter(p => p.amt > 0 && !isNaN(p.dt.getTime()) && p.dt <= _evalEnd && (!startDtFilter || isNaN(startDtFilter.getTime()) || p.dt >= startDtFilter) && (!asOfDt || isNaN(asOfDt.getTime()) || p.dt > asOfDt))
+    .filter(p => p.amt > 0 && !isNaN(p.dt.getTime()) && p.dt <= _evalEnd && (hasOpening && asOfDt && !isNaN(asOfDt.getTime()) || !startDtFilter || isNaN(startDtFilter.getTime()) || p.dt >= startDtFilter) && (!asOfDt || isNaN(asOfDt.getTime()) || p.dt > asOfDt))
     .sort((a, b) => a.dt - b.dt);
 
   let bal = startPrincipal;
@@ -16410,7 +16584,7 @@ function computeLoanMetrics(l, cutoffDate) {
 
   const evalDate = (cutoffDate && !isNaN(cutoffDate.getTime())) ? cutoffDate : new Date();
   const startDtCheck = l.StartDate ? parseLocalDate(l.StartDate) : null;
-  const notYetStarted = Boolean(startDtCheck && !isNaN(startDtCheck.getTime()) && startDtCheck > evalDate && payments.length === 0);
+  const notYetStarted = Boolean(startDtCheck && !isNaN(startDtCheck.getTime()) && startDtCheck > evalDate && !(hasOpening && asOfDt && asOfDt<=_evalEnd) && payments.length === 0);
   if (notYetStarted) {
     bal = 0;
     unpaidInterest = 0;
@@ -16691,6 +16865,7 @@ function applyFireSyncModal() {
 
 // ---------- 8. INTEGER MINOR-UNIT FILTER TABLE TOTALS ----------
 function filterTable(tableId, query) {
+  if(tableId==='txnTable'&&el('txnSearch')){setVal('txnSearch',query);window._txnPage=0;return renderTxnTable();}
   const table = el(tableId); if (!table) return;
   const trs = table.getElementsByTagName('tbody')[0].getElementsByTagName('tr');
   let sumAmtM = 0, count = 0;
@@ -16827,7 +17002,7 @@ function buildArchiveRolloverPlan(dbObj, cutoffYear) {
   (dbObj.Liabilities || []).forEach(l => {
     const startDt = l.StartDate ? parseLocalDate(l.StartDate) : null;
     const asOfDt = l.AsOfDate ? parseLocalDate(l.AsOfDate) : null;
-    if (startDt && !isNaN(startDt.getTime()) && startDt > cutoffEndDt) {
+    if (startDt && !isNaN(startDt.getTime()) && startDt > cutoffEndDt && !(asOfDt&&asOfDt<=cutoffEndDt&&l.OpeningBalance!=null&&l.OpeningBalance!==''&&Number.isFinite(Number(l.OpeningBalance)))) {
       skippedLoans.push({ id: l.LiabilityID, name: l.LiabilityName, reason: 'future-start' });
       return;
     }
@@ -17074,7 +17249,7 @@ function saveLoanLinkMigrations() {
 // ============================================================================
 const DEFAULT_APP_NAME = 'OpenMoneybook';
 const DEFAULT_APP_SUBTITLE = 'Personal Finance & Freedom';
-const DEFAULT_APP_VERSION = '1.50.0';
+const DEFAULT_APP_VERSION = '1.51.1';
 let APP_BRAND_NAME = '__APP_NAME__';
 let APP_BRAND_SUBTITLE = '__APP_SUBTITLE__';
 let APP_RELEASE_VERSION = 'v__APP_VERSION__';
@@ -18500,10 +18675,15 @@ window.addEventListener('beforeunload', (e) => {
       }
     });
 
-    if ('serviceWorker' in navigator && (window.__TAURI_INTERNALS__ || window.Capacitor?.isNativePlatform?.())) {
+    const localLinux=location.hostname==='127.0.0.1'&&location.port==='47851';
+    if(localLinux){
+      const ping=()=>fetch('/__omb_alive',{cache:'no-store'}).catch(()=>{});
+      ping();setInterval(ping,60000);
+    }
+    if ('serviceWorker' in navigator && (localLinux || window.__TAURI_INTERNALS__ || window.Capacitor?.isNativePlatform?.())) {
       navigator.serviceWorker.getRegistration().then(reg=>reg?.update()).catch(()=>{});
     }
-    if ('serviceWorker' in navigator && !window.__TAURI_INTERNALS__ && !window.Capacitor?.isNativePlatform?.()) {
+    if (!localLinux && 'serviceWorker' in navigator && !window.__TAURI_INTERNALS__ && !window.Capacitor?.isNativePlatform?.()) {
       window.addEventListener('load', () => {
         navigator.serviceWorker.register('./sw.js').then((reg) => {
           const showUpdate = (worker) => {
@@ -19384,6 +19564,13 @@ window.addEventListener('beforeunload', (e) => {
     syncModernPicker(inp);
   }
 
+  for(const id of ['reviewTabCardsContainer','stagingCardsContainer','voiceEditableCards']){
+    const parent=document.getElementById(id);
+    if(parent&&typeof MutationObserver!=='undefined')new MutationObserver(()=>{
+      parent.querySelectorAll('select').forEach(s=>{if(!s._ombEnhanced)enhanceSelect(s)});
+      parent.querySelectorAll('input[type=datetime-local]').forEach(s=>{if(!s._ombEnhanced)enhancePicker(s)});
+    }).observe(parent,{childList:true,subtree:true});
+  }
   window.syncAllModernControls = function () {
     document.querySelectorAll('select').forEach((s) => {
       if (!s._ombEnhanced) enhanceSelect(s);

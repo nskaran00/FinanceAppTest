@@ -25,7 +25,7 @@ const pick = (name, fallback) => {
 
 const appName = pick('APP_NAME', 'OpenMoneybook');
 const appSubtitle = pick('APP_SUBTITLE', 'Personal Finance & Freedom');
-const appVersion = pick('APP_VERSION', '1.50.0');
+const appVersion = pick('APP_VERSION', '1.51.1');
 
 const cspPolicy = [
   "default-src 'self'",
@@ -118,7 +118,7 @@ if (!html.includes('http-equiv="Content-Security-Policy"')) {
 if (/^[\w.-]+\/[\w.-]+$/.test(process.env.GITHUB_REPOSITORY||'')) {
   html=html.replaceAll('nskaran00/FinanceAppTest',process.env.GITHUB_REPOSITORY);
 }
-if(path.basename(outDir)==='www'){
+if(path.basename(outDir)==='www'||process.env.OMB_LINUX_BUILD==='1'){
   html=html.replace(/loadScript\('([.][/]((?:pwa-config|sheets-api)[.]js))'\)/g, "loadScript('$1?v="+appVersion+"')");
 }
 fs.writeFileSync(path.join(outDir, 'index.html'), html, 'utf8');
@@ -183,7 +183,7 @@ fs.writeFileSync(path.join(outDir, '.nojekyll'), '', 'utf8');
 console.log(`Built ${outDir}/ bundle for ${appName} v${appVersion} (sha=${buildSha}, bundledVendor=${bundledVendorPaths.length})`);
 
 // Native builds already contain the web assets. Retire only the old shell caches.
-if(path.basename(outDir)==='www'){
+if(path.basename(outDir)==='www'||process.env.OMB_LINUX_BUILD==='1'){
   fs.writeFileSync(path.join(outDir,'sw.js'),`self.addEventListener('install',()=>self.skipWaiting());
 self.addEventListener('activate',e=>e.waitUntil((async()=>{
   await self.clients.claim();

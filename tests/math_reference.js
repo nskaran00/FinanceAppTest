@@ -18,7 +18,7 @@ report.orphan={expected:990,actual:sim()[0]};
 db.Accounts=[acct('Bank',1000)];db.Transactions=[];
 let l={LiabilityID:'L',LiabilityName:'Loan',PrincipalAmount:100000,InterestRate:12,TenureMonths:12,StartDate:'2024-01-31',LinkedCategory:'EMI'};
 const loan=(l,date,pay=[])=>{db.Liabilities=[l];db.Transactions=pay.map(([d,x])=>({...tx(x,'EXPENSE','Bank','',d),LinkedLiabilityID:'L'}));const m=f.computeLoanMetrics(l,f.parseLocalDate(date));return {emi:m.emi,ui:m.bal,paid:m.totalPaid,over:m.overpayment,server:g.computeLoanBalanceOnServer_(l,db.Transactions.map(x=>({...x,DateStr:x.Date.slice(0,10)})),[l],date,'Asia/Kolkata',2)}};
-report.loans=[loan(l,'2024-02-29'),loan(l,'2024-03-31',[['2024-02-29',5000]]),loan(l,'2024-03-31',[['2024-01-30',20000]]),loan({...l,InterestRate:0},'2024-12-31',[['2024-12-31T23:59',120000]]),loan({...l,InterestRate:0,OpeningBalance:70000,AsOfDate:'2024-02-29'},'2024-03-31',[['2024-02-29T14:00',5000]]),loan({...l,OpeningBalance:70000,AsOfDate:'2024-06-30'},'2023-12-31')];
+report.loans=[loan({...l,OpeningBalance:70000,AsOfDate:'2024-01-02',InterestRate:0},'2024-01-15'),loan({...l,OpeningBalance:70000,AsOfDate:'2024-01-02',InterestRate:0},'2024-01-15',[['2024-01-05',5000]]),loan(l,'2024-02-29'),loan(l,'2024-03-31',[['2024-02-29',5000]]),loan(l,'2024-03-31',[['2024-01-30',20000]]),loan({...l,InterestRate:0},'2024-12-31',[['2024-12-31T23:59',120000]]),loan({...l,InterestRate:0,OpeningBalance:70000,AsOfDate:'2024-02-29'},'2024-03-31',[['2024-02-29T14:00',5000]]),loan({...l,OpeningBalance:70000,AsOfDate:'2024-06-30'},'2023-12-31')];
 db.Liabilities=[];db.Transactions=[];
 report.fire=f.computeFireProjection({monthlyExp:1000,monthlySip:1000,swr:4,cagr:0,inflation:0,coastYears:20},0);
 report.parsing=['1,234.56','1.234,56','1,23,456.78','1,234','0,125','1 234,56','(500)','500-'].map(s=>[s,f.safeNum(s,null)]);
@@ -75,8 +75,8 @@ if(process.argv.includes('--bench')){
    Splits:[{SplitID:'S',LinkedTxnID:'EX1',YourShare:400}]});
  const movement=f.getGlobalTotals();
  assert.deepEqual([movement.splitPaid,movement.ownSplitCost,movement.recovered,movement.netCashFlow],[1000,400,600,-400]);
- for(const key of ['ui','server'])assert.deepEqual(report.loans.map(r=>r[key]),[100952.55,96929.90,101980.82,0,70000,0]);
- assert.equal(report.loans[3].over,20000);
+ for(const key of ['ui','server'])assert.deepEqual(report.loans.map(r=>r[key]),[70000,65000,100952.55,96929.90,101980.82,0,70000,0]);
+ assert.equal(report.loans[5].over,20000);
  assert.deepEqual(Array.from(report.gasApprovalRows),['X']);
  console.log('PASS cross-engine loans, transfer flows, overpayment, future entries, orphan account and single approval',report.zone||'local');
 }

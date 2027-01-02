@@ -1,5 +1,5 @@
 /*
- * OpenMoneybook PWA & Native Desktop/Mobile Configuration (v1.50.0)
+ * OpenMoneybook PWA & Native Desktop/Mobile Configuration (v1.51.1)
  * -------------------------------------------------------------------------
  * Pre-configured with your Google Cloud OAuth 2.0 Web Client ID.
  * On web hosts/forks, OAUTH_REDIRECT_URI automatically resolves to the current
@@ -28,6 +28,6 @@
     LEGACY_SHEETS_SCOPE: 'https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.file openid email profile',
     WINDOWS_DESKTOP_CLIENT_ID: '',
     ANDROID_NATIVE_AUTH: false,
-    APP_VERSION: '1.50.0'
+    APP_VERSION: '1.51.1'
   };
 })();

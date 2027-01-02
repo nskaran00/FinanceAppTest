@@ -46,7 +46,10 @@ def main():
     with open(MF_PATH, "r", encoding="utf-8") as f:
         mf = f.read()
 
-    mf = mf.replace('android:allowBackup="true"', 'android:allowBackup="false"')
+    import re
+    mf=re.sub(r'android:allowBackup="[^"]*"', 'android:allowBackup="false"', mf)
+    if 'android:allowBackup=' not in mf:mf=mf.replace('<application','<application android:allowBackup="false"',1)
+    assert 'android:allowBackup="false"' in mf
     if "android.permission.RECORD_AUDIO" not in mf:
         mf = mf.replace(
             "<application",

@@ -209,3 +209,26 @@ test('Clearing a confirmed list retains additions and checks versions and histor
  await r.deleteHistoryRecords(JSON.stringify([old]));
  assert.equal(b.History[1][0],'LATER');assert.equal(b.History.length,2);
 });
+
+test('typed batch writer and interrupted verification preserve copies and reject changes',async()=>{
+ const data={},posts=[];
+ const ctx={crypto,TextEncoder,console,setTimeout,clearTimeout,localStorage:{getItem:k=>data[k]??null,setItem:(k,v)=>data[k]=v,removeItem:k=>delete data[k]}};
+ let response={};
+ const meta={spreadsheetId:'book',sheets:[{properties:{title:'_OMB_Revision',sheetId:9}},{properties:{title:'_OMB_Recovery_Transactions',sheetId:11}}]};
+ ctx.fetch=async(url,o)=>{
+   if(o.method==='POST')posts.push(JSON.parse(o.body));
+   return {ok:true,status:200,text:async()=>JSON.stringify(url.includes('batchGet')?response:meta)};
+ };
+ vm.runInNewContext(source,ctx);
+ const h=ctx.OpenMoneybookPWA.__testHooks;
+ Object.assign(h.state,{email:'test@example.invalid',spreadsheetId:'book',accessToken:'mock',tokenExpiresAt:Date.now()+3600000});
+ const vals=h.rowData(['=1+2',-42,false]).values.map(x=>x.userEnteredValue);
+ assert.equal(vals[0].stringValue,"'=1+2");assert.equal(vals[1].numberValue,-42);assert.equal(vals[2].boolValue,false);
+ const digest=await h.snapshotDigest(h.comparable('Transactions',{headers:['Amount'],rows:[[42]]}));
+ const journal=JSON.stringify({book:'book',rev:9,items:[{id:11,name:'Transactions',digest}]});
+ response={valueRanges:[{values:[[journal]]},{values:[['Amount'],[45]]}]};
+ await assert.rejects(h.recoverVerified(meta),/RECOVERY_REQUIRED/);assert.equal(posts.length,0);
+ response.valueRanges[1].values[1][0]=42;
+ await h.recoverVerified(meta);
+ assert.equal(posts.length,1);assert.match(posts[0].requests[0].updateSheetProperties.properties.title,/^_OMB_Preserved_/);
+});

@@ -38,11 +38,19 @@ fn desktop_token(interactive: bool, wide: bool, clear: bool) -> Result<(String,u
             .spawn().map_err(|_|"Browser unavailable")?;
         let start=Instant::now();
         let code=loop {
-            if start.elapsed()>Duration::from_secs(75){return Err("Sign-in timed out".into());}
+            if start.elapsed()>Duration::from_secs(180){return Err("Sign-in timed out".into());}
             let Ok((mut stream,_))=listener.accept() else {std::thread::sleep(Duration::from_millis(80));continue};
             stream.set_read_timeout(Some(Duration::from_secs(2))).map_err(|_|"Callback failed")?;
             let mut bytes=[0;8192];
-            let n=stream.read(&mut bytes).unwrap_or(0);
+            let mut n=0;
+            while n<bytes.len() && start.elapsed()<Duration::from_secs(180) {
+                match stream.read(&mut bytes[n..]) {
+                    Ok(0)|Err(_)=>break,
+                    Ok(size)=>n+=size,
+                }
+                if bytes[..n].contains(&10){break;}
+            }
+            if !bytes[..n].contains(&10){continue;}
             let input=String::from_utf8_lossy(&bytes[..n]);
             let Some(path)=input.strip_prefix("GET ").and_then(|s|s.split_once(' ')).map(|p|p.0) else {continue};
             if !path.starts_with("/?"){continue;}

@@ -1,0 +1,51 @@
+name: Build OpenMoneybook Linux packages
+on:
+  workflow_call:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  packages:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+          package-manager-cache: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+      - name: Install packaging and browser tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y rpm zstd cpio
+          npm ci --ignore-scripts --no-audit --no-fund
+          python -m pip install playwright==1.62.0
+          python -m playwright install --with-deps chromium
+      - name: Package and test all five formats
+        run: |
+          set -euo pipefail
+          v=$(node -p 'require("./package.json").version')
+          echo "APP_VERSION=$v" >> "$GITHUB_ENV"
+          bash scripts/linux/build.sh dist
+          bash scripts/linux/rpm.sh dist
+          bash scripts/linux/test.sh dist
+          test "$(dpkg-deb -f dist/*.deb Version)" = "$v"
+          test "$(rpm -qp --queryformat '%{VERSION}' dist/*.rpm)" = "$v"
+          rpm -K --nosignature dist/*.rpm
+          tar --zstd -xOf dist/*.pkg.tar.zst .PKGINFO | grep -Fx "pkgver = $v-1"
+          tar tzf dist/*.tar.gz > manifest
+          grep -Fx 'share/openmoneybook/web/index.html' manifest
+          for suffix in deb rpm run tar.gz pkg.tar.zst; do
+            test -s "dist/OpenMoneybook-v$v-Linux.$suffix"
+          done
+      - uses: actions/upload-artifact@v6
+        with:
+          name: OpenMoneybook-v${{ env.APP_VERSION }}-Linux
+          path: dist/*
+          if-no-files-found: error
+          overwrite: true

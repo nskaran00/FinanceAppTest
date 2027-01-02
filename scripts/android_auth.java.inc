@@ -27,7 +27,7 @@
         getActivity().runOnUiThread(()->{
             if(authPending!=null){call.reject("Google sign-in in progress");return;}
             authPending=call;
-            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->failGoogle(call),80000);
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->failGoogle(call),180000);
             try {
                 java.util.List<com.google.android.gms.common.api.Scope> scopes=new java.util.ArrayList<>();
                 for(String scope : "openid email profile https://www.googleapis.com/auth/drive.file".split(" "))

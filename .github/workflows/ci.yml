@@ -41,6 +41,6 @@ jobs:
 
       - name: Check recovery on a clean Chromium profile
         run: |
-          pip install --quiet playwright
+          pip install --quiet playwright==1.62.0
           python -m playwright install --with-deps chromium
           python tests/recovery_browser.py

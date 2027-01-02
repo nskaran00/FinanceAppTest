@@ -35,23 +35,25 @@ jobs:
           fi
   android:
     needs: version
-    if: needs.version.outputs.available == 'true'
     uses: ./.github/workflows/build-android-apk.yml
     secrets: inherit
   windows:
     needs: version
-    if: needs.version.outputs.available == 'true'
     uses: ./.github/workflows/build-windows.yml
     secrets: inherit
+  linux:
+    needs: version
+    uses: ./.github/workflows/build-linux.yml
   pages:
-    needs: [verify, android, windows]
+    needs: [verify, version, android, windows, linux]
+    if: needs.version.outputs.available == 'true'
     permissions:
       contents: read
       pages: write
       id-token: write
     uses: ./.github/workflows/deploy-pages.yml
   publish:
-    needs: [verify, android, windows, pages]
+    needs: [verify, android, windows, linux, pages]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -96,7 +98,10 @@ jobs:
           git archive --format=zip -o "packages/$prefix-Source.zip" "$GITHUB_SHA"
           node scripts/build_web.js _site "${GITHUB_SHA::8}"
           (cd _site && zip -qr "../packages/$prefix-Web.zip" .)
-          (cd packages && sha256sum *.apk *.msi *.exe *.zip > SHA256SUMS)
+          for suffix in deb rpm run tar.gz pkg.tar.zst; do
+            test -s "packages/$prefix-Linux.$suffix"
+          done
+          (cd packages && find . -maxdepth 1 -type f ! -name SHA256SUMS -printf "%f\0" | sort -z | xargs -0 sha256sum > SHA256SUMS)
       - name: Publish a new version without moving an existing tag
         env:
           GH_TOKEN: ${{ github.token }}

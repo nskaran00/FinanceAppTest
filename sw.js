@@ -1,10 +1,10 @@
 /*
- * OpenMoneybook Service Worker (v1.50.0) — True Offline-First + Fast Auto-Update
+ * OpenMoneybook Service Worker (v1.51.1) — True Offline-First + Fast Auto-Update
  * -------------------------------------------------------------------------
  * Install an entire verified release before activation. Optional libraries
  * are independent of the offline ledger shell.
  */
-const APP_VERSION = '1.50.0';
+const APP_VERSION = '1.51.1';
 const BUILD_STAMP = '__BUILD_SHA__';
 const CACHE_NAME = 'openmoneybook-shell-' + APP_VERSION + '-' + BUILD_STAMP;
 const CDN_CACHE_NAME = 'openmoneybook-cdn-v2';
@@ -122,7 +122,20 @@ self.addEventListener('fetch', (event) => {
       const cache=await caches.open(CACHE_NAME);
       const hit=await cache.match(isAppShellPath?'./index.html':req,{ignoreSearch:true});
       if(hit) return hit;
-      if (isAppShellPath || /\/(?:sheets-api|pwa-config)\.js$/i.test(url.pathname)) return new Response('Reload to repair the offline shell.',{status: 503});
+      const asset=isAppShellPath?'./index.html':Object.keys(CORE_HASHES).find(k=>new URL(k,self.location.href).pathname===url.pathname);
+      if(asset||/\/(?:sheets-api|pwa-config)\.js$/i.test(url.pathname)){
+        try{
+          const res=await fetch(new URL(asset,self.location.href),{cache:'no-store',redirect:'error'});
+          if(!res.ok||!CORE_HASHES[asset])throw Error();
+          const bytes=await crypto.subtle.digest('SHA-256',await res.clone().arrayBuffer());
+          if(Array.from(new Uint8Array(bytes),x=>x.toString(16).padStart(2,'0')).join('')!==CORE_HASHES[asset])throw Error();
+          await cache.put(asset,res.clone()).catch(()=>{});
+          return res;
+        }catch(e){
+          self.registration.update().catch(()=>{});
+          return new Response('Connect and reopen to repair this version. Keep site data intact.',{status:503});
+        }
+      }
       return fetchWithTimeout(req,2500).catch(()=>new Response('Offline',{status: 503}));
     })());
     return;
